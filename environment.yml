@@ -1,0 +1,19 @@
+# Shared team environment. Build it with env/build_env.qsub (see docs/GETTING_STARTED.md).
+# Staff-pinned packages come from cli/requirements.txt, so they cannot drift apart.
+# torch 2.6.0 from PyPI ships CUDA 12.4 libraries on Linux: one env for CPU and L40S GPU.
+# Exact resolved versions of every package: env/requirements-lock.txt.
+name: ec523-roadseg
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - -r cli/requirements.txt
+      # Our extras (training, analysis, plots). submission/model.py must import only torch.
+      - matplotlib
+      - pandas
+      - tqdm
+      - pyyaml
+      - ipykernel

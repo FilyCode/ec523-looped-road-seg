@@ -1,0 +1,44 @@
+#!/bin/bash -l
+# Build the team conda env from environment.yml, then verify it (tests + smoke test).
+# Usage, from the repo root:   qsub env/build_env.qsub
+# Env lands at /projectnb/ec523kb/students/$USER/envs/ec523-roadseg (never in $HOME).
+#$ -P ec523kb
+#$ -N build_env
+#$ -l h_rt=02:00:00
+#$ -pe omp 4
+#$ -l mem_per_core=8G
+#$ -j y
+#$ -o env/build_env.$JOB_ID.log
+#$ -cwd
+set -euo pipefail
+module load miniconda
+
+REPO="$(pwd)"
+BASE="/projectnb/ec523kb/students/$USER"
+PREFIX="$BASE/envs/ec523-roadseg"
+# Keep package caches off the 10 GB home quota.
+export CONDA_PKGS_DIRS="$BASE/.conda_pkgs"
+export PIP_NO_CACHE_DIR=1
+
+echo "=== build started: $(date) host=$(hostname) repo=$REPO prefix=$PREFIX"
+if [ -d "$PREFIX" ]; then
+  conda env update --prefix "$PREFIX" --file "$REPO/environment.yml" --prune
+else
+  conda env create --prefix "$PREFIX" --file "$REPO/environment.yml"
+fi
+PY="$PREFIX/bin/python"
+"$PY" -c "import sys, torch, numpy, skimage, scipy, safetensors, PIL; print(sys.version); print('torch', torch.__version__, 'cuda build', torch.version.cuda)"
+
+echo "=== unit tests"
+cd "$REPO/cli"
+"$PY" -m unittest discover -s tests -v
+
+echo "=== smoke test (synthetic data, random weights, demo only)"
+SMOKE="${TMPDIR:-/tmp}/smoke_$JOB_ID"
+"$PY" smoke_test.py --output "$SMOKE"
+test -f "$SMOKE/score.json"
+
+"$PY" -m pip freeze > "${TMPDIR:-/tmp}/lock_$JOB_ID.txt"
+echo "=== pip freeze written to ${TMPDIR:-/tmp}/lock_$JOB_ID.txt"
+cat "${TMPDIR:-/tmp}/lock_$JOB_ID.txt"
+echo "=== BUILD_OK: $(date)"

@@ -4,7 +4,6 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
-env/
 .ipynb_checkpoints/
 
 # Data, weights and run outputs — never in git (SCC project storage instead)
@@ -62,3 +61,4 @@ id_ed25519.*
 *credentials*.json
 secrets.yml
 secrets.yaml
+env/*.log

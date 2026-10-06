@@ -1,0 +1,34 @@
+#!/bin/bash -l
+# Confirm the env sees an L40S and runs the demo refiner on CUDA under the
+# runner's deterministic-algorithms setting.  Usage: qsub env/check_gpu.qsub
+#$ -P ec523kb
+#$ -N check_gpu
+#$ -l h_rt=00:20:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -pe omp 4
+#$ -j y
+#$ -o env/check_gpu.$JOB_ID.log
+#$ -cwd
+set -euo pipefail
+PY="/projectnb/ec523kb/students/$USER/envs/ec523-roadseg/bin/python"
+cd cli
+CUBLAS_WORKSPACE_CONFIG=:4096:8 "$PY" - <<'PYEOF'
+import torch
+from baseline import DemoBaseline
+from predict import predict_tensor
+from submission.model import build_refiner
+assert torch.cuda.is_available(), "no CUDA device"
+print("device:", torch.cuda.get_device_name(0), "| torch", torch.__version__, "| cuda", torch.version.cuda)
+torch.use_deterministic_algorithms(True)
+torch.manual_seed(0)
+base = DemoBaseline().cuda().eval()
+model = build_refiner(base.feature_channels).cuda().eval()
+x = torch.rand(1, 3, 1024, 1024, device="cuda")
+t4, calls = predict_tensor(base, model, x, 4)
+t2, _ = predict_tensor(base, model, x, 2)
+prefix_ok = all((a == b).all() for a, b in zip(t4[:3], t2))
+print("core calls:", calls, "| prefix K=2 vs K=4 bit-identical:", bool(prefix_ok))
+print("peak allocated MiB:", torch.cuda.max_memory_allocated() / 2**20)
+print("GPU_OK" if prefix_ok and calls == 4 else "GPU_FAIL")
+PYEOF
