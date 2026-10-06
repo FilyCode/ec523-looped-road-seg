@@ -1,0 +1,51 @@
+# EC523 Project A — Looped transformers for road segmentation
+
+Team of three (Fall 2026). Shared repo: `FilyCode/ec523-looped-road-seg` (private).
+This file is for anyone on the team who uses Claude Code; it holds project rules only.
+Personal tooling of individual members lives outside the repo.
+
+## Read first
+
+- `handout/project_a.tex` — course handout (staff review draft). Source of truth for the
+  contract, metrics, rules and grading.
+- `handout/EC523_ProjectA_Outline.pdf` (`.docx` source) — our team's plan: Must/Should/Could,
+  timeline with gates G1–G4, roles, experiments 1–5, hypothesis H1.
+- `cli/README.md` — runner, evaluator and student interface.
+- `PROJECT_STATE.md` — where we are. `DECISIONS.md` — why things are the way they are.
+
+## Hard rules (eligibility — breaking one invalidates the entry)
+
+- `cli/submission/` is ours. **Staff own** `cli/baseline.py`, `predict.py`, `common.py`,
+  `metrics.py`, `evaluate.py`, `score.py`, `make_stress.py`. Do not edit them; wrap them.
+- Contract: `build_refiner(feature_channels)`, `initialize(f, y0)`, `step(f, z, y)`; one
+  `model.core` reused every step; carry `z`, feed back `y`; no total-K or step-index input;
+  no independent segmentation bypass; staff weights and normalisation frozen.
+- Prefix consistency: steps 0–2 of a K=4 run must equal a separate K=2 run bit for bit
+  (eval mode). No dropout/stochastic depth at inference.
+- Fixed threshold 0.5. No ensembles, TTA, per-K checkpoints, outside models or data.
+- Data: only the staff-supplied package and its split manifests. Never look for, download
+  or reconstruct evaluation labels (the data derives from a public dataset — do not fetch it).
+  Crops stay in their tile's split. Seed 523 is the staff stress seed; never train with it.
+
+## AI use (course policy, handout §11)
+
+AI may assist coding and research. **The report and slides are written by us**; AI is
+limited to grammatical clarity there. No AI in presentations or quizzes. Every member
+must be able to explain every submitted line. Disclose AI and code use in the report.
+So: Claude does not draft report or slide prose.
+
+## Engineering
+
+- Python 3.12, pinned versions in `cli/requirements.txt` (torch 2.6.0, scikit-image 0.25.2).
+  Use a project venv; never install into a shared cluster environment.
+- Tests: `cd cli && python -m unittest discover -s tests -v` (27 tests). Keep them green.
+- Every reported number comes from a committed script plus an output artifact, with seed,
+  git hash, GPU-hours and peak memory logged. No hand-typed numbers in tables.
+- Every control gets a written prediction **before** it runs (outline §9).
+
+## BU SCC
+
+- SGE project for this course: `-P ec523kb`. Target GPU: one L40S (48 GB).
+- Never train, run test suites or anything long on a login node — submit with `qsub`.
+- Data, checkpoints, caches and venvs stay out of git and out of `$HOME` (10 GB quota).
+  `*.safetensors`, `data/`, `outputs/`, `runs/` are gitignored.

@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Data, weights and run outputs — never in git (SCC project storage instead)
+data/
+datasets/
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+outputs/
+runs/
+wandb/
+logs/
+predictions/
+reports/
+cli/smoke_outputs/
+cli/demo/
+cli/staff/
+cli/evaluation/
+
+# LaTeX build artifacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Claude Code: per-user files
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Credential-shaped files
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+.envrc
+.netrc
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+.aws/
+.ssh/
+*credentials*.json
+secrets.yml
+secrets.yaml
