@@ -24,7 +24,6 @@ dependencies:
       - pandas
       - tqdm
       - pyyaml
-      - notebook
-      - ipykernel
+      - ipykernel                        # use this env as a kernel in SCC OnDemand Jupyter
       - pytest
       - ruff
