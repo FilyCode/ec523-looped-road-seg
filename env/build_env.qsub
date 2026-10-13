@@ -21,13 +21,18 @@ export CONDA_PKGS_DIRS="$BASE/.conda_pkgs"
 export PIP_NO_CACHE_DIR=1
 
 echo "=== build started: $(date) host=$(hostname) repo=$REPO prefix=$PREFIX"
+# Always build fresh: an in-place update cannot undo a conda package that replaced a pip one.
+# An existing env is moved aside (not deleted); remove the backup yourself once happy.
 if [ -d "$PREFIX" ]; then
-  conda env update --prefix "$PREFIX" --file "$REPO/environment.yml" --prune
-else
-  conda env create --prefix "$PREFIX" --file "$REPO/environment.yml"
+  BACKUP="$PREFIX.bak-$(date +%Y%m%d-%H%M%S)"
+  echo "moving existing env to $BACKUP"
+  mv "$PREFIX" "$BACKUP"
 fi
+conda env create --prefix "$PREFIX" --file "$REPO/environment.yml"
 PY="$PREFIX/bin/python"
-"$PY" -c "import sys, torch, numpy, skimage, scipy, safetensors, PIL; print(sys.version); print('torch', torch.__version__, 'cuda build', torch.version.cuda)"
+
+echo "=== environment check"
+"$PY" "$REPO/env/check_env.py"
 
 echo "=== unit tests"
 cd "$REPO/cli"

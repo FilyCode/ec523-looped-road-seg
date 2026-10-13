@@ -1,7 +1,12 @@
-# Shared team environment. Build it with env/build_env.qsub (see docs/GETTING_STARTED.md).
-# Staff-pinned packages come from cli/requirements.txt, so they cannot drift apart.
-# torch 2.6.0 from PyPI ships CUDA 12.4 libraries on Linux: one env for CPU and L40S GPU.
-# Exact resolved versions of every package: env/requirements-lock.txt.
+# Shared team environment. Build it with `qsub env/build_env.qsub` (see docs/GETTING_STARTED.md).
+#
+# RULE: never `conda install` or `pip install` into this env by hand. Add the package here,
+# commit, rebuild. On 2026-10-10 `conda install torchvision` silently replaced the CUDA torch
+# with conda-forge's CPU build (same version number, no GPU). env/check_env.py now catches that.
+#
+# Everything torch-related comes from pip (PyPI wheels ship CUDA 12.4 on Linux), never conda.
+# Staff pins come from cli/requirements.txt so they cannot drift. Exact versions of every
+# package: env/requirements-lock.txt.
 name: ec523-roadseg
 channels:
   - conda-forge
@@ -10,10 +15,16 @@ dependencies:
   - python=3.12
   - pip
   - pip:
-      - -r cli/requirements.txt
-      # Our extras (training, analysis, plots). submission/model.py must import only torch.
+      - -r cli/requirements.txt          # staff pins: torch, numpy, scipy, scikit-image, ...
+      - torchvision==0.21.0              # the build that matches torch 2.6.0
+      - timm==1.0.30                     # pretrained encoders (DINOv2, DINOv3, ConvNeXt)
+      # Tools for training, analysis and development. submission/model.py imports only torch.
+      - tensorboard
       - matplotlib
       - pandas
       - tqdm
       - pyyaml
+      - notebook
       - ipykernel
+      - pytest
+      - ruff
