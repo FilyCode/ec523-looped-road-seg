@@ -60,3 +60,26 @@ def test_empty_existing_out_dir_accepted_nonempty_refused(tmp_path):
         run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
                               demo / "manifest.json", tmp_path / "out", stress_seed=1002,
                               device="cpu", ks=(0,), loader=demo_loader)
+
+
+def test_missing_label_creates_no_out_dir(tmp_path):
+    import pytest
+    demo = generate(tmp_path / "demo")
+    rows = json.loads((demo / "manifest.json").read_text())
+    (demo / rows[0]["label"]).unlink()
+    with pytest.raises(FileNotFoundError, match="label"):
+        run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+                              demo / "manifest.json", tmp_path / "out", stress_seed=1002,
+                              device="cpu", ks=(0,), loader=demo_loader)
+    assert not (tmp_path / "out").exists()
+
+
+def test_empty_manifest_creates_no_out_dir(tmp_path):
+    import pytest
+    demo = generate(tmp_path / "demo")
+    (tmp_path / "empty.json").write_text("[]")
+    with pytest.raises(ValueError, match="nonempty"):
+        run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+                              tmp_path / "empty.json", tmp_path / "out", stress_seed=1002,
+                              device="cpu", ks=(0,), loader=demo_loader)
+    assert not (tmp_path / "out").exists()

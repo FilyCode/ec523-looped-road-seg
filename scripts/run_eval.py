@@ -16,7 +16,7 @@ try:
 except ImportError:
     import _bootstrap
     import run_predict
-from common import fresh_directory, read_json, sha256, write_json  # staff
+from common import fresh_directory, load_manifest, read_json, sha256, write_json  # staff
 from evaluate import evaluate  # staff
 from make_stress import generate as make_stress  # staff
 from score import combine  # staff
@@ -56,9 +56,10 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
     loader = loader or active_encoder.load_baseline
     out = Path(out_dir)
     ckpt_sha, base_sha = sha256(checkpoint), sha256(baseline_file)
-    for row in read_json(manifest):  # validate the manifest before any directory is created
-        if not Path(row["image"]).is_absolute() and not (Path(manifest).parent / row["image"]).exists():
-            raise FileNotFoundError(f"Manifest image missing: {row['image']}")
+    for r in load_manifest(manifest):  # validate before any directory is created
+        for k in ("image", "label"):
+            if not Path(r[k]).exists():
+                raise FileNotFoundError(f"Manifest {k} missing: {r[k]}")
     fresh_directory(out)
     report = {"official": False, "note": "dev number from our own split; not a leaderboard score",
               "checkpoint": str(checkpoint), "checkpoint_sha256": ckpt_sha,
