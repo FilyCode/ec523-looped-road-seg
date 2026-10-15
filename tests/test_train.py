@@ -35,8 +35,8 @@ def test_step_weights_are_applied():
         for _ in range(3):
             z, y = model.step(f.float(), z, y)
             per_step.append(step_loss(y, gt, valid, 3))
-        got = train.unroll_loss(model, f.float(), y0, gt, valid, [0.0, 0.0, 1.0], 3, (1.0, 1.0, 0.5))
-    assert torch.allclose(got, per_step[2])
+        got = train.unroll_loss(model, f.float(), y0, gt, valid, [0.3, 0.0, 0.7], 3, (1.0, 1.0, 0.5))
+    assert torch.allclose(got, 0.3 * per_step[0] + 0.7 * per_step[2])
 
 
 def test_oof_y0_uses_other_fold_head():
@@ -80,3 +80,38 @@ def test_ema_tracks():
     ema.update(m)
     k = "readout.bias"
     assert torch.allclose(ema.state_dict()[k], m.state_dict()[k] - 0.5)
+
+
+class _Toy(torch.utils.data.Dataset):
+    epoch = 0
+
+    def __init__(self):
+        self.f, self.lab = toy(4)
+
+    def __len__(self):
+        return 4
+
+    def __getitem__(self, i):
+        return self.f[i], self.lab[i], i % 2
+
+
+def test_fit_checkpoints_and_resumes(tmp_path, capsys):
+    cfg = {"seed": 1, "ema_decay": 0.9, "lr": 1e-3, "weight_decay": 0.0, "batch_size": 2, "epochs": 1,
+           "warmup_steps": 2, "grad_clip": 1.0, "cldice_iters": 3, "loss_weights": [1.0, 1.0, 0.5],
+           "step_weights": [0.5, 0.5], "step_weights_k6": [0.5, 0.5], "p_k6": 0.0}
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    ts = _Toy()
+    train.fit(cfg, ts, heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=4)
+    for n in ("resume.pt", "refiner_ema.safetensors", "last.safetensors", "loss_log.json"):
+        assert (tmp_path / n).exists()
+    assert torch.load(tmp_path / "resume.pt", weights_only=False)["step"] == 4
+    capsys.readouterr()
+    ts2 = _Toy()
+    train.fit(cfg, ts2, heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=8, resume=True)
+    out = capsys.readouterr().out
+    assert "epoch=3 step=6/8" in out and "epoch=1 " not in out   # continued, not restarted
+    st = torch.load(tmp_path / "resume.pt", weights_only=False)
+    assert st["step"] == 8 and ts2.epoch == 4
+    assert st["log"][0]["step"] == 0 and len(st["log"]) == 1  # first run's log survived, no restart
+    assert all(torch.isfinite(v).all() for v in st["model"].values() if v.is_floating_point())
+    assert all(torch.isfinite(torch.tensor(e["loss"])) for e in st["log"])

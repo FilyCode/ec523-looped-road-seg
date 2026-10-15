@@ -1,10 +1,14 @@
 """Refiner training on cached features. H0 frozen. One EMA checkpoint serves every K."""
 import json
 import math
+import os
 import random
+import time
 from pathlib import Path
 
+import numpy as np
 import torch
+from PIL import Image
 from safetensors.torch import save_file
 
 from roadseg import cache, data
@@ -29,7 +33,9 @@ class TileSet(torch.utils.data.Dataset):
             f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key, data.sha256(img))
         else:
             f = cache.read(cache.path_for(self.root, self.key, t), self.key, t.image_sha256)
-        return f, torch.from_numpy(data.load_tile(t)[1]), data.fold_of(t)
+        with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
+            labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
+        return f, labels, data.fold_of(t)
 
 
 def pick_weights(gen, config):
@@ -71,7 +77,25 @@ class EMA:
         return self.shadow
 
 
-def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None):
+def _atomic(path, write):
+    tmp = Path(str(path) + ".tmp")
+    write(tmp)
+    os.replace(tmp, path)
+
+
+def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch):
+    for name, sd in (("refiner_ema", ema.state_dict()), ("last", model.state_dict())):
+        _atomic(run_dir / f"{name}.safetensors",
+                lambda t, sd=sd: save_file({k: v.contiguous().cpu() for k, v in sd.items()}, str(t)))
+    _atomic(run_dir / "loss_log.json", lambda t: t.write_text(json.dumps(log) + "\n"))
+    state = {"step": step, "epoch": epoch, "model": model.state_dict(), "ema": ema.state_dict(),
+             "opt": opt.state_dict(), "sched": sched.state_dict(), "gen": gen.get_state(),
+             "torch_rng": torch.get_rng_state(), "log": log}
+    _atomic(run_dir / "resume.pt", lambda t: torch.save(state, t))
+
+
+def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False):
+    run_dir = Path(run_dir)
     torch.manual_seed(config["seed"])
     gen = torch.Generator().manual_seed(config["seed"])
     model = build().to(device).train()
@@ -83,7 +107,18 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None):
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / config["warmup_steps"])
                                               * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total_steps))))
     log, step = [], 0
+    if resume and (run_dir / "resume.pt").exists():
+        st = torch.load(run_dir / "resume.pt", map_location="cpu", weights_only=False)
+        model.load_state_dict(st["model"])
+        ema.shadow = {k: v.to(device) for k, v in st["ema"].items()}
+        opt.load_state_dict(st["opt"])
+        sched.load_state_dict(st["sched"])
+        gen.set_state(st["gen"])
+        torch.set_rng_state(st["torch_rng"])
+        log, step, train_set.epoch = st["log"], st["step"], st["epoch"]
+    t0 = time.time()
     while step < total_steps:
+        loss = None
         for f, lab, fold in loader:
             f, lab = f.to(device).float(), lab.to(device)
             y0 = oof_y0(fold_heads, f, fold, lab.shape[-2:])
@@ -104,8 +139,8 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None):
             if step >= total_steps:
                 break
         train_set.epoch += 1
-    run_dir = Path(run_dir)
-    for name, sd in (("refiner_ema", ema.state_dict()), ("last", model.state_dict())):
-        save_file({k: v.contiguous().cpu() for k, v in sd.items()}, str(run_dir / f"{name}.safetensors"))
-    (run_dir / "loss_log.json").write_text(json.dumps(log) + "\n")
+        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch)
+        print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{total_steps} "
+              f"loss={loss.item() if loss is not None else float('nan'):.4f} sec={time.time() - t0:.0f}",
+              flush=True)
     return ema

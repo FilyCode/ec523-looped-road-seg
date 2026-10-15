@@ -18,6 +18,7 @@ def main():
     p.add_argument("--name", required=True)
     p.add_argument("--max-steps", type=int, default=0)
     p.add_argument("--overfit", type=int, default=0)
+    p.add_argument("--resume", action="store_true")
     a = p.parse_args()
     cfg = json.loads(open(a.config).read())
     paths.assert_not_staff_seed(cfg["seed"])
@@ -37,10 +38,13 @@ def main():
                        None if a.overfit else paths.TEAM / "stress" / "train_seed1001",
                        cfg["stress_fraction"], cfg["seed"])
     run_dir = paths.TEAM / "runs" / a.name
-    rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
-                                 "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})
+    if a.resume and (run_dir / "run.json").exists():
+        rec = json.loads((run_dir / "run.json").read_text())  # keep the original t_start
+    else:
+        rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
+                                     "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})
     train.fit(cfg, ts, fold_heads, "cuda", run_dir, build=lambda: build_refiner(ae.CHANNELS),
-              max_steps=a.max_steps or None)
+              max_steps=a.max_steps or None, resume=a.resume)
     log = json.loads((run_dir / "loss_log.json").read_text())
     runlog.finish(run_dir, rec, {"first_loss": log[0]["loss"], "last_loss": log[-1]["loss"]})
     print("TRAIN_DONE", run_dir, "first", round(log[0]["loss"], 4), "last", round(log[-1]["loss"], 4))
