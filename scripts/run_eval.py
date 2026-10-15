@@ -2,7 +2,7 @@
 """One command: predict K=0,1,2,4,6,8 on a manifest + stress K=4 -> staff evaluate -> staff score.
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
-       [--stress-seed 1002] [--device cuda]
+       [--stress-seed 1002] [--device cuda] [--keep-probs 0,4]
 """
 import argparse
 import json
@@ -95,6 +95,10 @@ def _encoder_code_hash():
     return h.hexdigest()
 
 
+def parse_ks(text):
+    return tuple(int(x) for x in text.split(","))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--checkpoint", type=Path, required=True)
@@ -103,11 +107,13 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--stress-seed", type=int, default=DEV_STRESS_SEED)
     p.add_argument("--device", default="cuda")
+    p.add_argument("--keep-probs", type=parse_ks, default=(0, 4),
+                   help="comma list of K whose probabilities are kept on disk (default 0,4)")
     p.add_argument("--allow-holdout", action="store_true")
     p.add_argument("--train-run", help="path of the training run.json this checkpoint came from")
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
-                       allow_holdout=a.allow_holdout, train_run=a.train_run)
+                       allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs)
     print(json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["ordinary"].items()}),
           "stress4", round(rep["stress"]["overall"]["quality"], 4), "SCORE", round(rep["score"], 3))
 
