@@ -1,0 +1,17 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_eval
+#$ -l h_rt=04:00:00
+#$ -pe omp 8
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage: qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir> scripts/qsub/run_eval.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${CKPT:?set CKPT}" "${OUT:?set OUT}"
+$PY scripts/run_eval.py --checkpoint "$CKPT" \
+  --manifest splits/manifests/dev.json --out "$OUT" --device cuda   # --baseline defaults to active_encoder.BASELINE_FILE
