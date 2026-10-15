@@ -1,4 +1,6 @@
 """Train H0 on cached frozen-E features (recipe from the encoder probe, job 8059822)."""
+import time
+
 import numpy as np
 import torch
 from metrics import Counts, image_counts, summarize  # staff, unchanged
@@ -7,8 +9,10 @@ from roadseg.encoders.dinov2 import H0Head, h0_logits
 from roadseg.losses import masked_bce, step_loss, targets
 
 
-def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8):
+def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8, tag="h0"):
     torch.manual_seed(seed)
+    t0 = time.time()
+    done = 0
     head = H0Head(feats.shape[1]).to(device)
     opt = torch.optim.AdamW(head.parameters(), lr=1e-3, weight_decay=1e-4)
     n = feats.shape[0]
@@ -28,6 +32,10 @@ def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8
             value.backward()
             opt.step()
             sched.step()
+            done += 1
+            if done % 100 == 0:
+                print(f"H0_PROGRESS tag={tag} step={done}/{steps} loss={value.item():.4f} "
+                      f"sec={time.time() - t0:.0f}", flush=True)
     return head.eval()
 
 

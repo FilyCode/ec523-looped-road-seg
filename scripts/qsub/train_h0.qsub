@@ -1,7 +1,7 @@
 #!/bin/bash -l
 #$ -P ec523kb
 #$ -N rs_h0
-#$ -l h_rt=03:00:00
+#$ -l h_rt=06:00:00
 #$ -pe omp 4
 #$ -l mem_per_core=12G
 #$ -l gpus=1

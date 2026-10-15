@@ -19,3 +19,11 @@ def test_fit_learns_and_is_deterministic():
     assert train_h0.score(hm, feats, labels, ["urban"] * 6)["overall"]["road_iou"] > 0.5
     cal = train_h0.calibration(h1, feats, labels)
     assert 0 <= cal["ece"] <= 1 and cal["mean_abs_logit"] > 0
+
+
+def test_fit_logs_progress(capsys):
+    feats = torch.zeros(6, 16, 2, 2).half()
+    labels = torch.ones(6, 32, 32, dtype=torch.uint8)
+    train_h0.fit(feats, labels, seed=1, epochs=40, bs=2, device="cpu", tag="probe")
+    out = capsys.readouterr().out
+    assert "H0_PROGRESS tag=probe step=100/120 loss=" in out

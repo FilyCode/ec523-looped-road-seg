@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fit H0 (full Train), two fold heads for out-of-fold y0, and H0' (refiner loss mix); score on dev."""
+import copy
 import json
 
 import _bootstrap  # noqa: F401
@@ -20,6 +21,11 @@ def load(tiles, key):
     return feats, labels, [t.domain for t in tiles]
 
 
+def save_head(tag, h):
+    tensors = {f"head.{n}": v.contiguous().cpu() for n, v in h.state_dict().items()}
+    save_file(tensors, str(ae.h0_file(tag)))
+
+
 def overall_a(s):
     return round(s["overall"]["quality"], 4)
 
@@ -36,19 +42,22 @@ def main():
     ftr, ltr, _ = load(train, key)
     folds = torch.tensor([data.fold_of(t) for t in train])
     print("FOLD_SIZES", [int((folds == k).sum()) for k in (0, 1)])   # fold balance is unverified on real ids
-    head = train_h0.fit(ftr, ltr, seed=1)
-    fold_heads = [train_h0.fit(ftr[folds == k], ltr[folds == k], seed=2 + k) for k in (0, 1)]
-    head_mix = train_h0.fit(ftr, ltr, seed=4, loss="mix", iters=iters)
+    # Save each head as soon as it is fitted: a later failure must not discard trained heads.
+    head = train_h0.fit(ftr, ltr, seed=1, tag="full")
+    ae.save_baseline(copy.deepcopy(head))          # save_baseline moves its argument to CPU in place
+    fold_heads = []
+    for k in (0, 1):
+        fold_heads.append(train_h0.fit(ftr[folds == k], ltr[folds == k], seed=2 + k, tag=f"fold{k}"))
+        save_head(f"fold{k}", fold_heads[k])
+    head_mix = train_h0.fit(ftr, ltr, seed=4, loss="mix", iters=iters, tag="mix")
+    save_head("mix", head_mix)
     # out-of-fold calibration on Train: tiles of fold k scored by the head trained on the other fold
     cal_oof = {k: train_h0.calibration(fold_heads[1 - k], ftr[folds == k], ltr[folds == k]) for k in (0, 1)}
     del ftr, ltr
     fdev, ldev, ddev = load([t for t in tiles if t.split == "dev"], key)
     s_dev, s_mix = train_h0.score(head, fdev, ldev, ddev), train_h0.score(head_mix, fdev, ldev, ddev)
     cal_dev = train_h0.calibration(head, fdev, ldev)
-    for tag, h in (("fold0", fold_heads[0]), ("fold1", fold_heads[1]), ("mix", head_mix)):
-        tensors = {f"head.{n}": v.contiguous().cpu() for n, v in h.state_dict().items()}
-        save_file(tensors, str(ae.h0_file(tag)))
-    ae.save_baseline(head)
+    ae.BASELINE_FILE.stat()                        # saved after the first fit; fail loudly if absent
     runlog.finish(run_dir, rec, {"dev_h0": s_dev, "dev_h0_mix": s_mix,
                                  "calibration": {"train_oof": cal_oof, "dev": cal_dev},
                                  "note": "OOF removes stacking overfit; it does not remove district shift",
