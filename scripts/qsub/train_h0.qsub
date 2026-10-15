@@ -2,8 +2,8 @@
 #$ -P ec523kb
 #$ -N rs_h0
 #$ -l h_rt=06:00:00
-#$ -pe omp 4
-#$ -l mem_per_core=12G
+#$ -pe omp 8
+#$ -l mem_per_core=8G
 #$ -l gpus=1
 #$ -l gpu_type=L40S
 #$ -j y
