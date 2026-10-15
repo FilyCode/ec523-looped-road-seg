@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["cli/baseline.py", "cli/predict.py", "cli/common.py", "cli/metrics.py",
+                  "cli/evaluate.py", "cli/score.py", "cli/make_stress.py", "cli/make_demo.py",
+                  "cli/smoke_test.py", "cli/tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
