@@ -1,0 +1,80 @@
+"""Frozen DINOv2 encoder E + small head H0, behind the staff baseline-adapter contract.
+
+forward(rgb [B,3,H,W] in [0,1]) -> (features [B,C,H/16,W/16], logits [B,1,H,W]).
+encode() is the ONLY feature path: the cache builder and the adapter both call it, so
+cached training features equal predict-time features.
+"""
+import timm
+import torch
+from safetensors.torch import load_file, save_file
+from torch import nn
+from torch.nn import functional as F
+
+PREPROCESS = "resize896_bilinear_aa_imagenet_bf16_fp16"
+MEAN = (0.485, 0.456, 0.406)
+STD = (0.229, 0.224, 0.225)
+
+
+def build_vit(name="vit_base_patch14_dinov2.lvd142m", img_size=896, pretrained=False):
+    return timm.create_model(name, pretrained=pretrained, img_size=img_size)
+
+
+def encode(vit, rgb, img_size):
+    mean = rgb.new_tensor(MEAN).view(1, 3, 1, 1)
+    std = rgb.new_tensor(STD).view(1, 3, 1, 1)
+    x = F.interpolate(rgb, size=(img_size, img_size), mode="bilinear", align_corners=False, antialias=True)
+    x = (x - mean) / std
+    with torch.autocast(rgb.device.type, dtype=torch.bfloat16, enabled=rgb.device.type == "cuda"):
+        t = vit.forward_features(x)
+    t = t[:, vit.num_prefix_tokens:]
+    g = img_size // 14
+    f = t.transpose(1, 2).reshape(rgb.shape[0], -1, g, g)
+    return f.half().float()
+
+
+class H0Head(nn.Sequential):
+    def __init__(self, c):
+        super().__init__(nn.Conv2d(c, 128, 3, padding=1), nn.GroupNorm(8, 128), nn.GELU(),
+                         nn.Conv2d(128, 128, 3, padding=1), nn.GroupNorm(8, 128), nn.GELU(),
+                         nn.Conv2d(128, 1, 1))
+
+
+def h0_logits(head, f, out_hw):
+    return F.interpolate(head(f), size=tuple(out_hw), mode="bilinear", align_corners=False)
+
+
+class DinoAdapter(nn.Module):
+    def __init__(self, vit, head, img_size):
+        super().__init__()
+        self.vit, self.head, self.img_size = vit, head, int(img_size)
+        self.feature_channels = vit.embed_dim
+
+    def forward(self, rgb):
+        if rgb.shape[-1] != rgb.shape[-2] or rgb.shape[-1] % 16:
+            raise ValueError("Adapter expects square inputs with side divisible by 16")
+        if rgb.shape[-1] // 16 != self.img_size // 14:
+            raise ValueError(f"Input side {rgb.shape[-1]} does not match encoder grid {self.img_size // 14}")
+        f = encode(self.vit, rgb, self.img_size)
+        return f, h0_logits(self.head, f, rgb.shape[-2:])
+
+
+def save_baseline(path, vit, head, meta):
+    tensors = {f"vit.{k}": v.contiguous() for k, v in vit.state_dict().items()}
+    tensors.update({f"head.{k}": v.contiguous() for k, v in head.state_dict().items()})
+    save_file(tensors, str(path), metadata={**{k: str(v) for k, v in meta.items()}, "preprocess": PREPROCESS})
+
+
+def load_baseline_file(path, device):
+    from safetensors import safe_open
+    with safe_open(str(path), "pt") as f:
+        meta = f.metadata()
+    if meta.get("preprocess") != PREPROCESS:
+        raise ValueError(f"Baseline preprocess {meta.get('preprocess')!r} != {PREPROCESS!r}")
+    sd = load_file(str(path), device="cpu")
+    vit = build_vit(meta["vit_name"], int(meta["img_size"]))
+    vit.load_state_dict({k[4:]: v for k, v in sd.items() if k.startswith("vit.")}, strict=True)
+    head = H0Head(vit.embed_dim)
+    head.load_state_dict({k[5:]: v for k, v in sd.items() if k.startswith("head.")}, strict=True)
+    model = DinoAdapter(vit, head, int(meta["img_size"])).to(device).eval()
+    model.requires_grad_(False)
+    return model
