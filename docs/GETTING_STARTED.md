@@ -159,7 +159,48 @@ L40S found, demo refiner runs under deterministic mode, K=2 vs K=4 prefix bit-id
 `environment.yml` reuses the staff pins in `cli/requirements.txt` (Python 3.12, torch 2.6.0
 with CUDA 12.4, scikit-image 0.25.2 …) and adds plotting/analysis tools. Exact versions:
 `env/requirements-lock.txt`. Don't `pip install` extra things ad hoc — add them to
-`environment.yml` in a commit so all three envs stay identical.
+`environment.yml` in a commit so all three envs stay identical (see the 2026-10-15 update below).
+
+### Update 2026-10-15 — env rule, encoder, team folder, commands
+
+**Env.** Never run `pip install` or `conda install` by hand in the shared env. Change
+`environment.yml` (or `cli/requirements.txt`), commit, and rebuild with `qsub env/build_env.qsub`.
+Check the result with `env/check_env.py`. Env: `/projectnb/ec523kb/students/phitro/envs/ec523-roadseg`
+(torch 2.6.0+cu124).
+
+**Encoder.** The staff encoder is not released. Until then we use a frozen DINOv2-B/14 at 896 px
+as a stand-in. Whether a team may submit with a pretrained encoder is being asked of staff in
+writing. The encoder is named in one file, `roadseg/active_encoder.py`. To switch: edit that file,
+then rerun the feature cache, H0 and refiner training (plan: "Switching encoders" in
+`docs/superpowers/plans/2026-10-14-refiner-v1.md`).
+
+**Team folder** `TEAM=/projectnb/ec523kb/students/phitro/team_shared` (ACLs for all three of us):
+
+```
+$TEAM/features/<encoder>-<sha12>/{clean,stress1001}/<split>/<domain>/<id>.safetensors   # cached encoder features
+$TEAM/stress/train_seed1001/                                                             # stress images for training
+$TEAM/weights/<encoder>/    # encoder.safetensors, baseline_h0_v1.safetensors, h0_fold0/1, h0_mix
+$TEAM/runs/<name>/          # run.json, checkpoints
+$TEAM/runs/logs/            # SGE logs
+```
+
+**Commands** (repo root; `PY=/projectnb/ec523kb/students/$USER/envs/ec523-roadseg/bin/python`;
+run on compute nodes via `qsub`, not on a login node).
+
+```bash
+# dev evaluation of a refiner checkpoint
+qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>,KEEP=0:1:4 scripts/qsub/run_eval.qsub
+#   runs: scripts/run_eval.py --checkpoint C --manifest splits/manifests/dev.json --out DIR
+# train the refiner (add --resume via EXTRA to continue a run)
+qsub -v CFG=configs/refiner_v1.json,NAME=<run name> scripts/qsub/train_refiner.qsub
+#   runs: scripts/train_refiner.py --config configs/refiner_v1.json --name NAME [--resume]
+# tests (in a job, not on a login node)
+$PY -m pytest tests -q
+cd cli && $PY -m unittest discover -s tests -q
+```
+
+Split: `splits/roadseg_v1.csv` (train 2522 / dev 1112 / holdout 557). Holdout is used only with
+`--allow-holdout`.
 
 ## 7. What to do next
 
