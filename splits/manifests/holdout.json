@@ -1,0 +1,3901 @@
+[
+  {
+    "id": "rural/2525",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2525.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2525.png"
+  },
+  {
+    "id": "rural/2529",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2529.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2529.png"
+  },
+  {
+    "id": "rural/2534",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2534.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2534.png"
+  },
+  {
+    "id": "rural/2537",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2537.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2537.png"
+  },
+  {
+    "id": "rural/2542",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2542.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2542.png"
+  },
+  {
+    "id": "rural/2547",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2547.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2547.png"
+  },
+  {
+    "id": "rural/2548",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2548.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2548.png"
+  },
+  {
+    "id": "rural/2550",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2550.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2550.png"
+  },
+  {
+    "id": "rural/2559",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2559.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2559.png"
+  },
+  {
+    "id": "rural/2561",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2561.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2561.png"
+  },
+  {
+    "id": "rural/2566",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2566.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2566.png"
+  },
+  {
+    "id": "rural/2571",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2571.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2571.png"
+  },
+  {
+    "id": "rural/2573",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2573.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2573.png"
+  },
+  {
+    "id": "rural/2574",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2574.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2574.png"
+  },
+  {
+    "id": "rural/2575",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2575.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2575.png"
+  },
+  {
+    "id": "rural/2577",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2577.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2577.png"
+  },
+  {
+    "id": "rural/2578",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2578.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2578.png"
+  },
+  {
+    "id": "rural/2580",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2580.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2580.png"
+  },
+  {
+    "id": "rural/2581",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2581.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2581.png"
+  },
+  {
+    "id": "rural/2585",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2585.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2585.png"
+  },
+  {
+    "id": "rural/2591",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2591.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2591.png"
+  },
+  {
+    "id": "rural/2593",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2593.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2593.png"
+  },
+  {
+    "id": "rural/2597",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2597.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2597.png"
+  },
+  {
+    "id": "rural/2598",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2598.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2598.png"
+  },
+  {
+    "id": "rural/2602",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2602.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2602.png"
+  },
+  {
+    "id": "rural/2604",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2604.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2604.png"
+  },
+  {
+    "id": "rural/2605",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2605.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2605.png"
+  },
+  {
+    "id": "rural/2609",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2609.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2609.png"
+  },
+  {
+    "id": "rural/2613",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2613.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2613.png"
+  },
+  {
+    "id": "rural/2619",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2619.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2619.png"
+  },
+  {
+    "id": "rural/2622",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2622.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2622.png"
+  },
+  {
+    "id": "rural/2624",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2624.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2624.png"
+  },
+  {
+    "id": "rural/2625",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2625.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2625.png"
+  },
+  {
+    "id": "rural/2630",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2630.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2630.png"
+  },
+  {
+    "id": "rural/2631",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2631.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2631.png"
+  },
+  {
+    "id": "rural/2632",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2632.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2632.png"
+  },
+  {
+    "id": "rural/2634",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2634.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2634.png"
+  },
+  {
+    "id": "rural/2637",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2637.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2637.png"
+  },
+  {
+    "id": "rural/2642",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2642.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2642.png"
+  },
+  {
+    "id": "rural/2649",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2649.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2649.png"
+  },
+  {
+    "id": "rural/2651",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2651.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2651.png"
+  },
+  {
+    "id": "rural/2653",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2653.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2653.png"
+  },
+  {
+    "id": "rural/2654",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2654.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2654.png"
+  },
+  {
+    "id": "rural/2657",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2657.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2657.png"
+  },
+  {
+    "id": "rural/2662",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2662.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2662.png"
+  },
+  {
+    "id": "rural/2663",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2663.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2663.png"
+  },
+  {
+    "id": "rural/2664",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2664.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2664.png"
+  },
+  {
+    "id": "rural/2669",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2669.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2669.png"
+  },
+  {
+    "id": "rural/2674",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2674.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2674.png"
+  },
+  {
+    "id": "rural/2683",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2683.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2683.png"
+  },
+  {
+    "id": "rural/2687",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2687.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2687.png"
+  },
+  {
+    "id": "rural/2689",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2689.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2689.png"
+  },
+  {
+    "id": "rural/2693",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2693.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2693.png"
+  },
+  {
+    "id": "rural/2698",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2698.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2698.png"
+  },
+  {
+    "id": "rural/2699",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2699.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2699.png"
+  },
+  {
+    "id": "rural/2707",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2707.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2707.png"
+  },
+  {
+    "id": "rural/2708",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2708.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2708.png"
+  },
+  {
+    "id": "rural/2710",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2710.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2710.png"
+  },
+  {
+    "id": "rural/2712",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2712.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2712.png"
+  },
+  {
+    "id": "rural/2713",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2713.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2713.png"
+  },
+  {
+    "id": "rural/2715",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2715.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2715.png"
+  },
+  {
+    "id": "rural/2722",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2722.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2722.png"
+  },
+  {
+    "id": "rural/2724",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2724.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2724.png"
+  },
+  {
+    "id": "rural/2725",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2725.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2725.png"
+  },
+  {
+    "id": "rural/2726",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2726.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2726.png"
+  },
+  {
+    "id": "rural/2728",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2728.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2728.png"
+  },
+  {
+    "id": "rural/2734",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2734.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2734.png"
+  },
+  {
+    "id": "rural/2737",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2737.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2737.png"
+  },
+  {
+    "id": "rural/2743",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2743.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2743.png"
+  },
+  {
+    "id": "rural/2745",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2745.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2745.png"
+  },
+  {
+    "id": "rural/2751",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2751.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2751.png"
+  },
+  {
+    "id": "rural/2755",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2755.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2755.png"
+  },
+  {
+    "id": "rural/2757",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2757.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2757.png"
+  },
+  {
+    "id": "rural/2759",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2759.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2759.png"
+  },
+  {
+    "id": "rural/2761",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2761.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2761.png"
+  },
+  {
+    "id": "rural/2763",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2763.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2763.png"
+  },
+  {
+    "id": "rural/2765",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2765.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2765.png"
+  },
+  {
+    "id": "rural/2767",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2767.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2767.png"
+  },
+  {
+    "id": "rural/2771",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2771.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2771.png"
+  },
+  {
+    "id": "rural/2772",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2772.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2772.png"
+  },
+  {
+    "id": "rural/2773",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2773.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2773.png"
+  },
+  {
+    "id": "rural/2775",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2775.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2775.png"
+  },
+  {
+    "id": "rural/2777",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2777.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2777.png"
+  },
+  {
+    "id": "rural/2788",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2788.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2788.png"
+  },
+  {
+    "id": "rural/2789",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2789.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2789.png"
+  },
+  {
+    "id": "rural/2791",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2791.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2791.png"
+  },
+  {
+    "id": "rural/2793",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2793.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2793.png"
+  },
+  {
+    "id": "rural/2798",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2798.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2798.png"
+  },
+  {
+    "id": "rural/2799",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2799.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2799.png"
+  },
+  {
+    "id": "rural/2802",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2802.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2802.png"
+  },
+  {
+    "id": "rural/2807",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2807.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2807.png"
+  },
+  {
+    "id": "rural/2809",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2809.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2809.png"
+  },
+  {
+    "id": "rural/2815",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2815.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2815.png"
+  },
+  {
+    "id": "rural/2817",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2817.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2817.png"
+  },
+  {
+    "id": "rural/2819",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2819.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2819.png"
+  },
+  {
+    "id": "rural/2821",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2821.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2821.png"
+  },
+  {
+    "id": "rural/2823",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2823.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2823.png"
+  },
+  {
+    "id": "rural/2826",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2826.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2826.png"
+  },
+  {
+    "id": "rural/2829",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2829.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2829.png"
+  },
+  {
+    "id": "rural/2831",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2831.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2831.png"
+  },
+  {
+    "id": "rural/2832",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2832.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2832.png"
+  },
+  {
+    "id": "rural/2840",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2840.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2840.png"
+  },
+  {
+    "id": "rural/2843",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2843.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2843.png"
+  },
+  {
+    "id": "rural/2844",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2844.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2844.png"
+  },
+  {
+    "id": "rural/2846",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2846.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2846.png"
+  },
+  {
+    "id": "rural/2852",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2852.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2852.png"
+  },
+  {
+    "id": "rural/2853",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2853.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2853.png"
+  },
+  {
+    "id": "rural/2860",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2860.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2860.png"
+  },
+  {
+    "id": "rural/2864",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2864.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2864.png"
+  },
+  {
+    "id": "rural/2865",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2865.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2865.png"
+  },
+  {
+    "id": "rural/2866",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2866.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2866.png"
+  },
+  {
+    "id": "rural/2871",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2871.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2871.png"
+  },
+  {
+    "id": "rural/2884",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2884.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2884.png"
+  },
+  {
+    "id": "rural/2885",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2885.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2885.png"
+  },
+  {
+    "id": "rural/2886",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2886.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2886.png"
+  },
+  {
+    "id": "rural/2889",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2889.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2889.png"
+  },
+  {
+    "id": "rural/2894",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2894.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2894.png"
+  },
+  {
+    "id": "rural/2895",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2895.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2895.png"
+  },
+  {
+    "id": "rural/2896",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2896.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2896.png"
+  },
+  {
+    "id": "rural/2899",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2899.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2899.png"
+  },
+  {
+    "id": "rural/2904",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2904.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2904.png"
+  },
+  {
+    "id": "rural/2905",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2905.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2905.png"
+  },
+  {
+    "id": "rural/2908",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2908.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2908.png"
+  },
+  {
+    "id": "rural/2911",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2911.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2911.png"
+  },
+  {
+    "id": "rural/2913",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2913.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2913.png"
+  },
+  {
+    "id": "rural/2914",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2914.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2914.png"
+  },
+  {
+    "id": "rural/2915",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2915.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2915.png"
+  },
+  {
+    "id": "rural/2916",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2916.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2916.png"
+  },
+  {
+    "id": "rural/2923",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2923.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2923.png"
+  },
+  {
+    "id": "rural/2925",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2925.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2925.png"
+  },
+  {
+    "id": "rural/2927",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2927.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2927.png"
+  },
+  {
+    "id": "rural/2938",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2938.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2938.png"
+  },
+  {
+    "id": "rural/2939",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2939.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2939.png"
+  },
+  {
+    "id": "rural/2942",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2942.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2942.png"
+  },
+  {
+    "id": "rural/2944",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2944.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2944.png"
+  },
+  {
+    "id": "rural/2945",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2945.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2945.png"
+  },
+  {
+    "id": "rural/2946",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2946.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2946.png"
+  },
+  {
+    "id": "rural/2947",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2947.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2947.png"
+  },
+  {
+    "id": "rural/2949",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2949.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2949.png"
+  },
+  {
+    "id": "rural/2950",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2950.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2950.png"
+  },
+  {
+    "id": "rural/2951",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2951.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2951.png"
+  },
+  {
+    "id": "rural/2954",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2954.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2954.png"
+  },
+  {
+    "id": "rural/2956",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2956.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2956.png"
+  },
+  {
+    "id": "rural/2962",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2962.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2962.png"
+  },
+  {
+    "id": "rural/2963",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2963.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2963.png"
+  },
+  {
+    "id": "rural/2971",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2971.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2971.png"
+  },
+  {
+    "id": "rural/2972",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2972.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2972.png"
+  },
+  {
+    "id": "rural/2974",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2974.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2974.png"
+  },
+  {
+    "id": "rural/2977",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2977.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2977.png"
+  },
+  {
+    "id": "rural/2980",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2980.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2980.png"
+  },
+  {
+    "id": "rural/2989",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2989.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2989.png"
+  },
+  {
+    "id": "rural/2990",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2990.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2990.png"
+  },
+  {
+    "id": "rural/2994",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2994.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2994.png"
+  },
+  {
+    "id": "rural/2996",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/2996.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/2996.png"
+  },
+  {
+    "id": "rural/3000",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3000.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3000.png"
+  },
+  {
+    "id": "rural/3008",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3008.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3008.png"
+  },
+  {
+    "id": "rural/3009",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3009.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3009.png"
+  },
+  {
+    "id": "rural/3010",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3010.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3010.png"
+  },
+  {
+    "id": "rural/3014",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3014.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3014.png"
+  },
+  {
+    "id": "rural/3019",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3019.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3019.png"
+  },
+  {
+    "id": "rural/3021",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3021.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3021.png"
+  },
+  {
+    "id": "rural/3022",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3022.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3022.png"
+  },
+  {
+    "id": "rural/3025",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3025.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3025.png"
+  },
+  {
+    "id": "rural/3027",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3027.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3027.png"
+  },
+  {
+    "id": "rural/3031",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3031.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3031.png"
+  },
+  {
+    "id": "rural/3037",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3037.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3037.png"
+  },
+  {
+    "id": "rural/3047",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3047.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3047.png"
+  },
+  {
+    "id": "rural/3053",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3053.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3053.png"
+  },
+  {
+    "id": "rural/3056",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3056.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3056.png"
+  },
+  {
+    "id": "rural/3059",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3059.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3059.png"
+  },
+  {
+    "id": "rural/3060",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3060.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3060.png"
+  },
+  {
+    "id": "rural/3070",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3070.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3070.png"
+  },
+  {
+    "id": "rural/3071",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3071.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3071.png"
+  },
+  {
+    "id": "rural/3076",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3076.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3076.png"
+  },
+  {
+    "id": "rural/3080",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3080.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3080.png"
+  },
+  {
+    "id": "rural/3081",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3081.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3081.png"
+  },
+  {
+    "id": "rural/3083",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3083.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3083.png"
+  },
+  {
+    "id": "rural/3084",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3084.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3084.png"
+  },
+  {
+    "id": "rural/3085",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3085.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3085.png"
+  },
+  {
+    "id": "rural/3086",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3086.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3086.png"
+  },
+  {
+    "id": "rural/3089",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3089.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3089.png"
+  },
+  {
+    "id": "rural/3090",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3090.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3090.png"
+  },
+  {
+    "id": "rural/3091",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3091.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3091.png"
+  },
+  {
+    "id": "rural/3093",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3093.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3093.png"
+  },
+  {
+    "id": "rural/3094",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3094.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3094.png"
+  },
+  {
+    "id": "rural/3102",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3102.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3102.png"
+  },
+  {
+    "id": "rural/3103",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3103.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3103.png"
+  },
+  {
+    "id": "rural/3104",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3104.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3104.png"
+  },
+  {
+    "id": "rural/3108",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3108.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3108.png"
+  },
+  {
+    "id": "rural/3112",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3112.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3112.png"
+  },
+  {
+    "id": "rural/3115",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3115.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3115.png"
+  },
+  {
+    "id": "rural/3117",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3117.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3117.png"
+  },
+  {
+    "id": "rural/3120",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3120.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3120.png"
+  },
+  {
+    "id": "rural/3121",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3121.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3121.png"
+  },
+  {
+    "id": "rural/3123",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3123.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3123.png"
+  },
+  {
+    "id": "rural/3128",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3128.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3128.png"
+  },
+  {
+    "id": "rural/3129",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3129.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3129.png"
+  },
+  {
+    "id": "rural/3130",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3130.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3130.png"
+  },
+  {
+    "id": "rural/3134",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3134.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3134.png"
+  },
+  {
+    "id": "rural/3136",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3136.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3136.png"
+  },
+  {
+    "id": "rural/3138",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3138.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3138.png"
+  },
+  {
+    "id": "rural/3147",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3147.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3147.png"
+  },
+  {
+    "id": "rural/3151",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3151.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3151.png"
+  },
+  {
+    "id": "rural/3152",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3152.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3152.png"
+  },
+  {
+    "id": "rural/3153",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3153.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3153.png"
+  },
+  {
+    "id": "rural/3155",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3155.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3155.png"
+  },
+  {
+    "id": "rural/3156",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3156.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3156.png"
+  },
+  {
+    "id": "rural/3157",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3157.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3157.png"
+  },
+  {
+    "id": "rural/3158",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3158.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3158.png"
+  },
+  {
+    "id": "rural/3160",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3160.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3160.png"
+  },
+  {
+    "id": "rural/3165",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3165.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3165.png"
+  },
+  {
+    "id": "rural/3177",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3177.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3177.png"
+  },
+  {
+    "id": "rural/3179",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3179.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3179.png"
+  },
+  {
+    "id": "rural/3180",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3180.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3180.png"
+  },
+  {
+    "id": "rural/3181",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3181.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3181.png"
+  },
+  {
+    "id": "rural/3188",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3188.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3188.png"
+  },
+  {
+    "id": "rural/3189",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3189.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3189.png"
+  },
+  {
+    "id": "rural/3191",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3191.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3191.png"
+  },
+  {
+    "id": "rural/3193",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3193.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3193.png"
+  },
+  {
+    "id": "rural/3194",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3194.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3194.png"
+  },
+  {
+    "id": "rural/3196",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3196.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3196.png"
+  },
+  {
+    "id": "rural/3198",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3198.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3198.png"
+  },
+  {
+    "id": "rural/3204",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3204.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3204.png"
+  },
+  {
+    "id": "rural/3205",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3205.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3205.png"
+  },
+  {
+    "id": "rural/3211",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3211.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3211.png"
+  },
+  {
+    "id": "rural/3214",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3214.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3214.png"
+  },
+  {
+    "id": "rural/3215",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3215.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3215.png"
+  },
+  {
+    "id": "rural/3220",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3220.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3220.png"
+  },
+  {
+    "id": "rural/3221",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3221.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3221.png"
+  },
+  {
+    "id": "rural/3227",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3227.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3227.png"
+  },
+  {
+    "id": "rural/3232",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3232.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3232.png"
+  },
+  {
+    "id": "rural/3235",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3235.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3235.png"
+  },
+  {
+    "id": "rural/3239",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3239.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3239.png"
+  },
+  {
+    "id": "rural/3244",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3244.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3244.png"
+  },
+  {
+    "id": "rural/3246",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3246.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3246.png"
+  },
+  {
+    "id": "rural/3247",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3247.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3247.png"
+  },
+  {
+    "id": "rural/3253",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3253.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3253.png"
+  },
+  {
+    "id": "rural/3254",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3254.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3254.png"
+  },
+  {
+    "id": "rural/3255",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3255.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3255.png"
+  },
+  {
+    "id": "rural/3257",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3257.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3257.png"
+  },
+  {
+    "id": "rural/3260",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3260.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3260.png"
+  },
+  {
+    "id": "rural/3261",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3261.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3261.png"
+  },
+  {
+    "id": "rural/3265",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3265.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3265.png"
+  },
+  {
+    "id": "rural/3267",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3267.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3267.png"
+  },
+  {
+    "id": "rural/3268",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3268.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3268.png"
+  },
+  {
+    "id": "rural/3272",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3272.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3272.png"
+  },
+  {
+    "id": "rural/3273",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3273.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3273.png"
+  },
+  {
+    "id": "rural/3282",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3282.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3282.png"
+  },
+  {
+    "id": "rural/3286",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3286.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3286.png"
+  },
+  {
+    "id": "rural/3287",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3287.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3287.png"
+  },
+  {
+    "id": "rural/3288",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3288.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3288.png"
+  },
+  {
+    "id": "rural/3290",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3290.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3290.png"
+  },
+  {
+    "id": "rural/3291",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3291.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3291.png"
+  },
+  {
+    "id": "rural/3300",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3300.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3300.png"
+  },
+  {
+    "id": "rural/3302",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3302.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3302.png"
+  },
+  {
+    "id": "rural/3303",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3303.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3303.png"
+  },
+  {
+    "id": "rural/3305",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3305.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3305.png"
+  },
+  {
+    "id": "rural/3310",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3310.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3310.png"
+  },
+  {
+    "id": "rural/3311",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3311.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3311.png"
+  },
+  {
+    "id": "rural/3313",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3313.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3313.png"
+  },
+  {
+    "id": "rural/3314",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3314.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3314.png"
+  },
+  {
+    "id": "rural/3317",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3317.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3317.png"
+  },
+  {
+    "id": "rural/3319",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3319.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3319.png"
+  },
+  {
+    "id": "rural/3321",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3321.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3321.png"
+  },
+  {
+    "id": "rural/3324",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3324.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3324.png"
+  },
+  {
+    "id": "rural/3326",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3326.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3326.png"
+  },
+  {
+    "id": "rural/3327",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3327.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3327.png"
+  },
+  {
+    "id": "rural/3330",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3330.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3330.png"
+  },
+  {
+    "id": "rural/3339",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3339.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3339.png"
+  },
+  {
+    "id": "rural/3340",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3340.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3340.png"
+  },
+  {
+    "id": "rural/3341",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3341.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3341.png"
+  },
+  {
+    "id": "rural/3342",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3342.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3342.png"
+  },
+  {
+    "id": "rural/3345",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3345.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3345.png"
+  },
+  {
+    "id": "rural/3347",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3347.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3347.png"
+  },
+  {
+    "id": "rural/3350",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3350.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3350.png"
+  },
+  {
+    "id": "rural/3359",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3359.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3359.png"
+  },
+  {
+    "id": "rural/3362",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3362.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3362.png"
+  },
+  {
+    "id": "rural/3363",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3363.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3363.png"
+  },
+  {
+    "id": "rural/3365",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3365.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3365.png"
+  },
+  {
+    "id": "rural/3368",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3368.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3368.png"
+  },
+  {
+    "id": "rural/3371",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3371.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3371.png"
+  },
+  {
+    "id": "rural/3372",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3372.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3372.png"
+  },
+  {
+    "id": "rural/3373",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3373.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3373.png"
+  },
+  {
+    "id": "rural/3380",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3380.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3380.png"
+  },
+  {
+    "id": "rural/3382",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3382.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3382.png"
+  },
+  {
+    "id": "rural/3386",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3386.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3386.png"
+  },
+  {
+    "id": "rural/3394",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3394.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3394.png"
+  },
+  {
+    "id": "rural/3398",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3398.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3398.png"
+  },
+  {
+    "id": "rural/3403",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3403.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3403.png"
+  },
+  {
+    "id": "rural/3406",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3406.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3406.png"
+  },
+  {
+    "id": "rural/3408",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3408.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3408.png"
+  },
+  {
+    "id": "rural/3414",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3414.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3414.png"
+  },
+  {
+    "id": "rural/3422",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3422.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3422.png"
+  },
+  {
+    "id": "rural/3424",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3424.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3424.png"
+  },
+  {
+    "id": "rural/3427",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3427.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3427.png"
+  },
+  {
+    "id": "rural/3428",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3428.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3428.png"
+  },
+  {
+    "id": "rural/3430",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3430.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3430.png"
+  },
+  {
+    "id": "rural/3435",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3435.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3435.png"
+  },
+  {
+    "id": "rural/3436",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3436.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3436.png"
+  },
+  {
+    "id": "rural/3437",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3437.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3437.png"
+  },
+  {
+    "id": "rural/3438",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3438.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3438.png"
+  },
+  {
+    "id": "rural/3439",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3439.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3439.png"
+  },
+  {
+    "id": "rural/3447",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3447.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3447.png"
+  },
+  {
+    "id": "rural/3448",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3448.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3448.png"
+  },
+  {
+    "id": "rural/3450",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3450.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3450.png"
+  },
+  {
+    "id": "rural/3451",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3451.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3451.png"
+  },
+  {
+    "id": "rural/3457",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3457.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3457.png"
+  },
+  {
+    "id": "rural/3462",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3462.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3462.png"
+  },
+  {
+    "id": "rural/3463",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3463.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3463.png"
+  },
+  {
+    "id": "rural/3466",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3466.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3466.png"
+  },
+  {
+    "id": "rural/3467",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3467.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3467.png"
+  },
+  {
+    "id": "rural/3469",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3469.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3469.png"
+  },
+  {
+    "id": "rural/3470",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3470.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3470.png"
+  },
+  {
+    "id": "rural/3472",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3472.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3472.png"
+  },
+  {
+    "id": "rural/3473",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3473.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3473.png"
+  },
+  {
+    "id": "rural/3474",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3474.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3474.png"
+  },
+  {
+    "id": "rural/3475",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3475.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3475.png"
+  },
+  {
+    "id": "rural/3481",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3481.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3481.png"
+  },
+  {
+    "id": "rural/3483",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3483.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3483.png"
+  },
+  {
+    "id": "rural/3484",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3484.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3484.png"
+  },
+  {
+    "id": "rural/3485",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3485.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3485.png"
+  },
+  {
+    "id": "rural/3486",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3486.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3486.png"
+  },
+  {
+    "id": "rural/3489",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3489.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3489.png"
+  },
+  {
+    "id": "rural/3490",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3490.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3490.png"
+  },
+  {
+    "id": "rural/3492",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3492.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3492.png"
+  },
+  {
+    "id": "rural/3495",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3495.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3495.png"
+  },
+  {
+    "id": "rural/3499",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3499.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3499.png"
+  },
+  {
+    "id": "rural/3503",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3503.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3503.png"
+  },
+  {
+    "id": "rural/3509",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3509.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3509.png"
+  },
+  {
+    "id": "rural/3510",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3510.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3510.png"
+  },
+  {
+    "id": "rural/3511",
+    "domain": "rural",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/images_png/3511.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Rural/masks_png/3511.png"
+  },
+  {
+    "id": "urban/3514",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3514.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3514.png"
+  },
+  {
+    "id": "urban/3517",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3517.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3517.png"
+  },
+  {
+    "id": "urban/3522",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3522.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3522.png"
+  },
+  {
+    "id": "urban/3527",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3527.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3527.png"
+  },
+  {
+    "id": "urban/3535",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3535.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3535.png"
+  },
+  {
+    "id": "urban/3537",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3537.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3537.png"
+  },
+  {
+    "id": "urban/3538",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3538.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3538.png"
+  },
+  {
+    "id": "urban/3552",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3552.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3552.png"
+  },
+  {
+    "id": "urban/3555",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3555.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3555.png"
+  },
+  {
+    "id": "urban/3556",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3556.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3556.png"
+  },
+  {
+    "id": "urban/3559",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3559.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3559.png"
+  },
+  {
+    "id": "urban/3560",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3560.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3560.png"
+  },
+  {
+    "id": "urban/3564",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3564.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3564.png"
+  },
+  {
+    "id": "urban/3566",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3566.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3566.png"
+  },
+  {
+    "id": "urban/3568",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3568.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3568.png"
+  },
+  {
+    "id": "urban/3573",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3573.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3573.png"
+  },
+  {
+    "id": "urban/3576",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3576.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3576.png"
+  },
+  {
+    "id": "urban/3577",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3577.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3577.png"
+  },
+  {
+    "id": "urban/3582",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3582.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3582.png"
+  },
+  {
+    "id": "urban/3584",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3584.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3584.png"
+  },
+  {
+    "id": "urban/3587",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3587.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3587.png"
+  },
+  {
+    "id": "urban/3597",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3597.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3597.png"
+  },
+  {
+    "id": "urban/3600",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3600.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3600.png"
+  },
+  {
+    "id": "urban/3603",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3603.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3603.png"
+  },
+  {
+    "id": "urban/3606",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3606.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3606.png"
+  },
+  {
+    "id": "urban/3608",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3608.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3608.png"
+  },
+  {
+    "id": "urban/3609",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3609.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3609.png"
+  },
+  {
+    "id": "urban/3613",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3613.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3613.png"
+  },
+  {
+    "id": "urban/3615",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3615.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3615.png"
+  },
+  {
+    "id": "urban/3619",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3619.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3619.png"
+  },
+  {
+    "id": "urban/3620",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3620.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3620.png"
+  },
+  {
+    "id": "urban/3623",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3623.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3623.png"
+  },
+  {
+    "id": "urban/3628",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3628.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3628.png"
+  },
+  {
+    "id": "urban/3632",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3632.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3632.png"
+  },
+  {
+    "id": "urban/3642",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3642.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3642.png"
+  },
+  {
+    "id": "urban/3644",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3644.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3644.png"
+  },
+  {
+    "id": "urban/3647",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3647.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3647.png"
+  },
+  {
+    "id": "urban/3648",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3648.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3648.png"
+  },
+  {
+    "id": "urban/3649",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3649.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3649.png"
+  },
+  {
+    "id": "urban/3652",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3652.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3652.png"
+  },
+  {
+    "id": "urban/3653",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3653.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3653.png"
+  },
+  {
+    "id": "urban/3657",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3657.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3657.png"
+  },
+  {
+    "id": "urban/3658",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3658.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3658.png"
+  },
+  {
+    "id": "urban/3659",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3659.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3659.png"
+  },
+  {
+    "id": "urban/3663",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3663.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3663.png"
+  },
+  {
+    "id": "urban/3664",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3664.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3664.png"
+  },
+  {
+    "id": "urban/3668",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3668.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3668.png"
+  },
+  {
+    "id": "urban/3670",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3670.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3670.png"
+  },
+  {
+    "id": "urban/3671",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3671.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3671.png"
+  },
+  {
+    "id": "urban/3674",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3674.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3674.png"
+  },
+  {
+    "id": "urban/3680",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3680.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3680.png"
+  },
+  {
+    "id": "urban/3682",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3682.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3682.png"
+  },
+  {
+    "id": "urban/3687",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3687.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3687.png"
+  },
+  {
+    "id": "urban/3690",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3690.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3690.png"
+  },
+  {
+    "id": "urban/3693",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3693.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3693.png"
+  },
+  {
+    "id": "urban/3694",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3694.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3694.png"
+  },
+  {
+    "id": "urban/3698",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3698.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3698.png"
+  },
+  {
+    "id": "urban/3701",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3701.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3701.png"
+  },
+  {
+    "id": "urban/3706",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3706.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3706.png"
+  },
+  {
+    "id": "urban/3709",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3709.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3709.png"
+  },
+  {
+    "id": "urban/3711",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3711.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3711.png"
+  },
+  {
+    "id": "urban/3714",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3714.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3714.png"
+  },
+  {
+    "id": "urban/3715",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3715.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3715.png"
+  },
+  {
+    "id": "urban/3716",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3716.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3716.png"
+  },
+  {
+    "id": "urban/3721",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3721.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3721.png"
+  },
+  {
+    "id": "urban/3723",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3723.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3723.png"
+  },
+  {
+    "id": "urban/3729",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3729.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3729.png"
+  },
+  {
+    "id": "urban/3731",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3731.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3731.png"
+  },
+  {
+    "id": "urban/3733",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3733.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3733.png"
+  },
+  {
+    "id": "urban/3740",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3740.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3740.png"
+  },
+  {
+    "id": "urban/3743",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3743.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3743.png"
+  },
+  {
+    "id": "urban/3756",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3756.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3756.png"
+  },
+  {
+    "id": "urban/3758",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3758.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3758.png"
+  },
+  {
+    "id": "urban/3759",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3759.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3759.png"
+  },
+  {
+    "id": "urban/3761",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3761.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3761.png"
+  },
+  {
+    "id": "urban/3763",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3763.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3763.png"
+  },
+  {
+    "id": "urban/3764",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3764.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3764.png"
+  },
+  {
+    "id": "urban/3765",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3765.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3765.png"
+  },
+  {
+    "id": "urban/3767",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3767.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3767.png"
+  },
+  {
+    "id": "urban/3773",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3773.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3773.png"
+  },
+  {
+    "id": "urban/3774",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3774.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3774.png"
+  },
+  {
+    "id": "urban/3779",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3779.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3779.png"
+  },
+  {
+    "id": "urban/3780",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3780.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3780.png"
+  },
+  {
+    "id": "urban/3781",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3781.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3781.png"
+  },
+  {
+    "id": "urban/3782",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3782.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3782.png"
+  },
+  {
+    "id": "urban/3790",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3790.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3790.png"
+  },
+  {
+    "id": "urban/3792",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3792.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3792.png"
+  },
+  {
+    "id": "urban/3794",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3794.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3794.png"
+  },
+  {
+    "id": "urban/3800",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3800.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3800.png"
+  },
+  {
+    "id": "urban/3802",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3802.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3802.png"
+  },
+  {
+    "id": "urban/3806",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3806.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3806.png"
+  },
+  {
+    "id": "urban/3809",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3809.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3809.png"
+  },
+  {
+    "id": "urban/3813",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3813.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3813.png"
+  },
+  {
+    "id": "urban/3816",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3816.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3816.png"
+  },
+  {
+    "id": "urban/3818",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3818.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3818.png"
+  },
+  {
+    "id": "urban/3821",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3821.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3821.png"
+  },
+  {
+    "id": "urban/3825",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3825.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3825.png"
+  },
+  {
+    "id": "urban/3826",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3826.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3826.png"
+  },
+  {
+    "id": "urban/3831",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3831.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3831.png"
+  },
+  {
+    "id": "urban/3834",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3834.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3834.png"
+  },
+  {
+    "id": "urban/3836",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3836.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3836.png"
+  },
+  {
+    "id": "urban/3837",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3837.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3837.png"
+  },
+  {
+    "id": "urban/3842",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3842.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3842.png"
+  },
+  {
+    "id": "urban/3843",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3843.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3843.png"
+  },
+  {
+    "id": "urban/3844",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3844.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3844.png"
+  },
+  {
+    "id": "urban/3846",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3846.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3846.png"
+  },
+  {
+    "id": "urban/3847",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3847.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3847.png"
+  },
+  {
+    "id": "urban/3848",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3848.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3848.png"
+  },
+  {
+    "id": "urban/3850",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3850.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3850.png"
+  },
+  {
+    "id": "urban/3851",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3851.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3851.png"
+  },
+  {
+    "id": "urban/3852",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3852.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3852.png"
+  },
+  {
+    "id": "urban/3858",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3858.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3858.png"
+  },
+  {
+    "id": "urban/3863",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3863.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3863.png"
+  },
+  {
+    "id": "urban/3870",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3870.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3870.png"
+  },
+  {
+    "id": "urban/3872",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3872.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3872.png"
+  },
+  {
+    "id": "urban/3874",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3874.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3874.png"
+  },
+  {
+    "id": "urban/3877",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3877.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3877.png"
+  },
+  {
+    "id": "urban/3878",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3878.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3878.png"
+  },
+  {
+    "id": "urban/3883",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3883.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3883.png"
+  },
+  {
+    "id": "urban/3885",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3885.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3885.png"
+  },
+  {
+    "id": "urban/3888",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3888.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3888.png"
+  },
+  {
+    "id": "urban/3890",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3890.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3890.png"
+  },
+  {
+    "id": "urban/3892",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3892.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3892.png"
+  },
+  {
+    "id": "urban/3896",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3896.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3896.png"
+  },
+  {
+    "id": "urban/3898",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3898.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3898.png"
+  },
+  {
+    "id": "urban/3899",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3899.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3899.png"
+  },
+  {
+    "id": "urban/3900",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3900.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3900.png"
+  },
+  {
+    "id": "urban/3901",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3901.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3901.png"
+  },
+  {
+    "id": "urban/3905",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3905.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3905.png"
+  },
+  {
+    "id": "urban/3912",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3912.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3912.png"
+  },
+  {
+    "id": "urban/3918",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3918.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3918.png"
+  },
+  {
+    "id": "urban/3919",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3919.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3919.png"
+  },
+  {
+    "id": "urban/3924",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3924.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3924.png"
+  },
+  {
+    "id": "urban/3925",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3925.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3925.png"
+  },
+  {
+    "id": "urban/3929",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3929.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3929.png"
+  },
+  {
+    "id": "urban/3930",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3930.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3930.png"
+  },
+  {
+    "id": "urban/3932",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3932.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3932.png"
+  },
+  {
+    "id": "urban/3933",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3933.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3933.png"
+  },
+  {
+    "id": "urban/3935",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3935.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3935.png"
+  },
+  {
+    "id": "urban/3936",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3936.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3936.png"
+  },
+  {
+    "id": "urban/3948",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3948.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3948.png"
+  },
+  {
+    "id": "urban/3951",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3951.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3951.png"
+  },
+  {
+    "id": "urban/3953",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3953.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3953.png"
+  },
+  {
+    "id": "urban/3955",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3955.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3955.png"
+  },
+  {
+    "id": "urban/3956",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3956.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3956.png"
+  },
+  {
+    "id": "urban/3958",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3958.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3958.png"
+  },
+  {
+    "id": "urban/3960",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3960.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3960.png"
+  },
+  {
+    "id": "urban/3961",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3961.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3961.png"
+  },
+  {
+    "id": "urban/3964",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3964.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3964.png"
+  },
+  {
+    "id": "urban/3965",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3965.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3965.png"
+  },
+  {
+    "id": "urban/3971",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3971.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3971.png"
+  },
+  {
+    "id": "urban/3972",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3972.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3972.png"
+  },
+  {
+    "id": "urban/3975",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3975.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3975.png"
+  },
+  {
+    "id": "urban/3976",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3976.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3976.png"
+  },
+  {
+    "id": "urban/3979",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3979.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3979.png"
+  },
+  {
+    "id": "urban/3985",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3985.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3985.png"
+  },
+  {
+    "id": "urban/3986",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3986.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3986.png"
+  },
+  {
+    "id": "urban/3990",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3990.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3990.png"
+  },
+  {
+    "id": "urban/3996",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/3996.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/3996.png"
+  },
+  {
+    "id": "urban/4001",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4001.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4001.png"
+  },
+  {
+    "id": "urban/4003",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4003.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4003.png"
+  },
+  {
+    "id": "urban/4008",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4008.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4008.png"
+  },
+  {
+    "id": "urban/4009",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4009.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4009.png"
+  },
+  {
+    "id": "urban/4012",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4012.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4012.png"
+  },
+  {
+    "id": "urban/4016",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4016.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4016.png"
+  },
+  {
+    "id": "urban/4018",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4018.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4018.png"
+  },
+  {
+    "id": "urban/4022",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4022.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4022.png"
+  },
+  {
+    "id": "urban/4024",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4024.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4024.png"
+  },
+  {
+    "id": "urban/4029",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4029.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4029.png"
+  },
+  {
+    "id": "urban/4032",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4032.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4032.png"
+  },
+  {
+    "id": "urban/4037",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4037.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4037.png"
+  },
+  {
+    "id": "urban/4039",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4039.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4039.png"
+  },
+  {
+    "id": "urban/4042",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4042.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4042.png"
+  },
+  {
+    "id": "urban/4043",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4043.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4043.png"
+  },
+  {
+    "id": "urban/4046",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4046.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4046.png"
+  },
+  {
+    "id": "urban/4048",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4048.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4048.png"
+  },
+  {
+    "id": "urban/4051",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4051.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4051.png"
+  },
+  {
+    "id": "urban/4052",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4052.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4052.png"
+  },
+  {
+    "id": "urban/4055",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4055.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4055.png"
+  },
+  {
+    "id": "urban/4057",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4057.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4057.png"
+  },
+  {
+    "id": "urban/4058",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4058.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4058.png"
+  },
+  {
+    "id": "urban/4059",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4059.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4059.png"
+  },
+  {
+    "id": "urban/4069",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4069.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4069.png"
+  },
+  {
+    "id": "urban/4074",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4074.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4074.png"
+  },
+  {
+    "id": "urban/4077",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4077.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4077.png"
+  },
+  {
+    "id": "urban/4085",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4085.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4085.png"
+  },
+  {
+    "id": "urban/4086",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4086.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4086.png"
+  },
+  {
+    "id": "urban/4087",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4087.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4087.png"
+  },
+  {
+    "id": "urban/4091",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4091.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4091.png"
+  },
+  {
+    "id": "urban/4092",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4092.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4092.png"
+  },
+  {
+    "id": "urban/4094",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4094.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4094.png"
+  },
+  {
+    "id": "urban/4095",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4095.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4095.png"
+  },
+  {
+    "id": "urban/4100",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4100.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4100.png"
+  },
+  {
+    "id": "urban/4101",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4101.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4101.png"
+  },
+  {
+    "id": "urban/4105",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4105.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4105.png"
+  },
+  {
+    "id": "urban/4106",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4106.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4106.png"
+  },
+  {
+    "id": "urban/4108",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4108.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4108.png"
+  },
+  {
+    "id": "urban/4110",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4110.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4110.png"
+  },
+  {
+    "id": "urban/4113",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4113.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4113.png"
+  },
+  {
+    "id": "urban/4114",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4114.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4114.png"
+  },
+  {
+    "id": "urban/4118",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4118.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4118.png"
+  },
+  {
+    "id": "urban/4124",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4124.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4124.png"
+  },
+  {
+    "id": "urban/4128",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4128.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4128.png"
+  },
+  {
+    "id": "urban/4132",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4132.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4132.png"
+  },
+  {
+    "id": "urban/4134",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4134.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4134.png"
+  },
+  {
+    "id": "urban/4135",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4135.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4135.png"
+  },
+  {
+    "id": "urban/4137",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4137.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4137.png"
+  },
+  {
+    "id": "urban/4141",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4141.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4141.png"
+  },
+  {
+    "id": "urban/4144",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4144.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4144.png"
+  },
+  {
+    "id": "urban/4150",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4150.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4150.png"
+  },
+  {
+    "id": "urban/4156",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4156.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4156.png"
+  },
+  {
+    "id": "urban/4157",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4157.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4157.png"
+  },
+  {
+    "id": "urban/4158",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4158.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4158.png"
+  },
+  {
+    "id": "urban/4162",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4162.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4162.png"
+  },
+  {
+    "id": "urban/4163",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4163.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4163.png"
+  },
+  {
+    "id": "urban/4166",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4166.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4166.png"
+  },
+  {
+    "id": "urban/4167",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4167.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4167.png"
+  },
+  {
+    "id": "urban/4171",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4171.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4171.png"
+  },
+  {
+    "id": "urban/4175",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4175.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4175.png"
+  },
+  {
+    "id": "urban/4176",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4176.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4176.png"
+  },
+  {
+    "id": "urban/4178",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4178.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4178.png"
+  },
+  {
+    "id": "urban/4180",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4180.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4180.png"
+  },
+  {
+    "id": "urban/4183",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4183.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4183.png"
+  },
+  {
+    "id": "urban/4184",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4184.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4184.png"
+  },
+  {
+    "id": "urban/4188",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4188.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4188.png"
+  },
+  {
+    "id": "urban/4189",
+    "domain": "urban",
+    "condition": "ordinary",
+    "image": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/images_png/4189.png",
+    "label": "/projectnb/ec523kb/projects/RoadSeg/dataset/Val/Urban/masks_png/4189.png"
+  }
+]
