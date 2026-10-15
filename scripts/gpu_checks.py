@@ -4,9 +4,11 @@
 1 prefix_bitexact   staff predict_tensor at K=2 and K=4 on 2 dev tiles; steps 0-2 equal bit for bit.
 2 cache_equals_live adapter(rgb) features (fp16) == cached features, 4 dev tiles, torch.equal.
 3 memory_kmax       unroll_loss + backward, 6 steps (step_weights_k6) and 4 steps, full tiles;
-                    PASS if the 6-step peak <= 32 GiB at batch 8, else retried at batch 4.
-4 overfit8          train.fit on 8 Train tiles, 400 steps, weights [1.0] then [0, 0, 0, 1.0];
-                    last logged loss < 0.3 x first for each.
+                    PASS only if the 6-step peak <= 32 GiB at the config batch size (ruling R10);
+                    batch 4 is measured too and reported, but a fit at batch 4 is still FAIL.
+4 overfit8          own loop (ruling R9: not train.fit): one fixed batch of 8 Train tiles, AdamW,
+                    20-step linear warmup then constant LR, 600 steps, no EMA/checkpoints/DataLoader;
+                    weights [1.0] then [0, 0, 0, 1.0]; mean(last 20 losses) < 0.3 x mean(first 5).
 Checks 1-2 run with deterministic algorithms (as staff predict.py); 3-4 without (Lovasz cumsum
 backward has no deterministic CUDA kernel). Writes $TEAM/runs/gpu_checks/result.json; exit 1 on a FAIL.
 --cpu-smoke runs the same check functions on a tiny random ViT and synthetic data, no $TEAM access.
@@ -42,7 +44,9 @@ CHECKS = ("prefix_bitexact", "cache_equals_live", "memory_kmax", "overfit8")
 MEMORY_LIMIT_GIB = 32.0          # handout target
 OVERFIT_RATIO = 0.3
 OVERFIT_WEIGHTS = ([1.0], [0.0, 0.0, 0.0, 1.0])
-LOG_EVERY = 50                   # train.fit logs the loss every 50 steps
+OVERFIT_STEPS, OVERFIT_WARMUP = 600, 20
+OVERFIT_FIRST, OVERFIT_LAST = 5, 20  # loss means compared: first 5 steps vs last 20
+LOG_EVERY = 50                   # loss trace kept in result.json
 REPO = Path(__file__).resolve().parents[1]
 OUT = paths.TEAM / "runs" / "gpu_checks"
 
@@ -97,55 +101,79 @@ def check_cache(adapter, items):
 
 def check_memory(run, batches, limit):
     """run(batch, weights_key) -> {"peak_gib": float|None, "state": "measured"|"oom"|"no_cuda"}.
-    Tries each batch in order; PASS at the first whose 6-step peak is measured and <= limit."""
-    nums = {"limit_gib": limit, "runs": [], "batch_used": None}
+    batches[0] is the config batch size: PASS only if its 6-step peak is measured and <= limit (R10).
+    Otherwise the smaller batches are measured and reported, and the check FAILs either way."""
+    nums = {"limit_gib": limit, "config_batch": batches[0], "runs": [], "fits_at_batch": None}
 
     def fmt(r):
         return f"{r['peak_gib']:.2f}" if r["state"] == "measured" else r["state"]
+
+    def fits(r):
+        return r["state"] == "measured" and r["peak_gib"] <= limit
     for b in batches:
         r6 = {"batch": b, "steps": 6, **run(b, "step_weights_k6")}
         r4 = {"batch": b, "steps": 4, **run(b, "step_weights")}
         nums["runs"] += [r6, r4]
         if r6["state"] == "no_cuda":
             return "SKIP", f"no CUDA: ran 6- and 4-step backward at batch={b}, peak not measurable", nums
-        if r6["state"] == "measured" and r6["peak_gib"] <= limit:
-            nums["batch_used"] = b
-            note = "" if b == batches[0] else f" (batch {batches[0]} over limit; set batch_size={b})"
-            return "PASS", f"batch={b} peak6={fmt(r6)} peak4={fmt(r4)} GiB <= {limit:g}{note}", nums
+        if fits(r6):
+            nums["fits_at_batch"] = b
+            if b == batches[0]:
+                return "PASS", f"batch={b} peak6={fmt(r6)} peak4={fmt(r4)} GiB <= {limit:g}", nums
+            break
     tried = "; ".join(f"batch={r['batch']} steps={r['steps']} peak={fmt(r)}" for r in nums["runs"])
-    return "FAIL", f"over {limit:g} GiB at every batch ({tried}); needs backprop=per_step follow-up", nums
+    if nums["fits_at_batch"] is not None:
+        nxt = (f"batch {nums['fits_at_batch']} fits; config batch_size={batches[0]} must change "
+               "before training")
+    else:
+        nxt = "needs backprop=per_step follow-up"
+    return "FAIL", f"config batch={batches[0]} over {limit:g} GiB ({tried}); {nxt}", nums
 
 
-def judge_overfit(log, k, max_steps, ratio=OVERFIT_RATIO):
-    """log: train.fit's loss_log.json. Checks it belongs to this run (last step, K) before the trend."""
-    if len(log) < 2:
-        return "FAIL", f"{len(log)} log entries, cannot show a trend", {}
-    first, last = float(log[0]["loss"]), float(log[-1]["loss"])
-    nums = {"first": first, "last": last, "k": k, "last_step": log[-1]["step"]}
-    want_last = (max_steps - 1) // LOG_EVERY * LOG_EVERY
-    if log[-1]["step"] != want_last:
-        return "FAIL", f"last logged step {log[-1]['step']} != {want_last} (stale log?)", nums
-    ks = sorted({e["k"] for e in log})
-    if ks != [k]:
-        return "FAIL", f"trained K {ks} != [{k}]", nums
-    if not (math.isfinite(first) and math.isfinite(last)):
-        return "FAIL", f"nonfinite loss first={first} last={last}", nums
-    ok = last < ratio * first
-    return ("PASS" if ok else "FAIL"), f"K={k} first={first:.4f} last={last:.4f}", nums
+def judge_overfit(losses, ratio=OVERFIT_RATIO, first_n=OVERFIT_FIRST, last_n=OVERFIT_LAST):
+    """losses: one float per step. PASS iff mean(last last_n) < ratio x mean(first first_n), all finite."""
+    if len(losses) < first_n + last_n:
+        return "FAIL", f"{len(losses)} steps, need >= {first_n + last_n} to show a trend", {}
+    if not all(math.isfinite(x) for x in losses):
+        bad = next(i for i, x in enumerate(losses) if not math.isfinite(x))
+        return "FAIL", f"nonfinite loss at step {bad}", {}
+    first, last = float(np.mean(losses[:first_n])), float(np.mean(losses[-last_n:]))
+    nums = {"first_mean": first, "last_mean": last, "ratio": last / first if first else float("inf")}
+    return ("PASS" if last < ratio * first else "FAIL"), \
+        f"first{first_n}={first:.4f} last{last_n}={last:.4f} ratio={nums['ratio']:.3f}", nums
 
 
-def check_overfit(base_cfg, make_set, fold_heads, device, run_root, build, max_steps):
-    """Runs train.fit per OVERFIT_WEIGHTS with fixed K (p_k6=0, no stress) and judges each loss log."""
-    nums, details, status = {"max_steps": max_steps, "runs": []}, [], "PASS"
+def overfit_losses(model, f, y0, gt, valid, weights, cfg, steps, warmup=OVERFIT_WARMUP):
+    """Plain loop on one fixed batch: AdamW, linear warmup then constant LR, grad clip. Returns losses."""
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warmup))
+    losses = []
+    for _ in range(steps):
+        loss = train.unroll_loss(model, f, y0, gt, valid, weights, cfg["cldice_iters"], cfg["loss_weights"])
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), cfg["grad_clip"])
+        opt.step()
+        sched.step()
+        losses.append(loss.item())
+    return losses
+
+
+def check_overfit(build, f, y0, gt, valid, cfg, steps=OVERFIT_STEPS):
+    """For each OVERFIT_WEIGHTS: fresh model (seed cfg['seed']), overfit_losses, judge_overfit."""
+    nums = {"steps": steps, "warmup": OVERFIT_WARMUP, "batch": int(f.shape[0]), "runs": []}
+    details, status = [], "PASS"
     for w in OVERFIT_WEIGHTS:
-        cfg = {**base_cfg, "p_k6": 0.0, "stress_fraction": 0.0, "step_weights": list(w)}
-        run_dir = Path(run_root) / f"overfit_k{len(w)}"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        train.fit(cfg, make_set(cfg), fold_heads, device, run_dir, build, max_steps=max_steps)
-        log = json.loads((run_dir / "loss_log.json").read_text())
-        st, det, n = judge_overfit(log, len(w), max_steps)
-        nums["runs"].append({"weights": list(w), "status": st, **n})
-        details.append(det)
+        torch.manual_seed(cfg["seed"])
+        model = build().to(f.device).train()
+        t0 = time.time()
+        losses = overfit_losses(model, f, y0, gt, valid, list(w), cfg, steps)
+        sec = time.time() - t0
+        st, det, n = judge_overfit(losses)
+        trace = [{"step": i, "loss": losses[i]} for i in range(0, len(losses), LOG_EVERY)]
+        nums["runs"].append({"weights": list(w), "k": len(w), "status": st, "seconds": sec, **n,
+                             "log": trace + [{"step": len(losses) - 1, "loss": losses[-1]}]})
+        details.append(f"K={len(w)} {det} sec={sec:.0f}")
         if st != "PASS":
             status = "FAIL"
     return status, "; ".join(details), nums
@@ -197,6 +225,10 @@ def run_check(name, fn):
     except Exception as e:  # one crash must not hide the other checks; the CHECK line reports it
         status, detail, nums = "FAIL", f"{type(e).__name__}: {e}", {}
     peak = torch.cuda.max_memory_allocated() / 2**30 if _cuda() else None
+    inner = [r["peak_gib"] for r in nums.get("runs", [])
+             if isinstance(r, dict) and r.get("peak_gib") is not None]
+    if peak is not None and inner:   # memory_kmax resets the counter per run: report the max over runs
+        peak = max(peak, *inner)
     detail = _one_line(detail)
     print(f"CHECK {name} {status} {detail}", flush=True)
     return {"status": status, "detail": detail, "numbers": nums, "peak_cuda_gib": peak,
@@ -232,27 +264,28 @@ def smoke_cache_items(adapter, images, root):
     return items
 
 
-class _SmokeTiles(torch.utils.data.Dataset):
-    epoch = 0
-
+class _SmokeTiles:
     def __init__(self, n=8):
         self.lab = torch.ones(n, 64, 64, dtype=torch.uint8)
         self.lab[:, 16:48, :] = 3
         self.f = torch.zeros(n, SMOKE_C, SMOKE_GRID, SMOKE_GRID, dtype=torch.float16)
         self.f[:, 0, 1:3, :] = 1
 
-    def __len__(self):
-        return len(self.lab)
 
-    def __getitem__(self, i):
-        return self.f[i], self.lab[i], i % 2
+SMOKE_CFG = {"seed": 1, "lr": 3e-3, "weight_decay": 0.0, "batch_size": 8, "grad_clip": 1.0,
+             "cldice_iters": 3, "loss_weights": [1.0, 1.0, 0.5],
+             "step_weights": [0.2, 0.2, 0.1, 0.5], "step_weights_k6": [0.2, 0.2, 0.1, 0.4, 0.05, 0.05]}
+SMOKE_OVERFIT_STEPS = 60
 
 
-SMOKE_CFG = {"seed": 1, "ema_decay": 0.9, "lr": 3e-3, "weight_decay": 0.0, "batch_size": 8, "epochs": 1,
-             "warmup_steps": 1, "grad_clip": 1.0, "cldice_iters": 3, "loss_weights": [1.0, 1.0, 0.5],
-             "step_weights": [0.2, 0.2, 0.1, 0.5], "step_weights_k6": [0.2, 0.2, 0.1, 0.4, 0.05, 0.05],
-             "p_k6": 0.1, "stress_fraction": 0.0}
-SMOKE_OVERFIT_STEPS = 51       # two log entries (steps 0, 50); 128 tiles = one epoch at batch 2
+def smoke_overfit_batch():
+    """Fixed toy batch of 8 (f, y0, gt, valid), as the GPU path builds from 8 cached Train tiles."""
+    ts = _SmokeTiles(8)
+    torch.manual_seed(0)
+    heads = [dinov2.H0Head(SMOKE_C).eval().requires_grad_(False) for _ in range(2)]
+    f = ts.f.float()
+    y0 = train.oof_y0(heads, f, torch.arange(8) % 2, ts.lab.shape[-2:])
+    return (f, y0, *targets(ts.lab))
 
 
 def _smoke_setup(tmp):
@@ -272,9 +305,8 @@ def _smoke_setup(tmp):
         "memory": lambda: check_memory(
             _memory_runner(build_refiner(SMOKE_C).train(), batch_fn, heads, SMOKE_CFG, "cpu"),
             (2,), MEMORY_LIMIT_GIB),
-        "overfit": lambda: check_overfit(
-            {**SMOKE_CFG, "batch_size": 2}, lambda _cfg: _SmokeTiles(128), heads, "cpu", Path(tmp) / "runs",
-            lambda: build_refiner(SMOKE_C), SMOKE_OVERFIT_STEPS),
+        "overfit": lambda: check_overfit(lambda: build_refiner(SMOKE_C), *smoke_overfit_batch(), SMOKE_CFG,
+                                         SMOKE_OVERFIT_STEPS),
     }
 
 
@@ -349,8 +381,12 @@ def _gpu_setup():
 
     def overfit():
         heads = _fold_heads("cuda")
-        return check_overfit(cfg, lambda c: train.TileSet(trn[:8], key(), feats, None, 0.0, c["seed"]), heads,
-                             "cuda", OUT, lambda: build_refiner(ae.CHANNELS), 400)
+        ts = train.TileSet(trn[:8], key(), feats)            # clean variant, no stress
+        items = [ts[i] for i in range(len(ts))]
+        f = torch.stack([it[0] for it in items]).cuda().float()
+        lab = torch.stack([it[1] for it in items]).cuda()
+        y0 = train.oof_y0(heads, f, torch.tensor([it[2] for it in items]), lab.shape[-2:])
+        return check_overfit(lambda: build_refiner(ae.CHANNELS), f, y0, *targets(lab), cfg)
     return {"prefix": prefix, "cache": cache_check, "memory": memory, "overfit": overfit}
 
 

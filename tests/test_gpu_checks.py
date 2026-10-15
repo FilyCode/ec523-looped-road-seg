@@ -24,7 +24,10 @@ def test_cpu_smoke_runs_all_four_checks(tmp_path, capsys):
     mem = res["checks"]["memory_kmax"]["numbers"]["runs"]
     assert [r["steps"] for r in mem] == [6, 4] and all(r["state"] == "no_cuda" for r in mem)
     ov = res["checks"]["overfit8"]["numbers"]
-    assert all(r["last"] < 0.3 * r["first"] for r in ov["runs"])
+    assert [r["k"] for r in ov["runs"]] == [1, 4] and ov["batch"] == 8
+    assert ov["steps"] == gc.SMOKE_OVERFIT_STEPS
+    assert all(r["last_mean"] < 0.3 * r["first_mean"] for r in ov["runs"])
+    assert [e["step"] for e in ov["runs"][0]["log"]] == [0, 50, gc.SMOKE_OVERFIT_STEPS - 1]
     assert not torch.are_deterministic_algorithms_enabled()             # restored after the run
 
 
@@ -74,23 +77,43 @@ def _fake(peaks):
 def test_memory_check_threshold_and_fallback():
     k6, k4 = "step_weights_k6", "step_weights"
     st, detail, nums = gc.check_memory(_fake({(8, k6): 20.0, (8, k4): 15.0}), (8, 4), 32.0)
-    assert st == "PASS" and nums["batch_used"] == 8 and "peak6=20.00" in detail and "peak4=15.00" in detail
+    assert st == "PASS" and nums["fits_at_batch"] == 8 and "peak6=20.00" in detail and "peak4=15.00" in detail
+    assert len(nums["runs"]) == 2                                        # batch 4 not needed
+    # R10: a fit only at batch 4 is still FAIL (config trains at 8), with batch 4 measured and reported
     st, detail, nums = gc.check_memory(_fake({(8, k6): "oom", (8, k4): 40.0, (4, k6): 30.0, (4, k4): 20.0}),
                                        (8, 4), 32.0)
-    assert st == "PASS" and nums["batch_used"] == 4 and "batch=4" in detail
+    assert st == "FAIL" and nums["fits_at_batch"] == 4 and "batch 4 fits" in detail
+    assert "peak=30.00" in detail and "peak=oom" in detail
     st, detail, nums = gc.check_memory(_fake({(8, k6): 40.0, (8, k4): 33.0, (4, k6): 33.0, (4, k4): 20.0}),
                                        (8, 4), 32.0)
-    assert st == "FAIL" and "per_step" in detail and nums["batch_used"] is None
+    assert st == "FAIL" and "per_step" in detail and nums["fits_at_batch"] is None
 
 
 def test_overfit_judge_can_fail():
-    log = [{"step": 0, "k": 4, "loss": 1.0}, {"step": 350, "k": 4, "loss": 0.2}]
-    assert gc.judge_overfit(log, 4, 400)[0] == "PASS"
-    assert gc.judge_overfit([dict(e, loss=0.5) if e["step"] else e for e in log], 4, 400)[0] == "FAIL"
-    assert gc.judge_overfit(log, 1, 400)[0] == "FAIL"                     # wrong K was trained
-    assert gc.judge_overfit(log, 4, 800)[0] == "FAIL"                     # stale log from another run
-    assert gc.judge_overfit(log[:1], 4, 40)[0] == "FAIL"                  # one entry cannot show a trend
-    assert gc.judge_overfit([log[0], dict(log[1], loss=float("nan"))], 4, 400)[0] == "FAIL"
+    falling = [1.0] * 5 + [0.5] * 20 + [0.2] * 20
+    st, detail, nums = gc.judge_overfit(falling)
+    assert st == "PASS" and abs(nums["ratio"] - 0.2) < 1e-9 and "ratio=0.200" in detail
+    assert gc.judge_overfit([1.0] * 25 + [0.31] * 20)[0] == "FAIL"     # 0.31 x first is not enough
+    assert gc.judge_overfit([0.1] * 5 + [1.0] * 40)[0] == "FAIL"       # last-20 mean, not min, is judged
+    assert gc.judge_overfit([1.0] * 5 + [0.1] * 19)[0] == "FAIL"       # too short for 5 + 20
+    assert gc.judge_overfit(falling[:-1] + [float("nan")])[0] == "FAIL"
+
+
+def test_overfit_check_fails_for_a_non_learning_model():
+    batch = gc.smoke_overfit_batch()
+    st, detail, nums = gc.check_overfit(lambda: gc.build_refiner(gc.SMOKE_C), *batch,
+                                        {**gc.SMOKE_CFG, "lr": 0.0}, 25)
+    assert st == "FAIL" and all(r["status"] == "FAIL" for r in nums["runs"]), detail
+    assert all(abs(r["ratio"] - 1.0) < 1e-6 for r in nums["runs"])     # lr 0: loss does not move
+
+
+def test_run_check_reports_max_peak_over_internal_runs(monkeypatch):
+    monkeypatch.setattr(gc, "_cuda", lambda: True)
+    monkeypatch.setattr(gc.torch.cuda, "synchronize", lambda: None)
+    monkeypatch.setattr(gc.torch.cuda, "reset_peak_memory_stats", lambda: None)
+    monkeypatch.setattr(gc.torch.cuda, "max_memory_allocated", lambda: 3 * 2**30)   # the last run only
+    rec = gc.run_check("memory_kmax", lambda: ("PASS", "x", {"runs": [{"peak_gib": 9.5}, {"peak_gib": 3.0}]}))
+    assert rec["peak_cuda_gib"] == 9.5
 
 
 def test_crash_becomes_one_fail_line(capsys):
