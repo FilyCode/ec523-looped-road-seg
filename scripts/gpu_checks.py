@@ -5,7 +5,8 @@
 2 cache_equals_live adapter(rgb) features (fp16) == cached features, 4 dev tiles, torch.equal.
 3 memory_kmax       unroll_loss + backward, 6 steps (step_weights_k6) and 4 steps, full tiles;
                     PASS only if the 6-step peak <= 32 GiB at the config batch size (ruling R10);
-                    batch 4 is measured too and reported, but a fit at batch 4 is still FAIL.
+                    batch 4 is measured only when batch 8 does not fit (reported;
+                    a fit at batch 4 is still FAIL).
 4 overfit8          own loop (ruling R9: not train.fit): one fixed batch of 8 Train tiles, AdamW,
                     20-step linear warmup then constant LR, 600 steps, no EMA/checkpoints/DataLoader;
                     weights [1.0] then [0, 0, 0, 1.0]; mean(last 20 losses) < 0.3 x mean(first 5).
@@ -126,7 +127,7 @@ def check_memory(run, batches, limit):
         nxt = (f"batch {nums['fits_at_batch']} fits; config batch_size={batches[0]} must change "
                "before training")
     else:
-        nxt = "needs backprop=per_step follow-up"
+        nxt = "needs truncated-backprop follow-up"
     return "FAIL", f"config batch={batches[0]} over {limit:g} GiB ({tried}); {nxt}", nums
 
 

@@ -2,6 +2,7 @@
 """Train the refiner on cached features. Writes $TEAM/runs/<name>/ (run.json, EMA checkpoint)."""
 import argparse
 import json
+from pathlib import Path
 
 import _bootstrap  # noqa: F401
 from safetensors.torch import load_file
@@ -20,7 +21,7 @@ def main():
     p.add_argument("--overfit", type=int, default=0)
     p.add_argument("--resume", action="store_true")
     a = p.parse_args()
-    cfg = json.loads(open(a.config).read())
+    cfg = json.loads(Path(a.config).read_text())
     paths.assert_not_staff_seed(cfg["seed"])
     if a.overfit:
         cfg = {**cfg, "stress_fraction": 0.0}

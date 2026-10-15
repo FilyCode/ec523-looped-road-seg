@@ -21,7 +21,8 @@ def test_evaluate_all_on_demo(tmp_path):
     saved = json.loads((tmp_path / "out" / "report.json").read_text())
     assert saved["score"] == rep["score"]
     assert (tmp_path / "out" / "pred_k4" / "probabilities").is_dir()
-    assert not (tmp_path / "out" / "pred_k1" / "probabilities").exists()
+    assert (tmp_path / "out" / "pred_k1" / "probabilities").is_dir()  # default keep (0, 1, 4)
+    assert not (tmp_path / "out" / "pred_k2" / "probabilities").exists()
 
 
 def test_holdout_needs_flag(tmp_path):
@@ -36,3 +37,26 @@ def test_staff_seed_refused(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         run_eval.evaluate_all(tmp_path, tmp_path, tmp_path, tmp_path / "o", stress_seed=523, device="cpu")
+
+
+def test_missing_checkpoint_creates_no_out_dir(tmp_path):
+    import pytest
+    demo = generate(tmp_path / "demo")
+    with pytest.raises(FileNotFoundError):
+        run_eval.evaluate_all(tmp_path / "nope.safetensors", demo / "model.safetensors",
+                              demo / "manifest.json", tmp_path / "out", stress_seed=1002,
+                              device="cpu", ks=(0,), loader=demo_loader)
+    assert not (tmp_path / "out").exists()
+
+
+def test_empty_existing_out_dir_accepted_nonempty_refused(tmp_path):
+    import pytest
+    demo = generate(tmp_path / "demo")
+    (tmp_path / "out").mkdir()
+    run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+                          demo / "manifest.json", tmp_path / "out", stress_seed=1002,
+                          device="cpu", ks=(0, 1, 2, 4), loader=demo_loader)
+    with pytest.raises(ValueError, match="nonempty"):
+        run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+                              demo / "manifest.json", tmp_path / "out", stress_seed=1002,
+                              device="cpu", ks=(0,), loader=demo_loader)

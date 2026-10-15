@@ -103,6 +103,9 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     opt = torch.optim.AdamW(model.parameters(), lr=config["lr"], weight_decay=config["weight_decay"])
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
                                          num_workers=4, drop_last=True, generator=gen)
+    if len(loader) == 0:
+        raise ValueError(f"No full batch: {len(train_set)} tiles < batch_size={config['batch_size']} "
+                         "with drop_last=True")
     total_steps = max_steps or config["epochs"] * len(loader)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / config["warmup_steps"])
                                               * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total_steps))))

@@ -86,7 +86,7 @@ def test_memory_check_threshold_and_fallback():
     assert "peak=30.00" in detail and "peak=oom" in detail
     st, detail, nums = gc.check_memory(_fake({(8, k6): 40.0, (8, k4): 33.0, (4, k6): 33.0, (4, k4): 20.0}),
                                        (8, 4), 32.0)
-    assert st == "FAIL" and "per_step" in detail and nums["fits_at_batch"] is None
+    assert st == "FAIL" and "truncated-backprop" in detail and nums["fits_at_batch"] is None
 
 
 def test_overfit_judge_can_fail():

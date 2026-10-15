@@ -2,7 +2,7 @@
 """One command: predict K=0,1,2,4,6,8 on a manifest + stress K=4 -> staff evaluate -> staff score.
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
-       [--stress-seed 1002] [--device cuda] [--keep-probs 0,4]
+       [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4]
 """
 import argparse
 import json
@@ -16,7 +16,7 @@ try:
 except ImportError:
     import _bootstrap
     import run_predict
-from common import read_json, sha256, write_json  # staff
+from common import fresh_directory, read_json, sha256, write_json  # staff
 from evaluate import evaluate  # staff
 from make_stress import generate as make_stress  # staff
 from score import combine  # staff
@@ -48,16 +48,21 @@ def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader):
 
 
 def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, device,
-                 ks=(0, 1, 2, 4, 6, 8), loader=None, allow_holdout=False, train_run=None, keep_probs=(0, 4)):
+                 ks=(0, 1, 2, 4, 6, 8), loader=None, allow_holdout=False, train_run=None,
+                 keep_probs=(0, 1, 4)):
     assert_not_staff_seed(stress_seed)
     if "holdout" in Path(manifest).name and not allow_holdout:
         raise ValueError("Holdout is opened only for midway/final numbers: pass --allow-holdout")
     loader = loader or active_encoder.load_baseline
     out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=False)
+    ckpt_sha, base_sha = sha256(checkpoint), sha256(baseline_file)
+    for row in read_json(manifest):  # validate the manifest before any directory is created
+        if not Path(row["image"]).is_absolute() and not (Path(manifest).parent / row["image"]).exists():
+            raise FileNotFoundError(f"Manifest image missing: {row['image']}")
+    fresh_directory(out)
     report = {"official": False, "note": "dev number from our own split; not a leaderboard score",
-              "checkpoint": str(checkpoint), "checkpoint_sha256": sha256(checkpoint),
-              "baseline": str(baseline_file), "baseline_sha256": sha256(baseline_file),
+              "checkpoint": str(checkpoint), "checkpoint_sha256": ckpt_sha,
+              "baseline": str(baseline_file), "baseline_sha256": base_sha,
               "encoder_code_sha256": _encoder_code_hash(), **git_state(), "train_run": train_run,
               "manifest": str(manifest), "stress_seed": stress_seed, "ordinary": {}, "runs": {}}
     inputs = link_inputs(manifest, out / "inputs")
@@ -107,8 +112,8 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--stress-seed", type=int, default=DEV_STRESS_SEED)
     p.add_argument("--device", default="cuda")
-    p.add_argument("--keep-probs", type=parse_ks, default=(0, 4),
-                   help="comma list of K whose probabilities are kept on disk (default 0,4)")
+    p.add_argument("--keep-probs", type=parse_ks, default=(0, 1, 4),
+                   help="comma list of K whose probabilities are kept on disk (default 0,1,4)")
     p.add_argument("--allow-holdout", action="store_true")
     p.add_argument("--train-run", help="path of the training run.json this checkpoint came from")
     a = p.parse_args()

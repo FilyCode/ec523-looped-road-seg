@@ -115,3 +115,22 @@ def test_fit_checkpoints_and_resumes(tmp_path, capsys):
     assert st["log"][0]["step"] == 0 and len(st["log"]) == 1  # first run's log survived, no restart
     assert all(torch.isfinite(v).all() for v in st["model"].values() if v.is_floating_point())
     assert all(torch.isfinite(torch.tensor(e["loss"])) for e in st["log"])
+
+
+def test_fit_refuses_fewer_tiles_than_batch(tmp_path):
+    import pytest
+    cfg = {"seed": 1, "ema_decay": 0.9, "lr": 1e-3, "weight_decay": 0.0, "batch_size": 8,
+           "epochs": 1, "warmup_steps": 1}
+
+    class Tiny(torch.utils.data.Dataset):
+        epoch = 0
+
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, i):
+            raise AssertionError("must not load")
+
+    with pytest.raises(ValueError, match=r"2 tiles.*batch_size=8"):
+        train.fit(cfg, Tiny(), [], "cpu", tmp_path / "run", build=lambda: build_refiner(8))
+    assert not list(tmp_path.rglob("*.pt")) and not list(tmp_path.rglob("*.safetensors"))
