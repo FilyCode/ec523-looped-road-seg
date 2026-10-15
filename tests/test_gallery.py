@@ -1,6 +1,4 @@
 import numpy as np
-import pytest
-import torch
 from baseline import DemoBaseline  # staff
 from make_demo import generate  # staff
 from PIL import Image
@@ -12,15 +10,7 @@ def demo_loader(checkpoint, device):
     return DemoBaseline()
 
 
-@pytest.fixture
-def restore_determinism():
-    """Staff predict.main turns torch deterministic mode on globally; do not leak it to other tests."""
-    prev = torch.are_deterministic_algorithms_enabled()
-    yield
-    torch.use_deterministic_algorithms(prev)
-
-
-def test_gallery_png_has_five_columns(tmp_path, restore_determinism):
+def test_gallery_png_has_five_columns(tmp_path):
     demo = generate(tmp_path / "demo")
     ev = tmp_path / "out"
     run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",

@@ -8,10 +8,11 @@
 #$ -j y
 #$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
 #$ -cwd
-# usage: qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir> scripts/qsub/run_eval.qsub
+# usage: qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>[,KEEP=0:1:4] scripts/qsub/run_eval.qsub
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 : "${CKPT:?set CKPT}" "${OUT:?set OUT}"
 $PY scripts/run_eval.py --checkpoint "$CKPT" \
-  --manifest splits/manifests/dev.json --out "$OUT" --device cuda   # --baseline defaults to active_encoder.BASELINE_FILE
+  --manifest splits/manifests/dev.json --out "$OUT" --device cuda \
+  --keep-probs "$(echo "${KEEP:-0:4}" | tr : ,)"   # --baseline defaults to active_encoder.BASELINE_FILE
