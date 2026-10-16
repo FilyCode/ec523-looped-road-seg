@@ -1,4 +1,5 @@
 import json
+import re
 
 import numpy as np
 import pytest
@@ -83,12 +84,13 @@ def test_main_writes_json_and_is_seeded(tmp_path):
     assert a["A4_minus_A0"] == b["A4_minus_A0"] and a["seed"] == 7 and a["n_tiles"] == N_TILES
 
 
-def write_report(ev, manifest, delta=0.0):
+def write_report(ev, manifest, delta=0.0, ks=paired_bootstrap.KS, baseline="b0" * 32):
     """report.json whose ordinary quality equals the pooled A per K (plus delta)."""
     rows = sorted(json.loads(manifest.read_text()), key=lambda r: r["id"])
     ordinary = {str(k): {"overall": {"quality": paired_bootstrap.quality(
-        paired_bootstrap.tile_counts(ev, rows, k).sum(axis=0)) + delta}} for k in paired_bootstrap.KS}
-    (ev / "report.json").write_text(json.dumps({"ordinary": ordinary, "checkpoint_sha256": "cd" * 32}))
+        paired_bootstrap.tile_counts(ev, rows, k).sum(axis=0)) + delta}} for k in ks}
+    (ev / "report.json").write_text(json.dumps({"ordinary": ordinary, "checkpoint_sha256": "cd" * 32,
+                                                "baseline_sha256": baseline}))
 
 
 def test_provenance_fields_written(tmp_path):
@@ -129,6 +131,8 @@ def test_checkpoint_sha_falls_back_to_report(tmp_path):
 def test_compare_identical_runs_exactly_zero(tmp_path):
     ev, manifest = make_eval_dir(tmp_path, {0: same, 1: same, 4: same})
     other = add_eval_dir(tmp_path / "other", manifest, {0: same, 1: same, 4: same}, sha="ef" * 32)
+    write_report(ev, manifest)
+    write_report(other, manifest)
     out = paired_bootstrap.bootstrap(ev, manifest, n_boot=200, compare=[(other, 1, 4)])
     (c,) = out["comparisons"]
     assert out["A"]["4"] > 0  # liveness: identical, but not identically zero
@@ -141,6 +145,8 @@ def test_compare_identical_runs_exactly_zero(tmp_path):
 def test_compare_perfect_vs_empty_other_ci_above_zero(tmp_path):
     ev, manifest = make_eval_dir(tmp_path, {0: empty, 1: empty, 4: perfect})
     other = add_eval_dir(tmp_path / "other", manifest, {1: empty})
+    write_report(ev, manifest)
+    write_report(other, manifest, ks=(1,))
     out = paired_bootstrap.bootstrap(ev, manifest, n_boot=200, compare=[(other, 1, 4)])
     assert out["comparisons"][0]["ci95"][0] > 0
     assert out["A4_minus_A0"]["point"] == out["comparisons"][0]["point"]  # other K1 == main K0 (both empty)
@@ -149,6 +155,7 @@ def test_compare_perfect_vs_empty_other_ci_above_zero(tmp_path):
 def test_compare_other_report_mismatch_raises(tmp_path):
     ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
     other = add_eval_dir(tmp_path / "other", manifest, {0: noisy, 1: noisy, 4: noisy})
+    write_report(ev, manifest)
     write_report(other, manifest, delta=0.01)
     with pytest.raises(AssertionError, match=r"K=1.*report\.json"):
         paired_bootstrap.bootstrap(ev, manifest, n_boot=20, compare=[(other, 1, 4)])
@@ -157,8 +164,30 @@ def test_compare_other_report_mismatch_raises(tmp_path):
 def test_compare_cli_writes_comparisons(tmp_path):
     ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
     other = add_eval_dir(tmp_path / "other", manifest, {1: noisy})
+    write_report(ev, manifest)
+    write_report(other, manifest, ks=(1,))
     paired_bootstrap.main(["--eval-dir", str(ev), "--manifest", str(manifest), "--n-boot", "20",
                            "--compare", f"{other}:1"])
     a = json.loads((ev / "bootstrap.json").read_text())
     assert a["comparisons"][0]["k_main"] == 4 and a["comparisons"][0]["k_other"] == 1
     assert a["comparisons"][0]["point"] > 0
+
+
+def test_compare_missing_other_report_raises(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    other = add_eval_dir(tmp_path / "other", manifest, {1: noisy})
+    write_report(ev, manifest)
+    with pytest.raises(FileNotFoundError, match=re.escape(str(other / "report.json"))):
+        paired_bootstrap.bootstrap(ev, manifest, n_boot=20, compare=[(other, 1, 4)])
+    assert not (ev / "bootstrap.json").exists()
+
+
+@pytest.mark.parametrize("other_baseline,same", [("b0" * 32, True), ("b1" * 32, False)])
+def test_compare_records_both_baselines(tmp_path, other_baseline, same):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    other = add_eval_dir(tmp_path / "other", manifest, {1: noisy})
+    write_report(ev, manifest, baseline="b0" * 32)
+    write_report(other, manifest, ks=(1,), baseline=other_baseline)
+    (c,) = paired_bootstrap.bootstrap(ev, manifest, n_boot=20, compare=[(other, 1, 4)])["comparisons"]
+    assert c["main_baseline_sha256"] == "b0" * 32 and c["other_baseline_sha256"] == other_baseline
+    assert c["same_baseline"] is same

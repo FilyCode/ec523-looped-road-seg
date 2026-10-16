@@ -96,8 +96,17 @@ def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=()):
     return out
 
 
+def report_baseline(eval_dir):
+    """baseline_sha256 from eval_dir/report.json; a comparison needs it, so a missing report.json raises."""
+    report = Path(eval_dir) / "report.json"
+    if not report.exists():
+        raise FileNotFoundError(f"{report} absent; --compare needs report.json in both eval dirs")
+    return read_json(report)["baseline_sha256"]
+
+
 def compare_run(eval_dir, rows, idx, qs, point, other_dir, k_other, k_main):
     """A_main(k_main) - A_other(k_other) on the main run's resample indices idx (same tiles, same draws)."""
+    base_main, base_other = report_baseline(eval_dir), report_baseline(other_dir)
     c = tile_counts(other_dir, rows, k_other)
     other_point = quality(c.sum(axis=0))
     check_against_report(other_dir, {k_other: other_point})
@@ -106,7 +115,9 @@ def compare_run(eval_dir, rows, idx, qs, point, other_dir, k_other, k_main):
             "main_eval_dir": str(eval_dir), "other_eval_dir": str(other_dir),
             "k_main": k_main, "k_other": k_other, "A_main": point[k_main], "A_other": other_point,
             "main_checkpoint_sha256": checkpoint_sha256(eval_dir),
-            "other_checkpoint_sha256": checkpoint_sha256(other_dir)}
+            "other_checkpoint_sha256": checkpoint_sha256(other_dir),
+            "main_baseline_sha256": base_main, "other_baseline_sha256": base_other,
+            "same_baseline": base_main == base_other}  # recorded, not enforced (H0' vs refiner differ)
 
 
 def parse_compare(text):
