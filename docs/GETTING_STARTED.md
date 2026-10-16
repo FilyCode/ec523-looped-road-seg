@@ -2,7 +2,7 @@
 
 What this project is, what we already have, how the pieces fit, and what to do next.
 Written for someone new to the topic. Deeper detail: `handout/project_a.pdf` (the rules) and
-`handout/EC523_ProjectA_Outline.pdf` (our plan). Snapshot of 2026-10-06.
+`handout/EC523_ProjectA_Outline.pdf` (our plan). Snapshot of 2026-10-06; body refreshed 2026-10-16.
 
 ---
 
@@ -56,7 +56,7 @@ prediction = sigmoid(y) >= 0.5
 
 | File | Owner | What it does |
 |------|-------|--------------|
-| `submission/model.py` | **us** | The refiner. Now an *untrained demo* (1 transformer layer, width 32). We replace it. |
+| `submission/model.py` | **us** | Entry point: `build_refiner` returns `LoopRefiner` from `submission/refiner.py` (window-attention core, d=192, depth 3, 4 global tokens, full-resolution decode). |
 | `baseline.py` | staff | Frozen baseline adapter. Contains only `DemoBaseline` (a brightness trick, 5 feature channels at 1/16 resolution). The real one is not released yet. |
 | `predict.py` | staff | The official runner: loads baseline + our checkpoint, runs exactly K steps, checks the core is called once per step and weights don't change, writes probabilities + `run.json`. Sets `torch.use_deterministic_algorithms(True)`. |
 | `metrics.py` | staff | Exact IoU / clDice / Boundary IoU from the handout. |
@@ -83,7 +83,7 @@ Each split has `<Urban|Rural>/images_png/<id>.png` (1024² RGB) and `masks_png/<
 (uint8 class IDs). **Road = 3, ignore = 0**, everything else (1, 2, 4–7) is non-road. Some
 tiles contain no road at all. No test split and no manifests are provided; staff keep the
 evaluation set. Their `code/dataset.py` clips class 7 into 6 — harmless for roads, but use
-our own loader. Plan: train on Train, choose settings on Val (our "dev" set), never train on Val.
+our own loader. We train on Train and never on Val. Val is split by tile into `dev` (1112 tiles, for tuning) and `holdout` (557, midway/final numbers only).
 
 ### Docs
 
@@ -94,20 +94,23 @@ Team files: `PROJECT_STATE.md` (gates), `DECISIONS.md` (why), `CLAUDE.md` (rules
 ### Still missing from staff
 
 The real frozen baseline + its feature shape, the GPU-hour cap, leaderboard policy (2 per day
-or 2 total), tiling policy, final deadlines. Until then we develop against `DemoBaseline` and
-**corrupted ground truth** (take a true mask, damage it, train the refiner to repair it).
+or 2 total), tiling policy, final deadlines. Until then we develop against our own frozen
+DINOv2 encoder + small head H0 (see the 2026-10-15 update below). Corrupted-ground-truth
+pretraining is a later ablation only, not used in v1.
 
 ## 4. What we must deliver, and where it will live
 
 | Deliverable | Where | Status |
 |-------------|-------|--------|
-| Refiner (`build_refiner`, `initialize`, `step`, `model.core`) | `cli/submission/model.py` | demo only |
-| One checkpoint (EMA weights) valid at every K | `model.safetensors` (not in git) | — |
-| Training code, losses, data loading, corrupted-GT generator | proposed: `roadseg/` | — |
-| Configs and seeds per run | proposed: `configs/` | — |
-| SCC job scripts, data audit, dev evaluation wrapper | proposed: `scripts/` | — |
-| Pre-registered predictions + results per experiment | proposed: `experiments/` | — |
-| Compliance tests in CI (prefix, core identity, z changes, y feedback) | proposed: `tests/` + `.github/workflows/` | — |
+| Refiner (`build_refiner`, `initialize`, `step`, `model.core`) | `cli/submission/model.py` -> `cli/submission/refiner.py` | built (v1) |
+| One checkpoint (EMA weights) valid at every K | `refiner_ema.safetensors` in the run folder (not in git) | not trained yet (Task 11) |
+| Training code, losses, data loading | `roadseg/` | built (corrupted-GT generator not built) |
+| Configs and seeds per run | `configs/refiner_v1.json` | built |
+| SCC job scripts, dev evaluation wrapper | `scripts/`, `scripts/qsub/` | built |
+| Data audit (gate G1) | `scripts/data_audit.py` | not built (see `PROJECT_STATE.md`) |
+| Pre-registered predictions + results per experiment | `experiments/` | not started (team writes it) |
+| Team tests | `tests/` (run as qsub jobs) | built |
+| Compliance tests in CI | `.github/workflows/` has only `secret-scan.yml` | not in CI |
 | Proposal + midway (Nov 2), final report, slides | proposed: `paper/` | — |
 
 "Proposed" = agree at the next sync before creating. Big files (data, checkpoints, run outputs)
@@ -189,11 +192,18 @@ run on compute nodes via `qsub`, not on a login node).
 
 ```bash
 # dev evaluation of a refiner checkpoint
-qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>,KEEP=0:1:4 scripts/qsub/run_eval.qsub
+qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>,KEEP=0:1:4,TRAIN_RUN=<train run.json> scripts/qsub/run_eval.qsub
 #   runs: scripts/run_eval.py --checkpoint C --manifest splits/manifests/dev.json --out DIR
+#   KEEP: K values whose probabilities stay on disk (default 0:1:4; the bootstrap needs all three)
+#   TRAIN_RUN: the training run.json, recorded in report.json
+#   BASELINE=<baseline file>: score another first guess (e.g. H0') instead of the active encoder's baseline
+# holdout evaluation (once, after the team agrees; see the plan's Task 11 Step 5)
+qsub -v CKPT=<...>,OUT=<new out dir>,KEEP=0:1:4,TRAIN_RUN=<train run.json>,MANIFEST=splits/manifests/holdout.json,ALLOW_HOLDOUT=1 scripts/qsub/run_eval.qsub
 # train the refiner (add --resume via EXTRA to continue a run)
 qsub -v CFG=configs/refiner_v1.json,NAME=<run name> scripts/qsub/train_refiner.qsub
 #   runs: scripts/train_refiner.py --config configs/refiner_v1.json --name NAME [--resume]
+# paired tile bootstrap of A(4)-A(0) and A(4)-A(1) on a dev eval dir (CPU; needs pred_k0/1/4 kept; use a qsub job, not a login node)
+$PY scripts/paired_bootstrap.py --eval-dir $OUT --manifest splits/manifests/dev.json
 # tests (in a job, not on a login node)
 $PY -m pytest tests -q
 cd cli && $PY -m unittest discover -s tests -q
@@ -203,6 +213,12 @@ Split: `splits/roadseg_v1.csv` (train 2522 / dev 1112 / holdout 557). Holdout is
 `--allow-holdout`.
 
 ## 7. What to do next
+
+Current sequence: the plan's Task 11 in `docs/superpowers/plans/2026-10-14-refiner-v1.md`
+(team pre-registration `experiments/E0_refiner_v1_midway.md` before training -> train -> dev
+evaluation with `KEEP=0:1:4` and `TRAIN_RUN` -> cross-check A(0) against H0 dev A 0.4646 ->
+ablations -> bootstrap and gallery -> holdout once). The Week sections below are the original
+Oct-6 plan, kept for the gate dates.
 
 ### Week 1 — now to Oct 11 (gate G1: data audit + memory table in repo)
 
@@ -219,9 +235,9 @@ Split: `splits/roadseg_v1.csv` (train 2522 / dev 1112 / holdout 557). Holdout is
 
 ### Week 2 — Oct 12–18 (gate G2: end-to-end run works for all three of us)
 
-`model.py` v1 (1/16 token grid, d=128, 2–3 window-attention blocks, PixelUnshuffle answer
-tokenizer, zero-initialised bounded residual head); corrupted-GT generator; overfit 8 crops at
-K=1 then K=4; compliance tests running in CI.
+`model.py` v1 as built: 1/16 token grid, d=192, depth 3 window-attention blocks (window 8, 4
+global tokens), full-resolution decode, readout initialised with std 1e-4 (not zero, so staff
+tests that need K=4 != K=0 stay green). Overfit and memory checks: `scripts/gpu_checks.py`.
 
 ### Then
 
