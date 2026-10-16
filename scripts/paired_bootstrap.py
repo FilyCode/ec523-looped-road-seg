@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Paired tile bootstrap of A(4)-A(0) and A(4)-A(1) on one eval dir (needs pred_k0/1/4 masks/).
+"""Paired tile bootstrap of A(4)-A(0), A(4)-A(1) on one eval dir, optionally vs another run's A(K).
 
 Reads staff predict's masks/<id>.png (prob >= 0.5, the only thing image_counts uses), so the
 probabilities need not be kept. Per-tile staff image_counts are computed once; each resample draws
-tiles with replacement and pools counts with staff summarize.
-Usage: paired_bootstrap.py --eval-dir DIR --manifest splits/manifests/dev.json
+tiles with replacement and pools counts with staff summarize. --compare OTHER:K_OTHER[:K_MAIN]
+(K_MAIN default 4) adds A_main(K_MAIN) - A_other(K_OTHER) on the same resampled tiles.
+Usage: paired_bootstrap.py --eval-dir DIR --manifest splits/manifests/dev.json [--compare OTHER_DIR:1]
 """
 import argparse
 from dataclasses import asdict, fields
@@ -59,13 +60,13 @@ def checkpoint_sha256(eval_dir):
 
 
 def check_against_report(eval_dir, point, tol=1e-9):
-    """Assert pooled full-set A per K equals report.json ordinary quality; warn if no report.json."""
+    """Assert pooled full-set A per K in point equals report.json ordinary quality; warn if no report.json."""
     report = Path(eval_dir) / "report.json"
     if not report.exists():
         print(f"WARNING: {report} absent; pooled A not cross-checked")
         return
     ordinary = read_json(report)["ordinary"]
-    for k in KS:
+    for k in point:
         want = ordinary[str(k)]["overall"]["quality"]
         if abs(point[k] - want) > tol:
             raise AssertionError(
@@ -73,14 +74,16 @@ def check_against_report(eval_dir, point, tol=1e-9):
                 f" (tol {tol}); manifest/eval-dir mismatch?")
 
 
-def bootstrap(eval_dir, manifest, n_boot=2000, seed=7):
+def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=()):
+    """compare: list of (other_eval_dir, k_other, k_main) -> out["comparisons"]."""
     rows = sorted(load_manifest(manifest), key=lambda r: r["id"])
-    counts = {k: tile_counts(eval_dir, rows, k) for k in KS}
+    main_ks = sorted(set(KS) | {c[2] for c in compare})
+    counts = {k: tile_counts(eval_dir, rows, k) for k in main_ks}
     n = len(rows)
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, n, size=(n_boot, n))
-    qs = {k: np.array([quality(counts[k][i].sum(axis=0)) for i in idx]) for k in KS}
-    point = {k: quality(counts[k].sum(axis=0)) for k in KS}
+    qs = {k: np.array([quality(counts[k][i].sum(axis=0)) for i in idx]) for k in main_ks}
+    point = {k: quality(counts[k].sum(axis=0)) for k in main_ks}
     check_against_report(eval_dir, point)
     out = {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir), "n_tiles": n, "n_boot": n_boot,
            "seed": seed, "eval_dir": str(eval_dir), "manifest": str(manifest),
@@ -88,7 +91,30 @@ def bootstrap(eval_dir, manifest, n_boot=2000, seed=7):
     for name, hi_k, lo_k in (("A4_minus_A0", 4, 0), ("A4_minus_A1", 4, 1)):
         d = qs[hi_k] - qs[lo_k]
         out[name] = {"point": point[hi_k] - point[lo_k], "mean": float(d.mean()), "ci95": _ci(d)}
+    if compare:
+        out["comparisons"] = [compare_run(eval_dir, rows, idx, qs, point, *c) for c in compare]
     return out
+
+
+def compare_run(eval_dir, rows, idx, qs, point, other_dir, k_other, k_main):
+    """A_main(k_main) - A_other(k_other) on the main run's resample indices idx (same tiles, same draws)."""
+    c = tile_counts(other_dir, rows, k_other)
+    other_point = quality(c.sum(axis=0))
+    check_against_report(other_dir, {k_other: other_point})
+    d = qs[k_main] - np.array([quality(c[i].sum(axis=0)) for i in idx])
+    return {"point": point[k_main] - other_point, "mean": float(d.mean()), "ci95": _ci(d),
+            "main_eval_dir": str(eval_dir), "other_eval_dir": str(other_dir),
+            "k_main": k_main, "k_other": k_other, "A_main": point[k_main], "A_other": other_point,
+            "main_checkpoint_sha256": checkpoint_sha256(eval_dir),
+            "other_checkpoint_sha256": checkpoint_sha256(other_dir)}
+
+
+def parse_compare(text):
+    """'OTHER_DIR:K_OTHER[:K_MAIN]' -> (Path, k_other, k_main); K_MAIN defaults to 4."""
+    parts = text.split(":")
+    if len(parts) not in (2, 3):
+        raise argparse.ArgumentTypeError(f"--compare wants OTHER_DIR:K_OTHER[:K_MAIN], got {text!r}")
+    return Path(parts[0]), int(parts[1]), int(parts[2]) if len(parts) == 3 else 4
 
 
 def main(argv=None):
@@ -97,11 +123,16 @@ def main(argv=None):
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--n-boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--compare", type=parse_compare, action="append", default=[],
+                   help="OTHER_EVAL_DIR:K_OTHER[:K_MAIN] (K_MAIN default 4); repeatable")
     a = p.parse_args(argv)
-    res = bootstrap(a.eval_dir, a.manifest, a.n_boot, a.seed)
+    res = bootstrap(a.eval_dir, a.manifest, a.n_boot, a.seed, a.compare)
     write_json(a.eval_dir / "bootstrap.json", res)
     for key in ("A4_minus_A0", "A4_minus_A1"):
         print(key, "mean %.4f  CI95 [%.4f, %.4f]" % (res[key]["mean"], *res[key]["ci95"]))
+    for c in res.get("comparisons", []):
+        print(f"A{c['k_main']}(main) - A{c['k_other']}({c['other_eval_dir']})",
+              "mean %.4f  CI95 [%.4f, %.4f]" % (c["mean"], *c["ci95"]))
     print("note:", LIMITATION)
     return res
 

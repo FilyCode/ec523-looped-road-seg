@@ -30,7 +30,7 @@ def make_eval_dir(tmp_path, probs_by_k):
 
     probs_by_k[k](labels) -> float32 map. No probabilities/ are written: the script must not need them."""
     (tmp_path / "labels").mkdir()
-    rows, labels_by_id = [], {}
+    rows = []
     for i in range(N_TILES):
         mask = np.zeros((64, 64), dtype=bool)
         mask[20:30, 4:60] = True
@@ -40,18 +40,23 @@ def make_eval_dir(tmp_path, probs_by_k):
         rows.append({"id": f"urban/t{i}", "image": str(tmp_path / f"t{i}.png"),
                      "label": str(tmp_path / "labels" / f"t{i}.png"), "domain": "urban",
                      "condition": "ordinary"})
-        labels_by_id[f"urban/t{i}"] = lab
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(rows))
-    ev = tmp_path / "eval"
+    return add_eval_dir(tmp_path / "eval", manifest, probs_by_k), manifest
+
+
+def add_eval_dir(ev, manifest, probs_by_k, sha="ab" * 32):
+    """pred_k{K}/masks/ for every tile of an existing manifest, plus pred_k4/run.json with checkpoint sha."""
     (ev / "pred_k4").mkdir(parents=True)
-    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": "ab" * 32}))
+    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": sha}))
     for k, fn in probs_by_k.items():
-        for image_id, lab in labels_by_id.items():
-            f = ev / f"pred_k{k}" / "masks" / f"{image_id}.png"
+        for row in json.loads(manifest.read_text()):
+            with Image.open(row["label"]) as im:
+                lab = np.asarray(im)
+            f = ev / f"pred_k{k}" / "masks" / f"{row['id']}.png"
             f.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray((fn(lab) >= 0.5).astype(np.uint8) * 255).save(f)
-    return ev, manifest
+    return ev
 
 
 def test_perfect_vs_empty_ci_above_zero(tmp_path):
@@ -119,3 +124,41 @@ def test_checkpoint_sha_falls_back_to_report(tmp_path):
     (ev / "pred_k4" / "run.json").unlink()
     write_report(ev, manifest)
     assert paired_bootstrap.bootstrap(ev, manifest, n_boot=20)["checkpoint_sha256"] == "cd" * 32
+
+
+def test_compare_identical_runs_exactly_zero(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: same, 1: same, 4: same})
+    other = add_eval_dir(tmp_path / "other", manifest, {0: same, 1: same, 4: same}, sha="ef" * 32)
+    out = paired_bootstrap.bootstrap(ev, manifest, n_boot=200, compare=[(other, 1, 4)])
+    (c,) = out["comparisons"]
+    assert out["A"]["4"] > 0  # liveness: identical, but not identically zero
+    assert c["ci95"] == [0.0, 0.0] and c["mean"] == 0.0 and c["point"] == 0.0
+    assert c["k_main"] == 4 and c["k_other"] == 1
+    assert c["main_eval_dir"] == str(ev) and c["other_eval_dir"] == str(other)
+    assert c["main_checkpoint_sha256"] == "ab" * 32 and c["other_checkpoint_sha256"] == "ef" * 32
+
+
+def test_compare_perfect_vs_empty_other_ci_above_zero(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: empty, 1: empty, 4: perfect})
+    other = add_eval_dir(tmp_path / "other", manifest, {1: empty})
+    out = paired_bootstrap.bootstrap(ev, manifest, n_boot=200, compare=[(other, 1, 4)])
+    assert out["comparisons"][0]["ci95"][0] > 0
+    assert out["A4_minus_A0"]["point"] == out["comparisons"][0]["point"]  # other K1 == main K0 (both empty)
+
+
+def test_compare_other_report_mismatch_raises(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    other = add_eval_dir(tmp_path / "other", manifest, {0: noisy, 1: noisy, 4: noisy})
+    write_report(other, manifest, delta=0.01)
+    with pytest.raises(AssertionError, match=r"K=1.*report\.json"):
+        paired_bootstrap.bootstrap(ev, manifest, n_boot=20, compare=[(other, 1, 4)])
+
+
+def test_compare_cli_writes_comparisons(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    other = add_eval_dir(tmp_path / "other", manifest, {1: noisy})
+    paired_bootstrap.main(["--eval-dir", str(ev), "--manifest", str(manifest), "--n-boot", "20",
+                           "--compare", f"{other}:1"])
+    a = json.loads((ev / "bootstrap.json").read_text())
+    assert a["comparisons"][0]["k_main"] == 4 and a["comparisons"][0]["k_other"] == 1
+    assert a["comparisons"][0]["point"] > 0
