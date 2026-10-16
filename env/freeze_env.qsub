@@ -1,0 +1,14 @@
+#!/bin/bash -l
+# Refresh env/requirements-lock.txt from the built env (CPU only).
+# Usage, from the repo root:   qsub env/freeze_env.qsub
+# Writes env/requirements-lock.txt.new; diff it against the committed lock before replacing.
+#$ -P ec523kb
+#$ -N freeze_env
+#$ -l h_rt=00:15:00
+#$ -pe omp 1
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+$PY -m pip freeze > env/requirements-lock.txt.new

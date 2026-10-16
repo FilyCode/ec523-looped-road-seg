@@ -1,0 +1,24 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_abl
+#$ -l h_rt=02:00:00
+#$ -pe omp 8
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Staff ablations (inference only, same checkpoint) at K=4 on dev, each scored by staff evaluate.py.
+# usage: qsub -v CKPT=<refiner.safetensors>,OUT=<existing run_eval out dir with inputs/> [,BASE=<baseline>] scripts/qsub/run_ablations.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${CKPT:?set CKPT}" "${OUT:?set OUT}"
+BASE=${BASE:-$($PY -c "import sys;sys.path[:0]=['.'];from roadseg import active_encoder as a;print(a.BASELINE_FILE)")}
+for AB in reset-state no-mask-feedback; do
+  $PY scripts/run_predict.py --checkpoint "$CKPT" --baseline "$BASE" --input "$OUT/inputs" \
+      --output "$OUT/ablation_$AB" --steps 4 --device cuda --ablation "$AB"
+  (cd cli && $PY evaluate.py --manifest ../splits/manifests/dev.json --predictions "$OUT/ablation_$AB" \
+      --output "$OUT/eval_ablation_$AB.json")
+  rm -rf "$OUT/ablation_$AB/probabilities"   # ~4 MiB per tile; eval json is the artifact
+done

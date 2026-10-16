@@ -26,6 +26,8 @@ Personal tooling of individual members lives outside the repo.
 - Data: only the staff-supplied package and its split manifests. Never look for, download
   or reconstruct evaluation labels (the data derives from a public dataset — do not fetch it).
   Crops stay in their tile's split. Seed 523 is the staff stress seed; never train with it.
+- Val is split by tile into dev (tuning) and holdout. The holdout is opened only for
+  midway/final numbers, with `--allow-holdout`; never tune on it (DECISIONS D003).
 
 ## AI use (course policy, handout §11)
 
@@ -37,11 +39,16 @@ So: Claude does not draft report or slide prose.
 ## Engineering
 
 - Python 3.12, pinned versions in `cli/requirements.txt` (torch 2.6.0, scikit-image 0.25.2).
-  Use a project venv; never install into a shared cluster environment.
-- Tests: `cd cli && python -m unittest discover -s tests -v` (27 tests). Keep them green.
+  Use the team conda env `/projectnb/ec523kb/students/phitro/envs/ec523-roadseg`. Never
+  `pip`/`conda install` into it by hand: edit `environment.yml`, commit, rebuild with
+  `env/build_env.qsub` (DECISIONS D005).
+- Tests (in a qsub job or the env, not on a login node): staff suite
+  `cd cli && python -m unittest discover -s tests` (27 tests), ours `python -m pytest tests -q`,
+  lint `ruff check .`. Keep them green.
 - Every reported number comes from a committed script plus an output artifact, with seed,
   git hash, GPU-hours and peak memory logged. No hand-typed numbers in tables.
 - Every control gets a written prediction **before** it runs (outline §9).
+- Known limitations live in docs/KNOWN_LIMITATIONS.md; every new one gets a row there.
 
 ## BU SCC
 

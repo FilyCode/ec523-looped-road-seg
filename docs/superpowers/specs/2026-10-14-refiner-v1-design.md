@@ -1,6 +1,6 @@
 # Refiner v1 — design (through midway, Nov 2)
 
-Status: design approved in conversation 2026-10-14; this written spec awaits owner review.
+Status: approved 2026-10-14; deviations recorded in the plan's "Spec corrections" (`docs/superpowers/plans/2026-10-14-refiner-v1.md`).
 Next step after approval: an implementation plan (`docs/superpowers/plans/`).
 
 ## 1. Goal and success

@@ -12,3 +12,112 @@ are reproduced from committed scripts and configs.
 
 **Claude Code**: the repo carries only project rules (`CLAUDE.md`, `.claude/settings.json`).
 Personal agents/skills of individual members stay outside the repo.
+
+## D002 — Frozen DINOv2-B/14 as stand-in encoder (2026-10-15)
+
+**Decision**: Proceed with a frozen DINOv2-B/14 at 896 px as the encoder E (plus our small conv
+head H0). Switch whenever staff's written answer or the staff encoder (arrives with midway
+validation, Nov 2) requires it.
+
+**Why**: Whether a publicly pretrained encoder is allowed (handout: no outside-model advantage in
+the main track) is **unconfirmed with staff**. Waiting would stall the refiner work.
+
+**Consequences / open points**: Get the answer in writing before any leaderboard checkpoint. A
+switch means retraining the refiner (about one GPU day). Encoder details live in
+`roadseg/active_encoder.py`, but switching is **not yet a one-file edit** (final review F2:
+`roadseg/train.py`, `roadseg/train_h0.py`, `scripts/train_refiner.py`, `scripts/gpu_checks.py` and
+`scripts/save_encoder.py` import dinov2 directly). See the plan, "Switching encoders".
+
+## D003 — Val split by tile: dev / holdout (2026-10-15)
+
+**Decision**: Val is split by tile into dev 1112 (tuning) and holdout 557, seed 20261014; the
+300 probe tiles are forced into dev. Train (2522) is untouched. The split is `splits/roadseg_v1.csv`.
+The holdout is opened only for midway/final numbers, only with `--allow-holdout`.
+
+**Why**: One untouched set for the numbers we report, while dev stays free for tuning.
+
+**Consequences / open points**: Holdout tiles are same-district and spatially adjacent to dev, so
+holdout is not an independent-site test (seat measurement, plan Task 11 Step 4b). Label it that
+way in the report. Never tune on holdout. The only code guard is the name check in
+`scripts/run_eval.py`, so this rule is also in `CLAUDE.md`.
+
+## D004 — Refiner location and readout init (2026-10-15)
+
+**Decision**: The refiner lives in `cli/submission/refiner.py`. The readout is initialised with
+normal std 1e-4, not zero.
+
+**Why**: Staff `predict.py` hashes only `cli/submission/`, so code outside it would not be part of
+the submitted hash. A zero readout makes an untrained K=4 run equal K=0 and fails the staff tests
+`test_updates_change_prediction` and `test_feedback_interventions_change_demo`.
+
+**Consequences / open points**: `refiner.py` stays frozen through the midway run.
+
+## D005 — Environment policy (2026-10-15)
+
+**Decision**: One shared conda env, `/projectnb/ec523kb/students/phitro/envs/ec523-roadseg`. Never
+`pip` or `conda install` into it by hand (env drift incident 2026-10-10). To add a package: edit
+`environment.yml`, commit, rebuild with `env/build_env.qsub`. No rebuild before midway (ruling R12:
+a rebuild between the feature-cache build and the GPU checks risks cache != live).
+
+**Why**: Reproducibility; the cache and GPU checks were certified on the live env.
+
+**Consequences / open points**: `env/requirements-lock.txt` is a freeze of the live env (it still
+lists notebook/jupyterlab, which `environment.yml` dropped). Clean rebuild and re-freeze are
+deferred to 2026-11-03.
+
+## D006 — Controls: run all three, A first, then B and C (2026-10-16)
+
+**Decision**: Run all three control runs from `PROJECT_STATE.md` O1. **A** (matched one-step control:
+same model and recipe, trained with K=1 only, `configs/refiner_v1_k1.json`) runs first. After A is done
+and any adjustments are made, **B** (one-step control with per-step cap 16) and **C** (non-recurrent
+unrolled control, 4 untied cores) follow as heavier runs.
+
+**Why**: Each control separates a different explanation of an A(4) − A(1) gain. A is config-only, costs (estimate, O1)
+under 1 GPU-hour and runs through the staff runner, but leaves the cap confound (K=1 cannot flip a pixel
+with |y0| > 4; plan "Final review F1"). B removes the cap confound (same reach as 4 looped steps).
+C tests whether weight sharing matters (looped vs unrolled with untied cores). Together they test whether
+the refiner and weight sharing work.
+
+**Consequences / open points**:
+- Every control gets its written prediction **before** it runs (`CLAUDE.md`, outline §9): the team
+  commits it in `experiments/` (for A: in `experiments/E0_refiner_v1_midway.md`) before the job is
+  submitted; the git timestamp is the proof.
+- A is ready: config plus comparison tooling (`scripts/paired_bootstrap.py --compare`,
+  `scripts/strata.py`; commits `bf0adff`, `0bea77b`). Commands: plan Task 11.
+- B needs a persistent cap in `cli/submission/refiner.py` so the staff-runner evaluation sees it, and a
+  GPU-check rerun (the refiner is frozen through the midway run, D004). C has about 4× the core
+  parameters and cannot run in the staff runner, so it is evaluated offline. Both are later plan tasks
+  ("Next: controls B and C"), not designed yet.
+
+## D007 — G1 and G2: audit by scripts, no role assignment, G2 for every member (2026-10-16)
+
+**Decision**: Gate G1 (data audit + memory table) is done by committed scripts:
+`scripts/data_audit.py` and `scripts/memory_table.py` (job 8140985) generate `docs/DATA_AUDIT.md` and
+`docs/MEMORY_TABLE.md` (commit `aae1d06`). The outline's roles A/B/C are not assigned; everybody
+participates. Gate G2: every member runs the end-to-end smoke `scripts/qsub/g2_smoke.qsub` on their own
+SCC account, from their own clone.
+
+**Why**: Numbers in the repo come from a committed script plus an artifact (`CLAUDE.md`). G2 is meant to
+show that the pipeline runs for each of us, which includes each account's access to the team folder and
+the shared env; a run on the owner's account cannot show that.
+
+**Consequences / open points**: The owner's G2 passed (job 8140986: pytest 99 passed, staff 27 OK,
+`G2_OK`). Teammates (SCC `rrquiroz`, `tblst800`) have not run it yet; step-by-step in
+`docs/GETTING_STARTED.md` §6. Teammates work in their own clone, because the owner's checkout is not
+writable for them. `DATA_AUDIT.md` and `MEMORY_TABLE.md` are regenerated by
+`qsub scripts/qsub/data_audit.qsub`, never edited by hand.
+
+## D008 — Crop size: full 1024 px tiles for training and evaluation (2026-10-16)
+
+**Decision**: The refiner trains and is evaluated on full 1024 px tiles (64x64 token grid). No crops.
+
+**Why**: The 1024 px training step fits: 21.69 GiB at batch 8, 6 steps (14.70 GiB at 4 steps), job
+8135452, `$TEAM/runs/gpu_checks/result.json`; handout target <= 32 GiB. Evaluation is always on full
+tiles. Training on full tiles keeps the token-grid extent identical in training and evaluation, which
+matters because `fproj` uses GroupNorm over the whole grid (ruling R5; with crops it would have to
+become per-token LayerNorm and be retrained). 512 px is measured for the record only, by
+`scripts/memory_profile.py` (`scripts/qsub/memory_profile.qsub`): job 8149459 (512 px: 5.51 GiB at 6 steps, 3.76 GiB at 4 steps; 1024 px re-measured 21.39 / 14.37 GiB); rows land in
+`docs/MEMORY_TABLE.md`.
+
+**Consequences / open points**: If the 512 px row shows a large saving it does not change this
+decision unless a later control (B, C) no longer fits at 1024 px; then revisit with R5 in mind.

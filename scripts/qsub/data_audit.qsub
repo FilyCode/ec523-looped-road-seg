@@ -1,0 +1,15 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_audit
+#$ -l h_rt=02:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/data_audit.qsub
+# writes team_shared/runs/data_audit/audit.json, docs/DATA_AUDIT.md and docs/MEMORY_TABLE.md (commit the two docs)
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+$PY scripts/data_audit.py
+$PY scripts/memory_table.py
