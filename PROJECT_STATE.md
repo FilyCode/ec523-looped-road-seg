@@ -24,6 +24,7 @@ midway training run waits on (1) the team's pre-registration `experiments/E0_ref
 | H0 head (dev, n=1112) | A 0.4646, road IoU 0.5493, clDice 0.5837, BIoU 0.0743 | job 8135175, `$TEAM/runs/h0_v1_dinov2_b14_896/run.json` |
 | H0′ (refiner loss) | A 0.4798 | same run |
 | GPU checks | all PASS (prefix bit-exact, cache = live, memory 21.69 GiB at batch 8 / 6 steps, overfit8) | job 8135452, `$TEAM/runs/gpu_checks/result.json` |
+| Tokeniser ceiling (spec §9) | best rank-r linear decode of ±4 ground-truth 16×16 blocks (PCA fit on 300 Train tiles), staff metric on 300 dev tiles (156 rural, 144 urban): A 0.902 at r=4, 0.953 r=8, 0.978 r=16, 0.991 r=32, 0.9987 r=64, 1.000 at r=192 (refiner d). Upper bound for the readout, not what training reaches; input side (tanh(y/4) tokenisation) not measured | job 8140548, `$TEAM/runs/tokeniser_ceiling/result.json`, `scripts/tokeniser_ceiling.py` (git f91a1a0) |
 
 No refiner training run, dev evaluation, ablation or holdout number exists yet.
 
@@ -45,11 +46,11 @@ whether a publicly pretrained encoder is allowed. The data package is in use
 | G4 | Nov 29 | Checkpoint frozen | Not started |
 | Final | Dec 14–18 | Presentation, report, code, weights | Not started |
 
-## Open decisions (owner; not decided)
+## Open decisions (owner)
 
-- O1: per-step cap option and which control run (matched one-step control, cap-16 control).
+- O1: control run. Options (2026-10-16): **A** matched one-step control — same model, trained with K=1 only (config only, < 1 GPU-h, staff-runner compatible; cap confound remains: K=1 cannot flip pixels with |y0| > 4); **B** one-step control with cap 16 (same reach as 4 looped steps; needs a persistent cap in `cli/submission/refiner.py` + GPU-check rerun); **C** non-recurrent unrolled control (4 untied cores; tests weight sharing; ~4× core params, not runnable by the staff runner). Owner's current choice: **A for midway** ("sounds reasonable so far"), B for the final report; confirm when the team writes E0.
 - O2: structure of the E0 pre-registration the team writes.
 - O3: owner and date for G1 and G2.
 - O4: owner and date for the clean env rebuild + re-freeze (proposed 2026-11-03, see D005).
-- O5: push of the 22 local commits on `feat/refiner-v1`.
-- O6: tokeniser round-trip ceiling check: drop or run.
+- O5: done — `feat/refiner-v1` pushed 2026-10-16.
+- O6: done — owner chose run; result in the table above (job 8140548).
