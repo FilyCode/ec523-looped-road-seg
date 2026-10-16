@@ -2,7 +2,11 @@
 """One command: predict K=0,1,2,4,6,8 on a manifest + stress K=4 -> staff evaluate -> staff score.
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
-       [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4]
+       [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
+
+--ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
+diagnostic ablations, so with an ablation other than "none" report.json has "score": null and a
+"score_note"; the per-K and stress results are written as usual.
 """
 import argparse
 import json
@@ -26,6 +30,7 @@ from roadseg.paths import DEV_STRESS_SEED, assert_not_staff_seed
 from roadseg.runlog import git_state
 
 _ = _bootstrap
+ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
 
 
 def link_inputs(manifest, dest):
@@ -39,18 +44,20 @@ def link_inputs(manifest, dest):
     return dest
 
 
-def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader):
+def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader, ablation):
     t0 = time.time()
     run_predict.main(["--checkpoint", str(checkpoint), "--baseline", str(baseline_file),
                       "--input", str(inputs), "--output", str(pred_dir), "--steps", str(k),
-                      "--device", device], loader=loader)
+                      "--device", device, "--ablation", ablation], loader=loader)
     return time.time() - t0, read_json(pred_dir / "run.json")["peak_cuda_allocated_bytes"]
 
 
 def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, device,
                  ks=(0, 1, 2, 4, 6, 8), loader=None, allow_holdout=False, train_run=None,
-                 keep_probs=(0, 1, 4)):
+                 keep_probs=(0, 1, 4), ablation="none"):
     assert_not_staff_seed(stress_seed)
+    if ablation not in ABLATIONS:
+        raise ValueError(f"ablation must be one of {ABLATIONS}, got {ablation!r}")
     if "holdout" in Path(manifest).name and not allow_holdout:
         raise ValueError("Holdout is opened only for midway/final numbers: pass --allow-holdout")
     loader = loader or active_encoder.load_baseline
@@ -65,24 +72,30 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
               "checkpoint": str(checkpoint), "checkpoint_sha256": ckpt_sha,
               "baseline": str(baseline_file), "baseline_sha256": base_sha,
               "encoder_code_sha256": _encoder_code_hash(), **git_state(), "train_run": train_run,
-              "manifest": str(manifest), "stress_seed": stress_seed, "ordinary": {}, "runs": {}}
+              "manifest": str(manifest), "stress_seed": stress_seed, "ablation": ablation,
+              "ordinary": {}, "runs": {}}
     inputs = link_inputs(manifest, out / "inputs")
     for k in ks:
-        sec, peak = _run(checkpoint, baseline_file, inputs, out / f"pred_k{k}", k, device, loader)
+        sec, peak = _run(checkpoint, baseline_file, inputs, out / f"pred_k{k}", k, device, loader, ablation)
         ev = evaluate(manifest, out / f"pred_k{k}")
         write_json(out / f"eval_k{k}.json", ev)
         report["ordinary"][str(k)] = {"overall": ev["overall"], "by_domain": ev["by_domain"]}
         report["runs"][f"ordinary_k{k}"] = {"seconds": sec, "peak_cuda_bytes": peak}
     stress_manifest = make_stress(manifest, out / "stress_data", stress_seed)
     sec, peak = _run(checkpoint, baseline_file, out / "stress_data" / "images", out / "pred_stress_k4", 4,
-                     device, loader)
+                     device, loader, ablation)
     ev_s = evaluate(stress_manifest, out / "pred_stress_k4")
     write_json(out / "eval_stress_k4.json", ev_s)
     report["stress"] = {"overall": ev_s["overall"], "by_domain": ev_s["by_domain"],
                         "by_corruption": ev_s["by_corruption"]}
     report["runs"]["stress_k4"] = {"seconds": sec, "peak_cuda_bytes": peak}
     comps = [read_json(out / f"eval_k{k}.json") for k in (1, 2, 4)] + [ev_s]
-    report["score"] = combine(comps)["score"]
+    if ablation == "none":
+        report["score"] = combine(comps)["score"]
+    else:  # staff combine raises "Protocol mismatch or diagnostic ablation" for any other value
+        report["score"] = None
+        report["score_note"] = (f"no leaderboard score: staff score.combine refuses ablation={ablation!r}; "
+                                "compare the per-K and stress results instead")
     report["gpu_hours"] = sum(r["seconds"] for r in report["runs"].values()) / 3600.0
     write_json(out / "report.json", report)
     for k in ks:  # ~4 MiB per tile per K; keep only the K in --keep-probs
@@ -117,11 +130,15 @@ def main():
                    help="comma list of K whose probabilities are kept on disk (default 0,1,4)")
     p.add_argument("--allow-holdout", action="store_true")
     p.add_argument("--train-run", help="path of the training run.json this checkpoint came from")
+    p.add_argument("--ablation", choices=ABLATIONS, default="none",
+                   help="staff runner ablation for every run (score is null unless none)")
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
-                       allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs)
+                       allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs,
+                       ablation=a.ablation)
+    score = None if rep["score"] is None else round(rep["score"], 3)
     print(json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["ordinary"].items()}),
-          "stress4", round(rep["stress"]["overall"]["quality"], 4), "SCORE", round(rep["score"], 3))
+          "stress4", round(rep["stress"]["overall"]["quality"], 4), "SCORE", score)
 
 
 if __name__ == "__main__":

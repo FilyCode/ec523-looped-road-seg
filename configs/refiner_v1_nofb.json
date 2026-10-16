@@ -1,0 +1,19 @@
+{
+  "name": "refiner_v1_nofb",
+  "seed": 11,
+  "model": {"d": 192, "depth": 3, "heads": 6, "window": 8, "n_global": 4},
+  "step_weights": [0.2, 0.2, 0.1, 0.5],
+  "step_weights_k6": [0.2, 0.2, 0.1, 0.4, 0.05, 0.05],
+  "p_k6": 0.1,
+  "loss_weights": [1.0, 1.0, 0.5],
+  "cldice_iters": 16,
+  "batch_size": 8,
+  "lr": 3e-4,
+  "weight_decay": 0.05,
+  "epochs": 30,
+  "warmup_steps": 500,
+  "ema_decay": 0.999,
+  "stress_fraction": 0.25,
+  "grad_clip": 1.0,
+  "feedback": "initial"
+}

@@ -167,3 +167,69 @@ def test_tileset_stress_fraction_mixes_variants(tmp_path):
     draws = stress_draws(fake_tileset(tmp_path, 0.5))
     assert 0 < sum(draws) < len(draws)  # both variants drawn across items and epochs
     assert not any(stress_draws(fake_tileset(tmp_path, 0.0)))
+
+
+def test_feedback_initial_feeds_y0_every_step():
+    torch.manual_seed(0)
+    f, lab = toy(1)
+    model = build_refiner(8).eval()
+    model.readout.weight.data.normal_(0, 0.05)
+    from roadseg.losses import step_loss, targets
+    gt, valid = targets(lab)
+    y0 = torch.randn(1, 1, 64, 64)
+    with torch.no_grad():
+        z, per_step = model.initialize(f.float(), y0), []
+        for _ in range(3):
+            z, y = model.step(f.float(), z, y0)   # y0 every step, state carried
+            per_step.append(step_loss(y, gt, valid, 3))
+        got = train.unroll_loss(model, f.float(), y0, gt, valid, [0.3, 0.0, 0.7], 3, (1.0, 1.0, 0.5),
+                                feedback="initial")
+        default = train.unroll_loss(model, f.float(), y0, gt, valid, [0.3, 0.0, 0.7], 3, (1.0, 1.0, 0.5))
+    assert torch.allclose(got, 0.3 * per_step[0] + 0.7 * per_step[2])
+    assert not torch.allclose(got, default)   # the option changes the unrolled path
+
+
+def test_feedback_initial_matches_staff_no_mask_feedback():
+    from baseline import DemoBaseline  # staff
+    from predict import predict_tensor  # staff
+    torch.manual_seed(0)
+    base, model, x = DemoBaseline().eval(), build_refiner(5).eval(), torch.rand(1, 3, 128, 128)
+    model.readout.weight.data.normal_(0, 0.05)
+    staff, _ = predict_tensor(base, model, x, 3, ablation="no-mask-feedback")
+    normal, _ = predict_tensor(base, model, x, 3)
+    seen = []
+
+    def record(y, gt, valid, iters, loss_w):
+        seen.append(y.sigmoid().numpy())
+        return y.sum() * 0
+
+    with torch.no_grad():
+        f, y0 = base(x)
+        orig, train.step_loss = train.step_loss, record
+        try:
+            train.unroll_loss(model, f, y0, None, None, [1.0, 1.0, 1.0], 3, None, feedback="initial")
+        finally:
+            train.step_loss = orig
+    assert len(seen) == 3
+    for ours, theirs in zip(seen, staff[1:], strict=True):
+        np.testing.assert_allclose(ours, theirs, atol=1e-6)
+    assert not np.allclose(staff[2], normal[2], atol=1e-6)   # the ablation is not a no-op here
+
+
+def test_unknown_feedback_raises():
+    import pytest
+    model = build_refiner(8).eval()
+    f, y0 = torch.zeros(1, 8, 4, 4), torch.zeros(1, 1, 64, 64)
+    with pytest.raises(ValueError, match="feedback"):
+        train.unroll_loss(model, f, y0, None, None, [1.0], 3, None, feedback="nope")
+
+
+def test_fit_rejects_unknown_feedback(tmp_path):
+    import pytest
+    cfg = {"seed": 1, "ema_decay": 0.9, "lr": 1e-3, "weight_decay": 0.0, "batch_size": 2, "epochs": 1,
+           "warmup_steps": 2, "grad_clip": 1.0, "cldice_iters": 3, "loss_weights": [1.0, 1.0, 0.5],
+           "step_weights": [0.5, 0.5], "step_weights_k6": [0.5, 0.5], "p_k6": 0.0, "feedback": "nope"}
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    with pytest.raises(ValueError, match="feedback"):
+        train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=1)
+    assert not list(tmp_path.rglob("*.safetensors"))

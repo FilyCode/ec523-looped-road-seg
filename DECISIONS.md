@@ -89,6 +89,19 @@ the refiner and weight sharing work.
   GPU-check rerun (the refiner is frozen through the midway run, D004). C has about 4× the core
   parameters and cannot run in the staff runner, so it is evaluated offline. Both are later plan tasks
   ("Next: controls B and C"), not designed yet.
+- **Added 2026-10-16 (owner): control 2c, retrained no-feedback** (team outline control 2c). What: the
+  same model and recipe as the main run (`configs/refiner_v1_nofb.json` differs from
+  `configs/refiner_v1.json` only in `name` and `"feedback": "initial"`), trained with y0 fed to every
+  step instead of the previous output; the state z is still carried (`roadseg/train.py:unroll_loss`).
+  Why: the staff `--ablation no-mask-feedback` feeds y0 every step, and our step is
+  y = previous_logits + 4 tanh(delta/4), so under that ablation each step outputs y0 plus one capped
+  delta; a model trained with feedback is evaluated off its training path. 2c trains exactly that
+  path, which removes this residual-path confound from the feedback comparison. How evaluated:
+  `scripts/run_eval.py --ablation no-mask-feedback` (qsub `ABLATION=no-mask-feedback`), i.e. the staff
+  runner on the path it was trained on (CPU test: `tests/test_train.py::test_feedback_initial_matches_staff_no_mask_feedback`);
+  staff `score.combine` refuses any ablation, so its `report.json` has `"score": null` and per-K results
+  (KL-066). Order: after A; B, C and 2c are the follow-up controls. Its prediction goes into
+  `experiments/` (the E0 pre-registration) before any control is evaluated.
 
 ## D007 — G1 and G2: audit by scripts, no role assignment, G2 for every member (2026-10-16)
 

@@ -12,7 +12,7 @@ The midway training run and control A wait on the team's pre-registration
 - Refiner v1 in `cli/submission/refiner.py` (core 1.34 M params, total 1.59 M); `cli/submission/model.py`
   is the entry point.
 - Team code: `roadseg/` package, `scripts/` (+ `scripts/qsub/`), `configs/refiner_v1.json` (main) and
-  `configs/refiner_v1_k1.json` (control A), tests in `tests/`, committed dev/holdout split in `splits/`
+  `configs/refiner_v1_k1.json` (control A), `configs/refiner_v1_nofb.json` (control 2c), tests in `tests/`, committed dev/holdout split in `splits/`
   (see `DECISIONS.md` D003). Comparison tooling: `scripts/paired_bootstrap.py --compare`, `scripts/strata.py`.
 - Handout (`handout/project_a.tex/.pdf`) and team outline (`handout/EC523_ProjectA_Outline.*`).
 - Docs: `CLAUDE.md`, `DECISIONS.md`, `docs/GETTING_STARTED.md` (§6: first day / G2), `docs/KNOWN_LIMITATIONS.md`,
@@ -62,7 +62,12 @@ the midterm — D002.) The data package is in use
   compatible; cap confound remains: K=1 cannot flip pixels with |y0| > 4); **B** one-step control with cap 16
   (same reach as 4 looped steps; needs a persistent cap in `cli/submission/refiner.py` + GPU-check rerun);
   **C** non-recurrent unrolled control (4 untied cores; tests weight sharing; ~4× core params, not runnable
-  by the staff runner, so evaluated offline).
+  by the staff runner, so evaluated offline). **Added 2026-10-16 (owner, D006): 2c** retrained
+  no-feedback — same model trained with y0 fed every step (`configs/refiner_v1_nofb.json`), evaluated with
+  the staff `--ablation no-mask-feedback`; removes the residual-path confound of that ablation. A first;
+  B, C and 2c follow. Train: `qsub -v CFG=configs/refiner_v1_nofb.json,NAME=refiner_v1_nofb_s11
+  scripts/qsub/train_refiner.qsub`; eval: `scripts/qsub/run_eval.qsub` with `ABLATION=no-mask-feedback`
+  (plan "Next: controls B and C", Task 15).
 - O2: structure of the E0 pre-registration the team writes. **Open, and it blocks the midway run and
   control A:** `experiments/E0_refiner_v1_midway.md` must be committed before either job is submitted
   (`CLAUDE.md`; plan Task 11 Step 1). B and C each need their own prediction before they run.

@@ -24,3 +24,13 @@ def test_control_a_differs_only_in_name_step_weights_p_k6():
     assert set(main) == set(ctrl)
     assert {k for k in main if main[k] != ctrl[k]} == {"name", "step_weights", "p_k6"}
     assert ctrl["name"] == "refiner_v1_k1" and ctrl["step_weights"] == [1.0] and ctrl["p_k6"] == 0.0
+
+
+NOFB = CONFIGS / "refiner_v1_nofb.json"
+
+
+def test_nofb_differs_only_in_name_and_feedback():
+    main, ctrl = json.loads(CFG.read_text()), json.loads(NOFB.read_text())
+    assert set(ctrl) == set(main) | {"feedback"} and "feedback" not in main
+    assert {k for k in main if main[k] != ctrl[k]} == {"name"}
+    assert ctrl["name"] == "refiner_v1_nofb" and ctrl["feedback"] == "initial"
