@@ -48,6 +48,7 @@ So: Claude does not draft report or slide prose.
 - Every reported number comes from a committed script plus an output artifact, with seed,
   git hash, GPU-hours and peak memory logged. No hand-typed numbers in tables.
 - Every control gets a written prediction **before** it runs (outline §9).
+- Known limitations live in docs/KNOWN_LIMITATIONS.md; every new one gets a row there.
 
 ## BU SCC
 
