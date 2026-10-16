@@ -13,10 +13,24 @@ from PIL import Image
 
 try:
     from scripts import _bootstrap
-    from scripts.paired_bootstrap import FIELDS, check_against_report, checkpoint_sha256, quality, tile_counts
+    from scripts.paired_bootstrap import (
+        FIELDS,
+        ablation_of,
+        check_against_report,
+        checkpoint_sha256,
+        quality,
+        tile_counts,
+    )
 except ImportError:
     import _bootstrap
-    from paired_bootstrap import FIELDS, check_against_report, checkpoint_sha256, quality, tile_counts
+    from paired_bootstrap import (
+        FIELDS,
+        ablation_of,
+        check_against_report,
+        checkpoint_sha256,
+        quality,
+        tile_counts,
+    )
 from common import load_manifest, write_json  # staff
 
 from roadseg.runlog import git_state  # noqa: E402
@@ -58,7 +72,8 @@ def strata(eval_dir, manifest):
     check_against_report(eval_dir, {k: overall["A"][str(k)] for k in ks})
     cells = [{"domain": d, "empty_first_guess": e, **pooled(counts, ks, (domain == d) & (flags == e))}
              for d in DOMAINS for e in (True, False)]
-    return {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir), "eval_dir": str(eval_dir),
+    return {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir),
+            "ablation": ablation_of(eval_dir), "eval_dir": str(eval_dir),
             "manifest": str(manifest), "ks": ks, "overall": overall, "strata": cells,
             "empty_first_guess": {r["id"]: bool(f) for r, f in zip(rows, flags, strict=True)}}
 

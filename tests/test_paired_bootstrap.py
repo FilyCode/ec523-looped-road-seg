@@ -46,10 +46,11 @@ def make_eval_dir(tmp_path, probs_by_k):
     return add_eval_dir(tmp_path / "eval", manifest, probs_by_k), manifest
 
 
-def add_eval_dir(ev, manifest, probs_by_k, sha="ab" * 32):
-    """pred_k{K}/masks/ for every tile of an existing manifest, plus pred_k4/run.json with checkpoint sha."""
+def add_eval_dir(ev, manifest, probs_by_k, sha="ab" * 32, ablation="none"):
+    """pred_k{K}/masks/ for every tile of an existing manifest, plus pred_k4/run.json with checkpoint sha
+    and ablation (staff predict always writes both)."""
     (ev / "pred_k4").mkdir(parents=True)
-    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": sha}))
+    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": sha, "ablation": ablation}))
     for k, fn in probs_by_k.items():
         for row in json.loads(manifest.read_text()):
             with Image.open(row["label"]) as im:
@@ -84,13 +85,16 @@ def test_main_writes_json_and_is_seeded(tmp_path):
     assert a["A4_minus_A0"] == b["A4_minus_A0"] and a["seed"] == 7 and a["n_tiles"] == N_TILES
 
 
-def write_report(ev, manifest, delta=0.0, ks=paired_bootstrap.KS, baseline="b0" * 32):
-    """report.json whose ordinary quality equals the pooled A per K (plus delta)."""
+def write_report(ev, manifest, delta=0.0, ks=paired_bootstrap.KS, baseline="b0" * 32, ablation="none"):
+    """report.json whose ordinary quality equals the pooled A per K (plus delta); ablation=None omits the key
+    (report.json written before 919360b)."""
     rows = sorted(json.loads(manifest.read_text()), key=lambda r: r["id"])
     ordinary = {str(k): {"overall": {"quality": paired_bootstrap.quality(
         paired_bootstrap.tile_counts(ev, rows, k).sum(axis=0)) + delta}} for k in ks}
-    (ev / "report.json").write_text(json.dumps({"ordinary": ordinary, "checkpoint_sha256": "cd" * 32,
-                                                "baseline_sha256": baseline}))
+    rep = {"ordinary": ordinary, "checkpoint_sha256": "cd" * 32, "baseline_sha256": baseline}
+    if ablation is not None:
+        rep["ablation"] = ablation
+    (ev / "report.json").write_text(json.dumps(rep))
 
 
 def test_provenance_fields_written(tmp_path):
@@ -191,3 +195,33 @@ def test_compare_records_both_baselines(tmp_path, other_baseline, same):
     (c,) = paired_bootstrap.bootstrap(ev, manifest, n_boot=20, compare=[(other, 1, 4)])["comparisons"]
     assert c["main_baseline_sha256"] == "b0" * 32 and c["other_baseline_sha256"] == other_baseline
     assert c["same_baseline"] is same
+
+
+@pytest.mark.parametrize("other_ablation,same", [("none", True), ("no-mask-feedback", False)])
+def test_compare_records_both_ablations(tmp_path, other_ablation, same):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    other = add_eval_dir(tmp_path / "other", manifest, {1: noisy}, ablation=other_ablation)
+    write_report(ev, manifest)
+    write_report(other, manifest, ks=(1,), ablation=other_ablation)
+    out = paired_bootstrap.bootstrap(ev, manifest, n_boot=20, compare=[(other, 1, 4)])
+    (c,) = out["comparisons"]
+    assert c["main_ablation"] == "none" and c["other_ablation"] == other_ablation
+    assert c["same_ablation"] is same and out["ablation"] == "none"
+
+
+def test_ablation_from_report_key_missing_is_none(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": "ab" * 32,
+                                                         "ablation": "reset-state"}))
+    write_report(ev, manifest, ablation=None)   # pre-919360b report.json: run_eval had no --ablation
+    assert paired_bootstrap.bootstrap(ev, manifest, n_boot=20)["ablation"] == "none"
+    write_report(ev, manifest, ablation="no-mask-feedback")
+    assert paired_bootstrap.bootstrap(ev, manifest, n_boot=20)["ablation"] == "no-mask-feedback"
+
+
+def test_ablation_without_report_from_run_json(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": "ab" * 32,
+                                                         "ablation": "reset-state"}))
+    paired_bootstrap.main(["--eval-dir", str(ev), "--manifest", str(manifest), "--n-boot", "20"])
+    assert json.loads((ev / "bootstrap.json").read_text())["ablation"] == "reset-state"

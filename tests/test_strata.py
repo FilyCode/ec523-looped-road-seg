@@ -36,7 +36,8 @@ def make_eval_dir(tmp_path):
             out.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(m.astype(np.uint8) * 255).save(out)
     (ev / "pred_k4").mkdir()
-    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": "ab" * 32}))
+    (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": "ab" * 32,
+                                                         "ablation": "no-mask-feedback"}))
     (ev / "pred_stress_k4" / "masks").mkdir(parents=True)  # must not be taken for a K
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(rows))
@@ -80,3 +81,4 @@ def test_main_writes_strata_json_with_provenance(tmp_path):
     a = json.loads((ev / "strata.json").read_text())
     assert a["checkpoint_sha256"] == "ab" * 32 and len(a["git_head"]) == 40
     assert a["eval_dir"] == str(ev) and len(a["strata"]) == 4
+    assert a["ablation"] == "no-mask-feedback"   # from staff pred_k4/run.json (no report.json here)

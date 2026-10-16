@@ -59,6 +59,20 @@ def checkpoint_sha256(eval_dir):
     raise FileNotFoundError(f"no checkpoint_sha256 source (pred_k4/run.json or report.json) in {eval_dir}")
 
 
+def ablation_of(eval_dir):
+    """Staff runner --ablation of an eval dir: report.json "ablation", else staff pred_k4/run.json "ablation".
+
+    A report.json without the key was written before 919360b, when run_eval had no --ablation and always
+    ran "none"; such a report is read as "none". Recorded only: comparing different ablations is allowed
+    (control 2c vs main is deliberate)."""
+    eval_dir = Path(eval_dir)
+    if (eval_dir / "report.json").exists():
+        return read_json(eval_dir / "report.json").get("ablation", "none")  # missing key: pre-919360b -> none
+    if (eval_dir / "pred_k4" / "run.json").exists():
+        return read_json(eval_dir / "pred_k4" / "run.json")["ablation"]
+    raise FileNotFoundError(f"no ablation source (report.json or pred_k4/run.json) in {eval_dir}")
+
+
 def check_against_report(eval_dir, point, tol=1e-9):
     """Assert pooled full-set A per K in point equals report.json ordinary quality; warn if no report.json."""
     report = Path(eval_dir) / "report.json"
@@ -85,7 +99,8 @@ def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=()):
     qs = {k: np.array([quality(counts[k][i].sum(axis=0)) for i in idx]) for k in main_ks}
     point = {k: quality(counts[k].sum(axis=0)) for k in main_ks}
     check_against_report(eval_dir, point)
-    out = {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir), "n_tiles": n, "n_boot": n_boot,
+    out = {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir), "ablation": ablation_of(eval_dir),
+           "n_tiles": n, "n_boot": n_boot,
            "seed": seed, "eval_dir": str(eval_dir), "manifest": str(manifest),
            "A": {str(k): point[k] for k in KS}, "limitation": LIMITATION}
     for name, hi_k, lo_k in (("A4_minus_A0", 4, 0), ("A4_minus_A1", 4, 1)):
@@ -107,6 +122,7 @@ def report_baseline(eval_dir):
 def compare_run(eval_dir, rows, idx, qs, point, other_dir, k_other, k_main):
     """A_main(k_main) - A_other(k_other) on the main run's resample indices idx (same tiles, same draws)."""
     base_main, base_other = report_baseline(eval_dir), report_baseline(other_dir)
+    ab_main, ab_other = ablation_of(eval_dir), ablation_of(other_dir)
     c = tile_counts(other_dir, rows, k_other)
     other_point = quality(c.sum(axis=0))
     check_against_report(other_dir, {k_other: other_point})
@@ -117,7 +133,9 @@ def compare_run(eval_dir, rows, idx, qs, point, other_dir, k_other, k_main):
             "main_checkpoint_sha256": checkpoint_sha256(eval_dir),
             "other_checkpoint_sha256": checkpoint_sha256(other_dir),
             "main_baseline_sha256": base_main, "other_baseline_sha256": base_other,
-            "same_baseline": base_main == base_other}  # recorded, not enforced (H0' vs refiner differ)
+            "same_baseline": base_main == base_other,  # recorded, not enforced (H0' vs refiner differ)
+            "main_ablation": ab_main, "other_ablation": ab_other,
+            "same_ablation": ab_main == ab_other}  # recorded, not enforced (2c vs main differ on purpose)
 
 
 def parse_compare(text):
