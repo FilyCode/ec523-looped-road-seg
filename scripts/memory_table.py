@@ -22,6 +22,7 @@ SCRATCH = Path("/projectnb/ec523kb/students/phitro/scratch")
 ARTIFACTS = {"gpu_checks": paths.TEAM / "runs" / "gpu_checks" / "result.json",
              "h0_run": paths.TEAM / "runs" / f"h0_v1_{active_encoder.NAME}" / "run.json",
              "cache": paths.TEAM / "runs" / "logs" / "rs_cache.8131958.log",
+             "memory_profile": paths.TEAM / "runs" / "memory_profile" / "result.json",
              "probe": SCRATCH / "probe" / "probe_results.json"}
 CACHE_LINE = re.compile(r"CACHE_DONE variant=(\w+) new=(\d+) total=\d+ sec=(\d+) peak_gib=([\d.]+)")
 
@@ -38,6 +39,16 @@ def gpu_checks_rows(path):
     runs = json.loads(path.read_text())["checks"]["memory_kmax"]["numbers"]["runs"]
     return [value_row(f"refiner train peak, batch {r['batch']}, {r['steps']} steps (GiB)",
                       r["peak_gib"] if r["state"] == "measured" else None, path) for r in runs]
+
+
+def memory_profile_rows(path):
+    out = []
+    for r in json.loads(path.read_text())["rows"]:
+        item = f"profile train peak, {r['size']} px, batch {r['batch']}, {r['steps']} steps (GiB)"
+        ok = r["state"] == "measured"
+        out.append(row(item, r["peak_gib"] if ok else None, "measured" if ok else "not measured", path,
+                       "" if ok else r["state"]))
+    return out
 
 
 def h0_rows(path):
@@ -66,7 +77,8 @@ def probe_rows(path):
     return out
 
 
-READERS = {"gpu_checks": gpu_checks_rows, "h0_run": h0_rows, "cache": cache_rows, "probe": probe_rows}
+READERS = {"gpu_checks": gpu_checks_rows, "h0_run": h0_rows, "cache": cache_rows, "probe": probe_rows,
+           "memory_profile": memory_profile_rows}
 
 
 def collect(files):
@@ -74,7 +86,13 @@ def collect(files):
     for name, reader in READERS.items():
         path = Path(files[name])
         if not path.exists():
-            rows.append(row(name, None, "not measured", path, "artifact missing"))
+            if name == "memory_profile":    # one row per expected (size, steps), so the gap is visible
+                rows += [row(f"profile train peak, {s} px, batch 8, {k} steps (GiB)", None, "not measured",
+                             path,
+                             "artifact missing")
+                         for s in (512, 1024) for k in (6, 4)]
+            else:
+                rows.append(row(name, None, "not measured", path, "artifact missing"))
             continue
         try:
             rows += reader(path)

@@ -45,7 +45,7 @@ whether a publicly pretrained encoder is allowed. The data package is in use
 
 | Gate | Date | Criterion | Status |
 |------|------|-----------|--------|
-| G1 | Oct 11 | Data audit + memory table in repo | **Done** 2026-10-16 (late): job 8140985, `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, commit `aae1d06` (D007) |
+| G1 | Oct 11 | Data audit + memory table in repo | **Audit done 2026-10-16 (late)**: job 8140985, `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, commit `aae1d06` (D007); crop size = full tile (D008). **Done once the 512 px row lands** (`scripts/qsub/memory_profile.qsub`, job pending) |
 | G2 | Oct 18 | End-to-end run passes for all 3 members | Owner done (job 8140986, `G2_OK`). Pending: rrquiroz [ ], tblst800 [ ] — each runs `qsub scripts/qsub/g2_smoke.qsub` from their own clone (`docs/GETTING_STARTED.md` §6) and ticks here |
 | — | Nov 2 | Proposal + midway report | Pre-registration + training run pending |
 | G3 | Nov 8 | Training recipe frozen | Not started |

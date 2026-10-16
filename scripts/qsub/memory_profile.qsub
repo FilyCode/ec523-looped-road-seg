@@ -1,0 +1,19 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_memprof
+#$ -l h_rt=01:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+# Training peak memory at 512 and 1024 px (batch 8, 6 and 4 steps); needs h0_fold{0,1} and the clean cache.
+# Read the MEMPROF lines (4 sizes x steps rows) and MEMPROF_DONE. Result: team_shared/runs/memory_profile/result.json
+$PY scripts/memory_profile.py
+# regenerate docs/MEMORY_TABLE.md (adds the profile rows)
+$PY scripts/memory_table.py
