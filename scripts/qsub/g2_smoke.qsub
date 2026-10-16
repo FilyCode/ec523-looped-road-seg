@@ -1,0 +1,19 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_g2
+#$ -l h_rt=01:00:00
+#$ -pe omp 8
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# G2: every member runs this once (from the repo root, on their own account): qsub scripts/qsub/g2_smoke.qsub
+# Order: our tests, staff tests, then the end-to-end smoke. The smoke uses an UNTRAINED refiner: pipeline check only.
+# Pass = the log ends with a line starting G2_OK (the job also exits non-zero on any failure).
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+$PY -m pytest tests -q
+(cd cli && $PY -m unittest discover -s tests)
+$PY scripts/g2_smoke.py
