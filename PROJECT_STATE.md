@@ -37,8 +37,9 @@ No refiner training run, dev evaluation, ablation or holdout number exists yet.
 ## Not yet available from staff
 
 Staff baseline/encoder and feature shape (arrives with midway validation, Nov 2); GPU-hour cap;
-leaderboard policy (2/day vs 2 total); tiling policy; confirmed final dates; written answer on
-whether a publicly pretrained encoder is allowed. The data package is in use
+leaderboard policy (2/day vs 2 total); tiling policy; confirmed final dates. (Answered 2026-10-16:
+pretrained encoders from anywhere are allowed, or a self-trained one; the staff baseline encoder is optional after
+the midterm — D002.) The data package is in use
 (`/projectnb/ec523kb/projects/RoadSeg`; official status unconfirmed by staff).
 
 ## Gates

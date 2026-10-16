@@ -19,10 +19,11 @@ Personal agents/skills of individual members stay outside the repo.
 head H0). Switch whenever staff's written answer or the staff encoder (arrives with midway
 validation, Nov 2) requires it.
 
-**Why**: Whether a publicly pretrained encoder is allowed (handout: no outside-model advantage in
-the main track) is **unconfirmed with staff**. Waiting would stall the refiner work.
+**Why**: Waiting for the staff encoder would stall the refiner work. **Eligibility confirmed 2026-10-16**
+(professor, in writing, relayed by the owner): "You can use pretrained encoders from anywhere, or you may train an encoder to use. Also after the midterm, you can feel free to use our provided baseline encoder, which is up to you."
 
-**Consequences / open points**: Get the answer in writing before any leaderboard checkpoint. A
+**Consequences / open points**: DINOv2 is eligible; using the staff baseline encoder after the midterm is
+optional (team choice, not required). A
 switch means retraining the refiner (about one GPU day). Encoder details live in
 `roadseg/active_encoder.py`, but switching is **not yet a one-file edit** (final review F2:
 `roadseg/train.py`, `roadseg/train_h0.py`, `scripts/train_refiner.py`, `scripts/gpu_checks.py` and

@@ -283,8 +283,8 @@ L40S found, demo refiner runs under deterministic mode, K=2 vs K=4 prefix bit-id
 ### Encoder
 
 The staff encoder is not released. Until then we use a frozen DINOv2-B/14 at 896 px as a stand-in
-(`DECISIONS.md` D002). Whether a team may submit with a pretrained encoder is being asked of staff in
-writing. The encoder is named in `roadseg/active_encoder.py` (`NAME = "dinov2_b14_896"`); switching is not
+(`DECISIONS.md` D002). The professor confirmed (2026-10-16) that pretrained encoders from anywhere are allowed, or a self-trained one;
+the staff baseline encoder may be used after the midterm if we want (D002). The encoder is named in `roadseg/active_encoder.py` (`NAME = "dinov2_b14_896"`); switching is not
 yet a one-file edit (D002; plan: "Switching encoders" in `docs/superpowers/plans/2026-10-14-refiner-v1.md`).
 A switch means rerunning the feature cache, H0 and refiner training.
 
