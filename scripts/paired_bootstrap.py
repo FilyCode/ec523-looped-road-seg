@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Paired tile bootstrap of A(4)-A(0) and A(4)-A(1) on one eval dir (needs pred_k0/1/4 probabilities).
+"""Paired tile bootstrap of A(4)-A(0) and A(4)-A(1) on one eval dir (needs pred_k0/1/4 masks/).
 
-Per-tile staff image_counts are computed once; each resample draws tiles with replacement and pools
-counts with staff summarize. Usage: paired_bootstrap.py --eval-dir DIR --manifest splits/manifests/dev.json
+Reads staff predict's masks/<id>.png (prob >= 0.5, the only thing image_counts uses), so the
+probabilities need not be kept. Per-tile staff image_counts are computed once; each resample draws
+tiles with replacement and pools counts with staff summarize.
+Usage: paired_bootstrap.py --eval-dir DIR --manifest splits/manifests/dev.json
 """
 import argparse
 from dataclasses import asdict, fields
@@ -30,8 +32,8 @@ def tile_counts(eval_dir, rows, k):
     """(n_tiles, n_fields) int64 array of staff per-tile counts for pred_k{k}."""
     out = []
     for row in rows:
-        f = Path(eval_dir) / f"pred_k{k}" / "probabilities" / f"{row['id']}.npy"
-        prob = np.load(f, allow_pickle=False)
+        with Image.open(Path(eval_dir) / f"pred_k{k}" / "masks" / f"{row['id']}.png") as im:
+            prob = (np.asarray(im) > 0).astype(np.float32)  # staff mask = (prob >= 0.5) * 255
         with Image.open(row["label"]) as im:
             labels = np.asarray(im)
         out.append([asdict(image_counts(prob, labels))[f] for f in FIELDS])

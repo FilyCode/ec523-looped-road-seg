@@ -1,7 +1,9 @@
+import numpy as np
 import torch
+from PIL import Image
 from submission.model import build_refiner
 
-from roadseg import train
+from roadseg import cache, data, train
 from roadseg.encoders.dinov2 import H0Head
 
 
@@ -134,3 +136,34 @@ def test_fit_refuses_fewer_tiles_than_batch(tmp_path):
     with pytest.raises(ValueError, match=r"2 tiles.*batch_size=8"):
         train.fit(cfg, Tiny(), [], "cpu", tmp_path / "run", build=lambda: build_refiner(8))
     assert not list(tmp_path.rglob("*.pt")) and not list(tmp_path.rglob("*.safetensors"))
+
+
+def fake_tileset(tmp_path, stress_fraction, n=8):
+    """n tiles; clean features are all 0, stress features all 1, so the value tells which was read."""
+    key = cache.CacheKey("toy", "0" * 64, "none")
+    tiles = []
+    for i in range(n):
+        name = f"{i:03d}.png"
+        mask, img = tmp_path / "masks" / name, tmp_path / "stress" / "images" / "urban" / name
+        for path in (mask, img):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(np.full((8, 8), 3, np.uint8)).save(path)
+        t = data.Tile("train", "urban", name, img, mask, "img-sha", "mask-sha")
+        cache.write(cache.path_for(tmp_path / "feat", key, t), torch.zeros(2, 2, 2).half(), key, "img-sha")
+        cache.write(cache.path_for(tmp_path / "feat", key, t, "stress1001"), torch.ones(2, 2, 2).half(), key,
+                    data.sha256(img))
+        tiles.append(t)
+    return train.TileSet(tiles, key, tmp_path / "feat", tmp_path / "stress", stress_fraction, seed=0)
+
+
+def stress_draws(ts, epochs=4):
+    out = []
+    for ts.epoch in range(epochs):
+        out += [bool(ts[i][0].float().mean() == 1) for i in range(len(ts))]
+    return out
+
+
+def test_tileset_stress_fraction_mixes_variants(tmp_path):
+    draws = stress_draws(fake_tileset(tmp_path, 0.5))
+    assert 0 < sum(draws) < len(draws)  # both variants drawn across items and epochs
+    assert not any(stress_draws(fake_tileset(tmp_path, 0.0)))

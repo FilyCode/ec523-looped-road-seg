@@ -26,7 +26,9 @@ def noisy(lab):
 
 
 def make_eval_dir(tmp_path, probs_by_k):
-    """Synthetic manifest + pred_k{K}/probabilities/<id>.npy; probs_by_k[k](labels) -> float32 map."""
+    """Synthetic manifest + pred_k{K}/masks/<id>.png as staff predict writes them ((prob >= 0.5) * 255).
+
+    probs_by_k[k](labels) -> float32 map. No probabilities/ are written: the script must not need them."""
     (tmp_path / "labels").mkdir()
     rows, labels_by_id = [], {}
     for i in range(N_TILES):
@@ -46,9 +48,9 @@ def make_eval_dir(tmp_path, probs_by_k):
     (ev / "pred_k4" / "run.json").write_text(json.dumps({"checkpoint_sha256": "ab" * 32}))
     for k, fn in probs_by_k.items():
         for image_id, lab in labels_by_id.items():
-            f = ev / f"pred_k{k}" / "probabilities" / f"{image_id}.npy"
+            f = ev / f"pred_k{k}" / "masks" / f"{image_id}.png"
             f.parent.mkdir(parents=True, exist_ok=True)
-            np.save(f, fn(lab).astype(np.float32))
+            Image.fromarray((fn(lab) >= 0.5).astype(np.uint8) * 255).save(f)
     return ev, manifest
 
 

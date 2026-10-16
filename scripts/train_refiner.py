@@ -40,7 +40,7 @@ def main():
                        cfg["stress_fraction"], cfg["seed"])
     run_dir = paths.TEAM / "runs" / a.name
     if a.resume and (run_dir / "run.json").exists():
-        rec = json.loads((run_dir / "run.json").read_text())  # keep the original t_start
+        rec = runlog.resume(run_dir)  # appends a segment; gpu_hours sums the segments
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
                                      "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})

@@ -1,5 +1,6 @@
 import numpy as np
 from baseline import DemoBaseline  # staff
+from common import load_manifest  # staff
 from make_demo import generate  # staff
 from PIL import Image
 
@@ -15,10 +16,20 @@ def test_gallery_png_has_five_columns(tmp_path):
     ev = tmp_path / "out"
     run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",
                           ev, stress_seed=1002, device="cpu", ks=(0, 1, 2, 4), loader=demo_loader,
-                          keep_probs=(0, 4))
+                          keep_probs=())  # no probabilities on disk: the gallery reads masks/ only
+    # the untrained demo model leaves K=0 and K=4 identical; make tile 0 a clear gain and tile 1 a clear drop
+    for image_id, (m0, m4) in {"synthetic_0": (0, 255), "synthetic_1": (255, 0)}.items():
+        row = next(r for r in load_manifest(demo / "manifest.json") if r["id"] == image_id)
+        with Image.open(row["label"]) as im:
+            gt = (np.asarray(im) == 3) * 255
+        for k, v in ((0, m0), (4, m4)):
+            mask = (gt if v else 0 * gt).astype(np.uint8)
+            Image.fromarray(mask).save(ev / f"pred_k{k}" / "masks" / f"{image_id}.png")
     written = gallery.main(["--eval-dir", str(ev), "--manifest", str(demo / "manifest.json"),
                             "--n", "12", "--tile", "48"])
-    assert written and all(p.exists() and p.parent == ev / "gallery" for p in written)
+    assert {p.name for p in written} == {"largest_drop.png", "largest_gain.png"}
+    assert (ev / "gallery" / "largest_drop.txt").read_text().startswith("synthetic_1\t-")
+    assert all(p.exists() and p.parent == ev / "gallery" for p in written)
     for p in written:
         with Image.open(p) as im:
             w, h = im.size
@@ -26,12 +37,19 @@ def test_gallery_png_has_five_columns(tmp_path):
 
 
 def test_rows_select_extremes_without_duplicates():
-    deltas = {f"t{i}": float(i) for i in range(30)}
+    deltas = {f"t{i}": float(i - 15) for i in range(30)}
     drops, gains = gallery.select(deltas, 12)
     assert drops == [f"t{i}" for i in range(12)]
     assert gains == [f"t{i}" for i in range(29, 17, -1)]
     drops, gains = gallery.select({"a": -1.0, "b": 2.0}, 12)
-    assert set(drops).isdisjoint(gains) and set(drops) | set(gains) == {"a", "b"}
+    assert drops == ["a"] and gains == ["b"]
+
+
+def test_select_only_takes_the_right_sign():
+    drops, gains = gallery.select({"a": 0.0, "b": 0.3, "c": 0.1, "d": 0.0}, 12)
+    assert drops == [] and gains == ["b", "c"]  # no tile got worse: no "largest drop"; zeros are neither
+    drops, gains = gallery.select({"a": 0.0, "b": -0.3}, 12)
+    assert drops == ["b"] and gains == []
 
 
 def test_difference_panel_colours():

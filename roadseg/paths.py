@@ -1,3 +1,4 @@
+"""Team-wide paths and seeds; 523 is the staff stress seed, never train with it."""
 from pathlib import Path
 
 DATA_ROOT = Path("/projectnb/ec523kb/projects/RoadSeg/dataset")

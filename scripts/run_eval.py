@@ -57,9 +57,9 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
     out = Path(out_dir)
     ckpt_sha, base_sha = sha256(checkpoint), sha256(baseline_file)
     for r in load_manifest(manifest):  # validate before any directory is created
-        for k in ("image", "label"):
-            if not Path(r[k]).exists():
-                raise FileNotFoundError(f"Manifest {k} missing: {r[k]}")
+        for key in ("image", "label"):
+            if not Path(r[key]).exists():
+                raise FileNotFoundError(f"Manifest {key} missing: {r[key]}")
     fresh_directory(out)
     report = {"official": False, "note": "dev number from our own split; not a leaderboard score",
               "checkpoint": str(checkpoint), "checkpoint_sha256": ckpt_sha,
@@ -85,7 +85,7 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
     report["score"] = combine(comps)["score"]
     report["gpu_hours"] = sum(r["seconds"] for r in report["runs"].values()) / 3600.0
     write_json(out / "report.json", report)
-    for k in ks:  # ~4 MiB per tile per K; keep only what the gallery needs
+    for k in ks:  # ~4 MiB per tile per K; keep only the K in --keep-probs
         if k not in keep_probs:
             shutil.rmtree(out / f"pred_k{k}" / "probabilities")
     shutil.rmtree(out / "pred_stress_k4" / "probabilities")
