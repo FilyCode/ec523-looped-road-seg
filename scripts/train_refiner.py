@@ -6,10 +6,9 @@ from pathlib import Path
 
 import _bootstrap  # noqa: F401
 from safetensors.torch import load_file
-from submission.model import build_refiner
 
 from roadseg import active_encoder as ae
-from roadseg import data, paths, runlog, train
+from roadseg import data, paths, runlog, train, unrolled
 from roadseg.encoders import dinov2
 
 
@@ -23,6 +22,7 @@ def main():
     a = p.parse_args()
     cfg = json.loads(Path(a.config).read_text())
     paths.assert_not_staff_seed(cfg["seed"])
+    build = unrolled.builder(cfg, ae.CHANNELS)  # config "variant": looped (default) or untied (control C)
     if a.overfit:
         cfg = {**cfg, "stress_fraction": 0.0}
     key = ae.cache_key()
@@ -44,7 +44,7 @@ def main():
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
                                      "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})
-    train.fit(cfg, ts, fold_heads, "cuda", run_dir, build=lambda: build_refiner(ae.CHANNELS),
+    train.fit(cfg, ts, fold_heads, "cuda", run_dir, build=build,
               max_steps=a.max_steps or None, resume=a.resume)
     log = json.loads((run_dir / "loss_log.json").read_text())
     runlog.finish(run_dir, rec, {"first_loss": log[0]["loss"], "last_loss": log[-1]["loss"]})

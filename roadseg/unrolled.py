@@ -1,0 +1,77 @@
+"""Control C: the non-recurrent unrolled refiner (4 untied cores, one per step). NEVER submitted.
+
+Same model as cli/submission/refiner.py (LoopRefiner) except the core: step t runs its own
+`Core` (cores[t]), so the weights are not shared across steps. fproj, ytok, readout and the
+global tokens stay shared (owner decision, 2026-10-18). This breaks the contract's "one shared
+core" and "no step index" rules by design, which is why it lives outside cli/submission/.
+
+How the staff runner can still run it (offline evaluation, scripts/run_eval.py --variant untied):
+`model.core` is a `StepCores` module that holds the four cores and a step counter. The refiner's
+unchanged `step` calls `self.core(...)` once per step, so the staff hook still counts one core call
+per step; `StepCores` runs cores[t] and advances t. `initialize` resets t to 0, so prefix
+consistency holds (steps 0-2 of K=4 equal a K=2 run) and consecutive predictions are identical.
+
+Limitations (docs/KNOWN_LIMITATIONS.md): the counter is a plain Python attribute, not in the state
+dict, so the model is not reentrant or thread-safe (two interleaved unrolls on one instance corrupt
+each other); K > 4 is undefined and raises; the staff --ablation reset-state calls `initialize` every
+step, which would run cores[0] at every step, so run_eval refuses it for this variant.
+"""
+from submission.model import build_refiner
+from submission.refiner import Core, LoopRefiner
+from torch import nn
+
+N_CORES = 4
+VARIANTS = ("looped", "untied")
+
+
+class StepCores(nn.Module):
+    """One Core per step; each call runs cores[t] and advances t. Reset t with `reset()`."""
+
+    def __init__(self, d, depth, heads, ws, n):
+        super().__init__()
+        self.cores = nn.ModuleList(Core(d, depth, heads, ws) for _ in range(n))
+        self.t = 0
+
+    def reset(self):
+        self.t = 0
+
+    def forward(self, x, n, hw):
+        if self.t >= len(self.cores):
+            raise ValueError(f"Untied refiner has {len(self.cores)} cores: step {self.t + 1} is undefined "
+                             f"(K > {len(self.cores)}); call initialize() before each unroll")
+        out = self.cores[self.t](x, n, hw)
+        self.t += 1
+        return out
+
+
+class UntiedRefiner(LoopRefiner):
+    def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
+                 n_cores=N_CORES):
+        super().__init__(feature_channels, d, depth, heads, window, n_global, stride)
+        self.core = StepCores(d, depth, heads, window, n_cores)  # replaces the shared core entirely
+
+    def initialize(self, features, initial_logits):
+        self.core.reset()
+        return super().initialize(features, initial_logits)
+
+
+def build_untied(feature_channels):
+    return UntiedRefiner(feature_channels)
+
+
+def builder(config, feature_channels):
+    """Zero-argument model builder for train.fit, chosen by config["variant"] (default "looped").
+
+    For "untied", refuses a config that could draw a schedule longer than N_CORES steps, so the
+    run fails at start instead of at a random training step.
+    """
+    variant = config.get("variant", "looped")
+    if variant not in VARIANTS:
+        raise ValueError(f"config variant must be one of {VARIANTS}, got {variant!r}")
+    if variant == "looped":
+        return lambda: build_refiner(feature_channels)
+    lengths = [len(config["step_weights"])] + ([len(config["step_weights_k6"])] if config["p_k6"] > 0 else [])
+    if max(lengths) > N_CORES:
+        raise ValueError(f"untied variant has {N_CORES} cores but the config can draw a {max(lengths)}-step "
+                         "schedule (set p_k6 to 0 and use at most 4 step weights)")
+    return lambda: build_untied(feature_channels)

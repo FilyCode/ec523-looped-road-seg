@@ -3,10 +3,18 @@
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
        [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
+       [--variant untied]
 
 --ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
 diagnostic ablations, so with an ablation other than "none" report.json has "score": null and a
 "score_note"; the per-K and stress results are written as usual.
+
+--variant untied evaluates control C (roadseg/unrolled.py, 4 untied cores; a control, never a
+submission): the staff runner is run unchanged with predict.build_refiner replaced for each call,
+K is limited to 0,1,2,4, --ablation reset-state is refused (it would reset the step counter every
+step), and report.json records "variant", "variant_note" and "unrolled_code_sha256" (the staff
+run.json source hash covers cli/submission/ only). The output layout is the same, so
+paired_bootstrap.py and strata.py read it unchanged.
 """
 import argparse
 import json
@@ -25,12 +33,14 @@ from evaluate import evaluate  # staff
 from make_stress import generate as make_stress  # staff
 from score import combine  # staff
 
-from roadseg import active_encoder
+from roadseg import active_encoder, unrolled
 from roadseg.paths import DEV_STRESS_SEED, assert_not_staff_seed
 from roadseg.runlog import git_state
 
 _ = _bootstrap
 ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
+DEFAULT_KS = {"looped": (0, 1, 2, 4, 6, 8), "untied": (0, 1, 2, 4)}
+BUILDS = {"looped": None, "untied": unrolled.build_untied}  # None: the staff runner's own build_refiner
 
 
 def link_inputs(manifest, dest):
@@ -44,20 +54,31 @@ def link_inputs(manifest, dest):
     return dest
 
 
-def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader, ablation):
+def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader, ablation, build=None):
     t0 = time.time()
     run_predict.main(["--checkpoint", str(checkpoint), "--baseline", str(baseline_file),
                       "--input", str(inputs), "--output", str(pred_dir), "--steps", str(k),
-                      "--device", device, "--ablation", ablation], loader=loader)
+                      "--device", device, "--ablation", ablation], loader=loader, build=build)
     return time.time() - t0, read_json(pred_dir / "run.json")["peak_cuda_allocated_bytes"]
 
 
 def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, device,
-                 ks=(0, 1, 2, 4, 6, 8), loader=None, allow_holdout=False, train_run=None,
-                 keep_probs=(0, 1, 4), ablation="none"):
+                 ks=None, loader=None, allow_holdout=False, train_run=None,
+                 keep_probs=(0, 1, 4), ablation="none", variant="looped"):
     assert_not_staff_seed(stress_seed)
     if ablation not in ABLATIONS:
         raise ValueError(f"ablation must be one of {ABLATIONS}, got {ablation!r}")
+    if variant not in unrolled.VARIANTS:
+        raise ValueError(f"variant must be one of {unrolled.VARIANTS}, got {variant!r}")
+    ks = DEFAULT_KS[variant] if ks is None else tuple(ks)
+    if variant == "untied":
+        if max(ks) > unrolled.N_CORES:
+            raise ValueError(f"variant untied has {unrolled.N_CORES} cores: "
+                             f"K must be <= {unrolled.N_CORES}, got {ks}")
+        if ablation == "reset-state":
+            raise ValueError("variant untied refuses ablation reset-state: initialize() every step resets "
+                             "the step counter, so every step would run cores[0]")
+    build = BUILDS[variant]
     if "holdout" in Path(manifest).name and not allow_holdout:
         raise ValueError("Holdout is opened only for midway/final numbers: pass --allow-holdout")
     loader = loader or active_encoder.load_baseline
@@ -73,17 +94,23 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
               "baseline": str(baseline_file), "baseline_sha256": base_sha,
               "encoder_code_sha256": _encoder_code_hash(), **git_state(), "train_run": train_run,
               "manifest": str(manifest), "stress_seed": stress_seed, "ablation": ablation,
-              "ordinary": {}, "runs": {}}
+              "variant": variant, "ordinary": {}, "runs": {}}
+    if variant == "untied":
+        report["variant_note"] = ("control C, not a submission: 4 untied cores (roadseg/unrolled.py), run "
+                                  "through the staff runner with predict.build_refiner replaced; "
+                                  "submission_source_sha256 in run.json does not cover roadseg/unrolled.py")
+        report["unrolled_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "unrolled.py")
     inputs = link_inputs(manifest, out / "inputs")
     for k in ks:
-        sec, peak = _run(checkpoint, baseline_file, inputs, out / f"pred_k{k}", k, device, loader, ablation)
+        sec, peak = _run(checkpoint, baseline_file, inputs, out / f"pred_k{k}", k, device, loader, ablation,
+                         build)
         ev = evaluate(manifest, out / f"pred_k{k}")
         write_json(out / f"eval_k{k}.json", ev)
         report["ordinary"][str(k)] = {"overall": ev["overall"], "by_domain": ev["by_domain"]}
         report["runs"][f"ordinary_k{k}"] = {"seconds": sec, "peak_cuda_bytes": peak}
     stress_manifest = make_stress(manifest, out / "stress_data", stress_seed)
     sec, peak = _run(checkpoint, baseline_file, out / "stress_data" / "images", out / "pred_stress_k4", 4,
-                     device, loader, ablation)
+                     device, loader, ablation, build)
     ev_s = evaluate(stress_manifest, out / "pred_stress_k4")
     write_json(out / "eval_stress_k4.json", ev_s)
     report["stress"] = {"overall": ev_s["overall"], "by_domain": ev_s["by_domain"],
@@ -132,10 +159,12 @@ def main():
     p.add_argument("--train-run", help="path of the training run.json this checkpoint came from")
     p.add_argument("--ablation", choices=ABLATIONS, default="none",
                    help="staff runner ablation for every run (score is null unless none)")
+    p.add_argument("--variant", choices=unrolled.VARIANTS, default="looped",
+                   help="untied: control C (4 untied cores, K 0,1,2,4; a control, not a submission)")
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
                        allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs,
-                       ablation=a.ablation)
+                       ablation=a.ablation, variant=a.variant)
     score = None if rep["score"] is None else round(rep["score"], 3)
     print(json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["ordinary"].items()}),
           "stress4", round(rep["stress"]["overall"]["quality"], 4), "SCORE", score)

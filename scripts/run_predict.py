@@ -3,6 +3,8 @@
 
 No staff file is edited: we replace baseline.load_official_baseline at runtime, then call
 the staff predict.main() unchanged. run.json records sha256 of --baseline (our E+H0 file).
+main(build=...) also replaces predict.build_refiner for that one call (control C's untied model,
+roadseg/unrolled.py) and restores it afterwards.
 """
 import sys
 
@@ -21,9 +23,15 @@ def patch_baseline(loader):
     baseline.load_official_baseline = loader
 
 
-def main(argv=None, loader=load_baseline):
+def main(argv=None, loader=load_baseline, build=None):
     patch_baseline(loader)
-    predict.main(argv)
+    original = predict.build_refiner
+    if build is not None:
+        predict.build_refiner = build
+    try:
+        predict.main(argv)
+    finally:
+        predict.build_refiner = original
 
 
 if __name__ == "__main__":
