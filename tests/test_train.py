@@ -119,6 +119,32 @@ def test_fit_checkpoints_and_resumes(tmp_path, capsys):
     assert all(torch.isfinite(torch.tensor(e["loss"])) for e in st["log"])
 
 
+def test_fit_end_to_end_feedback_initial(tmp_path, monkeypatch):
+    """KL-068: fit with feedback="initial" runs end to end and the value reaches unroll_loss."""
+    cfg = {"seed": 1, "ema_decay": 0.9, "lr": 1e-3, "weight_decay": 0.0, "batch_size": 2, "epochs": 1,
+           "warmup_steps": 2, "grad_clip": 1.0, "cldice_iters": 3, "loss_weights": [1.0, 1.0, 0.5],
+           "step_weights": [0.5, 0.5], "step_weights_k6": [0.5, 0.5], "p_k6": 0.0,
+           "feedback": "initial"}
+    seen = []
+    orig = train.unroll_loss
+
+    def spy(*args, **kwargs):
+        # fit passes feedback positionally as the 9th argument (index 8)
+        seen.append(kwargs["feedback"] if "feedback" in kwargs else args[8] if len(args) > 8 else "previous")
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(train, "unroll_loss", spy)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=4)
+    for n in ("resume.pt", "refiner_ema.safetensors", "last.safetensors", "loss_log.json"):
+        assert (tmp_path / n).exists()
+    st = torch.load(tmp_path / "resume.pt", weights_only=False)
+    assert st["step"] == 4
+    assert all(torch.isfinite(v).all() for v in st["model"].values() if v.is_floating_point())
+    assert all(torch.isfinite(torch.tensor(e["loss"])) for e in st["log"])
+    assert len(seen) >= 1 and all(v == "initial" for v in seen), seen
+
+
 def test_fit_refuses_fewer_tiles_than_batch(tmp_path):
     import pytest
     cfg = {"seed": 1, "ema_decay": 0.9, "lr": 1e-3, "weight_decay": 0.0, "batch_size": 8,
