@@ -154,7 +154,8 @@ evaluated.
 
 **Why**: The main run, control A, 2c and C were trained (jobs 8149369, 8149370, 8171438, 8171751) before
 E0 was written. Training produces no dev number, and no evaluation artifact (`report.json`,
-`eval_k*.json`) existed under `$TEAM/runs` when this was decided, so the predictions can still be
+`eval_k*.json`) existed for these four checkpoints when this was decided (the only ones under `$TEAM/runs`
+are G2 smoke outputs of an untrained refiner), so the predictions can still be
 proven wrong. This amends D006 and the `CLAUDE.md` rule, which said "before it runs".
 
 **Consequences / open points**: Nobody runs `run_eval` or `run_ablations` on dev or holdout before E0 is

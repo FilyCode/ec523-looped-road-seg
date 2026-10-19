@@ -19,12 +19,14 @@ Control B (one step with cap 16) is in Rocio's clone and not trained yet.
 ## 1. Blocks everything: write the pre-registration (whole team)
 
 - [ ] Write and commit `experiments/E0_refiner_v1_midway.md` **before any dev evaluation runs** (`DECISIONS.md`
-  D009: the prediction gates evaluation, not training). The git timestamp is the proof. Do not run any
+  D009: the prediction gates evaluation, not training). The git timestamp is the proof, so **push** it
+  before the first evaluation job is submitted (a local commit is not proof). Do not run any
   command in section 3 before this is in git: seeing a dev number first voids the pre-registration.
   The four runs were trained before E0, so the report must say the predictions came after training
   but before evaluation (KL-077). Claude does not write this text (course AI policy). It needs (plan Task 11 Step 1):
-  - [ ] hypothesis and your predicted numbers: A(0), A(1), A(4), A(4)−A(1), A(4)−A(0), and the change under
-        the two staff ablations (`reset-state`, `no-mask-feedback`);
+  - [ ] hypothesis and your predicted numbers: A(1), A(4), A(4)−A(1), A(4)−A(0), and the change under
+        the two staff ablations (`reset-state`, `no-mask-feedback`). A(0) is already known (= H0 dev A
+        0.4646; section 3 checks it), so it is not a prediction;
   - [ ] what result would count against looping (e.g. the A(4)−A(1) interval includes 0);
   - [ ] a prediction per control: A (main K=4 vs control A K=1), 2c (scored with `no-mask-feedback`),
         C (main K=4 vs C K=4: does sharing one core matter?), B (main K=4 vs B K=1, once B exists);
@@ -42,9 +44,13 @@ Control B (one step with cap 16) is in Rocio's clone and not trained yet.
 - [ ] **Rocio:** push control B (cap 16) as a branch and open a PR into `main`. Your GPU checks passed
   (job 8171153, `$TEAM/runs/gpu_checks_capb/result.json`). Then: review, merge, train B.
 
-## 3. After item 1 is committed: score on dev (GPU jobs, ~1 h each)
+## 3. After item 1 is committed and pushed: score on dev (GPU jobs; runtime not measured yet, `h_rt` 4 h)
 
-Run from the repo root on the latest `main`, only after item 1 is committed. `MAIN_EVAL=$TEAM/runs/eval_refiner_v1_s11_dev`.
+Run from the repo root on the latest `main` (PR `feat/refiner-v1` merged 2026-10-18; older checkouts lack the
+`ABLATION`/`VARIANT` options), only after item 1 is pushed. Set first:
+`PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python`, `MAIN_EVAL=$TEAM/runs/eval_refiner_v1_s11_dev`.
+The `$PY` steps (bootstrap, strata, gallery) are CPU work: run them in a batch or interactive job that
+requests `-l avx2` (KL-075), not on a login node.
 
 - [ ] Main: `qsub -v CKPT=$TEAM/runs/refiner_v1_s11/refiner_ema.safetensors,OUT=$MAIN_EVAL,KEEP=0:1:4,TRAIN_RUN=$TEAM/runs/refiner_v1_s11/run.json scripts/qsub/run_eval.qsub`
 - [ ] Check: K=0 quality in `$MAIN_EVAL/report.json` equals H0's dev A 0.4646 (to ~1e-4). If not, stop.
@@ -52,10 +58,10 @@ Run from the repo root on the latest `main`, only after item 1 is committed. `MA
 - [ ] Control A: `qsub -v CKPT=$TEAM/runs/refiner_v1_k1_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_k1_s11/eval_dev,TRAIN_RUN=$TEAM/runs/refiner_v1_k1_s11/run.json scripts/qsub/run_eval.qsub`
 - [ ] Control 2c: `qsub -v CKPT=$TEAM/runs/refiner_v1_nofb_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_nofb_s11/eval_dev_nofb,TRAIN_RUN=$TEAM/runs/refiner_v1_nofb_s11/run.json,ABLATION=no-mask-feedback scripts/qsub/run_eval.qsub` (score is empty on purpose, KL-066)
 - [ ] Control C: `qsub -v CKPT=$TEAM/runs/refiner_v1_untied_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_untied_s11/eval_dev,TRAIN_RUN=$TEAM/runs/refiner_v1_untied_s11/run.json,VARIANT=untied scripts/qsub/run_eval.qsub` (first GPU run of this path, KL-074)
-- [ ] Comparisons, in ONE call (each call rewrites `bootstrap.json`), CPU qsub job with `-l avx2` (KL-075):
+- [ ] Comparisons, in ONE call (each call rewrites `bootstrap.json`):
   `$PY scripts/paired_bootstrap.py --eval-dir $MAIN_EVAL --manifest splits/manifests/dev.json --compare $TEAM/runs/refiner_v1_k1_s11/eval_dev:1:4 --compare $TEAM/runs/refiner_v1_untied_s11/eval_dev:4:4 --compare $TEAM/runs/refiner_v1_nofb_s11/eval_dev_nofb:4:4`
 - [ ] Strata per eval dir: `$PY scripts/strata.py --eval-dir <dir> --manifest splits/manifests/dev.json`
-- [ ] Gallery: `scripts/gallery.py` on `$MAIN_EVAL` (plan Task 11 Step 4).
+- [ ] Gallery: `$PY scripts/gallery.py --eval-dir $MAIN_EVAL --manifest splits/manifests/dev.json` (plan Task 11 Step 4).
 - [ ] Fill the E0 table from the artifacts with a script, no hand-typed numbers (Claude can do this part).
 
 ## 4. Midway (Nov 2)
