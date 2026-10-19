@@ -12,7 +12,9 @@
 # usage (holdout): qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>,MANIFEST=splits/manifests/holdout.json,ALLOW_HOLDOUT=1,TRAIN_RUN=<train run.json> scripts/qsub/run_eval.qsub
 # optional: KEEP (colon list of K whose probabilities stay on disk, default 0:1:4),
 #           BASELINE (baseline file passed as --baseline; default: the active encoder's baseline, e.g. a second head),
-#           MANIFEST (default splits/manifests/dev.json), TRAIN_RUN (default none), ALLOW_HOLDOUT=1 passes --allow-holdout
+#           MANIFEST (default splits/manifests/dev.json), TRAIN_RUN (default none), ALLOW_HOLDOUT=1 passes --allow-holdout,
+#           ABLATION (staff --ablation for every run: none|reset-state|no-mask-feedback, default none; score is null unless none)
+#           VARIANT (looped|untied, default looped; untied = control C, 4 untied cores, K 0,1,2,4, not a submission)
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
@@ -23,4 +25,4 @@ EXTRA=()
 [ "${ALLOW_HOLDOUT:-0}" = "1" ] && EXTRA+=(--allow-holdout)
 $PY scripts/run_eval.py --checkpoint "$CKPT" \
   --manifest "${MANIFEST:-splits/manifests/dev.json}" --out "$OUT" --device cuda \
-  --keep-probs "$(echo "${KEEP:-0:1:4}" | tr : ,)" ${EXTRA[@]+"${EXTRA[@]}"}   # --baseline defaults to active_encoder.BASELINE_FILE unless BASELINE is set
+  --keep-probs "$(echo "${KEEP:-0:1:4}" | tr : ,)" --ablation "${ABLATION:-none}" --variant "${VARIANT:-looped}" ${EXTRA[@]+"${EXTRA[@]}"}   # --baseline defaults to active_encoder.BASELINE_FILE unless BASELINE is set

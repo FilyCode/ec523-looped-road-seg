@@ -51,10 +51,17 @@ def oof_y0(fold_heads, f, fold, out_hw):
     return torch.where(pick_other, y_from[1], y_from[0])
 
 
-def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w):
+FEEDBACK = ("previous", "initial")
+
+
+def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previous"):
+    """feedback="previous": step t is fed step t-1's output (the contract). "initial": every step is
+    fed y0, state still carried (control 2c; the path of staff --ablation no-mask-feedback)."""
+    if feedback not in FEEDBACK:
+        raise ValueError(f"feedback must be one of {FEEDBACK}, got {feedback!r}")
     state, y, total = model.initialize(f, y0), y0, 0.0
     for w in weights:
-        state, y = model.step(f, state, y)
+        state, y = model.step(f, state, y0 if feedback == "initial" else y)
         if w:
             total = total + w * step_loss(y, gt, valid, iters, loss_w)
     return total
@@ -96,6 +103,9 @@ def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch):
 
 def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False):
     run_dir = Path(run_dir)
+    feedback = config.get("feedback", "previous")
+    if feedback not in FEEDBACK:
+        raise ValueError(f"config feedback must be one of {FEEDBACK}, got {feedback!r}")
     torch.manual_seed(config["seed"])
     gen = torch.Generator().manual_seed(config["seed"])
     model = build().to(device).train()
@@ -128,7 +138,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             gt, valid = targets(lab)
             weights = pick_weights(gen, config)
             loss = unroll_loss(model, f, y0, gt, valid, weights, config["cldice_iters"],
-                               config["loss_weights"])
+                               config["loss_weights"], feedback)
             k = len(weights)
             opt.zero_grad()
             loss.backward()

@@ -22,7 +22,8 @@ Personal tooling of individual members lives outside the repo.
   no independent segmentation bypass; staff weights and normalisation frozen.
 - Prefix consistency: steps 0–2 of a K=4 run must equal a separate K=2 run bit for bit
   (eval mode). No dropout/stochastic depth at inference.
-- Fixed threshold 0.5. No ensembles, TTA, per-K checkpoints, outside models or data.
+- Fixed threshold 0.5. No ensembles, TTA, per-K checkpoints, outside data, or outside models other than the
+  encoder: pretrained encoders from anywhere are allowed (professor, 2026-10-16; DECISIONS D002).
 - Data: only the staff-supplied package and its split manifests. Never look for, download
   or reconstruct evaluation labels (the data derives from a public dataset — do not fetch it).
   Crops stay in their tile's split. Seed 523 is the staff stress seed; never train with it.
@@ -47,7 +48,8 @@ So: Claude does not draft report or slide prose.
   lint `ruff check .`. Keep them green.
 - Every reported number comes from a committed script plus an output artifact, with seed,
   git hash, GPU-hours and peak memory logged. No hand-typed numbers in tables.
-- Every control gets a written prediction **before** it runs (outline §9).
+- Every control gets a written prediction **before** it is evaluated (outline §9; `DECISIONS.md` D009:
+  the prediction gates evaluation, not training).
 - Known limitations live in docs/KNOWN_LIMITATIONS.md; every new one gets a row there.
 
 ## BU SCC

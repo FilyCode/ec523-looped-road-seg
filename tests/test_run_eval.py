@@ -83,3 +83,36 @@ def test_empty_manifest_creates_no_out_dir(tmp_path):
                               tmp_path / "empty.json", tmp_path / "out", stress_seed=1002,
                               device="cpu", ks=(0,), loader=demo_loader)
     assert not (tmp_path / "out").exists()
+
+
+def test_ablation_recorded_and_score_null(tmp_path):
+    demo = generate(tmp_path / "demo")
+    rep = run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+                                demo / "manifest.json", tmp_path / "out", stress_seed=1002,
+                                device="cpu", ks=(0, 1, 2, 4), loader=demo_loader,
+                                ablation="no-mask-feedback")
+    assert rep["ablation"] == "no-mask-feedback" and rep["score"] is None and "ablation" in rep["score_note"]
+    out = tmp_path / "out"
+    for f in [f"pred_k{k}/run.json" for k in (1, 2, 4)] + [f"eval_k{k}.json" for k in (1, 2, 4)] + \
+            ["pred_stress_k4/run.json", "eval_stress_k4.json"]:
+        assert json.loads((out / f).read_text())["ablation"] == "no-mask-feedback", f
+    assert set(rep["ordinary"]) == {"0", "1", "2", "4"} and "stress" in rep
+    saved = json.loads((tmp_path / "out" / "report.json").read_text())
+    assert saved["ablation"] == "no-mask-feedback" and saved["score"] is None
+
+
+def test_default_ablation_none_recorded(tmp_path):
+    demo = generate(tmp_path / "demo")
+    rep = run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+                                demo / "manifest.json", tmp_path / "out", stress_seed=1002,
+                                device="cpu", ks=(1, 2, 4), loader=demo_loader)
+    assert rep["ablation"] == "none" and 0 <= rep["score"] <= 100
+    assert json.loads((tmp_path / "out" / "pred_k4" / "run.json").read_text())["ablation"] == "none"
+
+
+def test_unknown_ablation_refused(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="ablation"):
+        run_eval.evaluate_all(tmp_path, tmp_path, tmp_path, tmp_path / "o", stress_seed=1002, device="cpu",
+                              ablation="bogus")
+    assert not (tmp_path / "o").exists()
