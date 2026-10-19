@@ -1,10 +1,10 @@
 # Project state
 
-**Last updated**: 2026-10-16
-**Phase**: Week 2 (Oct 12–18). Refiner v1 is built and checked on branch `feat/refiner-v1`. Controls
-decided (all three, A first; `DECISIONS.md` D006); control A's config and comparison tooling are built.
-The midway training run and control A wait on the team's pre-registration
-`experiments/E0_refiner_v1_midway.md` (not yet written). G1 is done; G2 waits on the two teammates.
+**Last updated**: 2026-10-18
+**Phase**: Week 2 (Oct 12–18). Refiner v1 is built and checked. The main run and controls A, 2c and C are
+trained; none is evaluated. Evaluation waits on the team's pre-registration
+`experiments/E0_refiner_v1_midway.md` (not yet written; it gates evaluation, not training: `DECISIONS.md`
+D009). Control B is being built by rrquiroz in her own clone. G1 is done; G2 waits on tblst800.
 
 ## What exists
 
@@ -12,7 +12,7 @@ The midway training run and control A wait on the team's pre-registration
 - Refiner v1 in `cli/submission/refiner.py` (core 1.34 M params, total 1.59 M); `cli/submission/model.py`
   is the entry point.
 - Team code: `roadseg/` package, `scripts/` (+ `scripts/qsub/`), `configs/refiner_v1.json` (main) and
-  `configs/refiner_v1_k1.json` (control A), `configs/refiner_v1_nofb.json` (control 2c), tests in `tests/`, committed dev/holdout split in `splits/`
+  `configs/refiner_v1_k1.json` (control A), `configs/refiner_v1_nofb.json` (control 2c), `configs/refiner_v1_untied.json` + `roadseg/unrolled.py` (control C, 4 untied cores, offline eval via `scripts/run_eval.py --variant untied`), tests in `tests/`, committed dev/holdout split in `splits/`
   (see `DECISIONS.md` D003). Comparison tooling: `scripts/paired_bootstrap.py --compare`, `scripts/strata.py`.
 - Handout (`handout/project_a.tex/.pdf`) and team outline (`handout/EC523_ProjectA_Outline.*`).
 - Docs: `CLAUDE.md`, `DECISIONS.md`, `docs/GETTING_STARTED.md` (§6: first day / G2), `docs/KNOWN_LIMITATIONS.md`,
@@ -31,8 +31,9 @@ The midway training run and control A wait on the team's pre-registration
 | G2 smoke (owner) | pytest 99 passed, staff 27 OK, `G2_OK` (untrained refiner on 8 dev tiles; score is not a result) | job 8140986, `$TEAM/runs/g2/phitro_20261016-114944/`, `$TEAM/runs/logs/rs_g2.8140986.log` |
 | GPU checks | all PASS (prefix bit-exact, cache = live, memory 21.69 GiB at batch 8 / 6 steps, overfit8) | job 8135452, `$TEAM/runs/gpu_checks/result.json` |
 | Tokeniser ceiling (spec §9) | best rank-r linear decode of ±4 ground-truth 16×16 blocks (PCA fit on 300 Train tiles), staff metric on 300 dev tiles (156 rural, 144 urban): A 0.902 at r=4, 0.953 r=8, 0.978 r=16, 0.991 r=32, 0.9987 r=64, 1.000 at r=192 (refiner d). Upper bound for the readout, not what training reaches; input side (tanh(y/4) tokenisation) not measured | job 8140548, `$TEAM/runs/tokeniser_ceiling/result.json`, `scripts/tokeniser_ceiling.py` (git f91a1a0) |
+| Refiner training runs (not evaluated) | main `refiner_v1_s11` (job 8149369, 0.624 GPU-h, peak 21.39 GiB); control A `refiner_v1_k1_s11` (8149370, 0.185 GPU-h, 3.82 GiB) — both from a dirty tree at 51c1d34 (KL-076); 2c `refiner_v1_nofb_s11` (8171438, git cd138cf clean, 0.62 GPU-h, 21.23 GiB); control C `refiner_v1_untied_s11` (8171751, git dc6d8ea clean, 0.599 GPU-h, 14.43 GiB; overfit smoke 8171451) | `$TEAM/runs/<run>/run.json` |
 
-No refiner training run, dev evaluation, ablation or holdout number exists yet.
+No dev evaluation, ablation or holdout number exists yet (trained before E0 by owner choice; E0 gates evaluation, D009, KL-077).
 
 ## Not yet available from staff
 
@@ -47,8 +48,8 @@ the midterm — D002.) The data package is in use
 | Gate | Date | Criterion | Status |
 |------|------|-----------|--------|
 | G1 | Oct 11 | Data audit + memory table in repo | **Audit done 2026-10-16 (late)**: job 8140985, `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, commit `aae1d06` (D007); crop size = full tile (D008). 512 and 1024 px memory profile done (job 8149459). **G1 done 2026-10-16.** |
-| G2 | Oct 18 | End-to-end run passes for all 3 members | Owner done (job 8140986, `G2_OK`). Pending: rrquiroz [ ], tblst800 [ ] — each runs `qsub scripts/qsub/g2_smoke.qsub` from their own clone (`docs/GETTING_STARTED.md` §6) and ticks here |
-| — | Nov 2 | Proposal + midway report | Pre-registration + training run pending |
+| G2 | Oct 18 | End-to-end run passes for all 3 members | Owner done (job 8140986, `G2_OK`). rrquiroz [x] (job 8152342: 113 passed, staff OK, `G2_OK`). Pending: tblst800 [ ] — each runs `qsub scripts/qsub/g2_smoke.qsub` from their own clone (`docs/GETTING_STARTED.md` §6) and ticks here |
+| — | Nov 2 | Proposal + midway report | Training done (main, A, 2c, C); pre-registration (E0) and dev evaluation pending |
 | G3 | Nov 8 | Training recipe frozen | Not started |
 | G4 | Nov 29 | Checkpoint frozen | Not started |
 | Final | Dec 14–18 | Presentation, report, code, weights | Not started |
@@ -68,9 +69,10 @@ the midterm — D002.) The data package is in use
   B, C and 2c follow. Train: `qsub -v CFG=configs/refiner_v1_nofb.json,NAME=refiner_v1_nofb_s11
   scripts/qsub/train_refiner.qsub`; eval: `scripts/qsub/run_eval.qsub` with `ABLATION=no-mask-feedback`
   (plan "Next: controls B and C", Task 15).
-- O2: structure of the E0 pre-registration the team writes. **Open, and it blocks the midway run and
-  control A:** `experiments/E0_refiner_v1_midway.md` must be committed before either job is submitted
-  (`CLAUDE.md`; plan Task 11 Step 1). B and C each need their own prediction before they run.
+- O2: structure of the E0 pre-registration the team writes. **Open, and it blocks every evaluation:**
+  `experiments/E0_refiner_v1_midway.md` must be committed before any dev or holdout evaluation (D009,
+  2026-10-18: it gates evaluation, not training; main, A, 2c and C were trained first). B needs its
+  prediction before B is evaluated. Team to-do: `docs/TEAM_TODO.md`.
 - O3: done — decided 2026-10-16 (D007): no role assignment; G1 done by scripts (job 8140985); G2 run by
   every member on their own account (owner done, teammates pending; see Gates).
 - O4: owner and date for the clean env rebuild + re-freeze (proposed 2026-11-03, see D005).

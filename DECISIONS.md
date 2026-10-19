@@ -82,13 +82,14 @@ the refiner and weight sharing work.
 **Consequences / open points**:
 - Every control gets its written prediction **before** it runs (`CLAUDE.md`, outline §9): the team
   commits it in `experiments/` (for A: in `experiments/E0_refiner_v1_midway.md`) before the job is
-  submitted; the git timestamp is the proof.
+  submitted; the git timestamp is the proof. **Amended 2026-10-18 by D009:** the prediction gates the
+  evaluation, not the training.
 - A is ready: config plus comparison tooling (`scripts/paired_bootstrap.py --compare`,
   `scripts/strata.py`; commits `bf0adff`, `0bea77b`). Commands: plan Task 11.
 - B needs a persistent cap in `cli/submission/refiner.py` so the staff-runner evaluation sees it, and a
-  GPU-check rerun (the refiner is frozen through the midway run, D004). C has about 4× the core
-  parameters and cannot run in the staff runner, so it is evaluated offline. Both are later plan tasks
-  ("Next: controls B and C"), not designed yet.
+  GPU-check rerun (the refiner is frozen through the midway run, D004). B is being built by rrquiroz in
+  her own clone (GPU checks job 8171153), not yet in this repo. C has about 4× the core parameters and
+  cannot run in the staff runner as a submission, so it is evaluated offline (designed 2026-10-18, below).
 - **Added 2026-10-16 (owner): control 2c, retrained no-feedback** (team outline control 2c). What: the
   same model and recipe as the main run (`configs/refiner_v1_nofb.json` differs from
   `configs/refiner_v1.json` only in `name` and `"feedback": "initial"`), trained with y0 fed to every
@@ -102,6 +103,14 @@ the refiner and weight sharing work.
   staff `score.combine` refuses any ablation, so its `report.json` has `"score": null` and per-K results
   (KL-066). Order: after A; B, C and 2c are the follow-up controls. Its prediction goes into
   `experiments/` (the E0 pre-registration) before any control is evaluated.
+- **Added 2026-10-18 (owner): control C design.** Untie only the core: 4 `Core` modules, one per step;
+  fproj, ytok, readout and global tokens stay shared (same seeded init as the main run). Evaluated
+  offline through our runner wrapper plus the unchanged staff evaluate (`scripts/run_eval.py --variant
+  untied`, qsub `VARIANT=untied`), at K in {0,1,2,4} only. `configs/refiner_v1_untied.json` differs from
+  the main config only in `name`, `"p_k6": 0.0` and `"variant": "untied"`. Code `roadseg/unrolled.py`
+  (d9bb438); trained as job 8171751 (git dc6d8ea, clean). Known confounds: core parameters 5,356,104,
+  over the 5M target (KL-072); recipe not exactly matched because `p_k6` is 0 (KL-071); other limits
+  KL-070, KL-073, KL-074.
 
 ## D007 — G1 and G2: audit by scripts, no role assignment, G2 for every member (2026-10-16)
 
@@ -135,3 +144,20 @@ become per-token LayerNorm and be retrained). 512 px is measured for the record 
 
 **Consequences / open points**: If the 512 px row shows a large saving it does not change this
 decision unless a later control (B, C) no longer fits at 1024 px; then revisit with R5 in mind.
+
+## D009 — The pre-registration gates evaluation, not training (2026-10-18)
+
+**Decision**: `experiments/E0_refiner_v1_midway.md` (predictions for the main run, controls A, 2c and C,
+and the two staff ablations) is committed before **any dev or holdout evaluation** of these checkpoints,
+staff ablations included. Training may come first. Control B's prediction is committed before B is
+evaluated.
+
+**Why**: The main run, control A, 2c and C were trained (jobs 8149369, 8149370, 8171438, 8171751) before
+E0 was written. Training produces no dev number, and no evaluation artifact (`report.json`,
+`eval_k*.json`) existed under `$TEAM/runs` when this was decided, so the predictions can still be
+proven wrong. This amends D006 and the `CLAUDE.md` rule, which said "before it runs".
+
+**Consequences / open points**: Nobody runs `run_eval` or `run_ablations` on dev or holdout before E0 is
+in git (a warning stands above the commands in `docs/GETTING_STARTED.md` §7; no code guard, owner
+choice). Any report that calls the predictions pre-registered states that they came after training but
+before evaluation (KL-077).

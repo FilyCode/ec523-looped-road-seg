@@ -48,7 +48,8 @@ So: Claude does not draft report or slide prose.
   lint `ruff check .`. Keep them green.
 - Every reported number comes from a committed script plus an output artifact, with seed,
   git hash, GPU-hours and peak memory logged. No hand-typed numbers in tables.
-- Every control gets a written prediction **before** it runs (outline §9).
+- Every control gets a written prediction **before** it is evaluated (outline §9; `DECISIONS.md` D009:
+  the prediction gates evaluation, not training).
 - Known limitations live in docs/KNOWN_LIMITATIONS.md; every new one gets a row there.
 
 ## BU SCC
