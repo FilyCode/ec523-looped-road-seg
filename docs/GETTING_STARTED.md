@@ -3,7 +3,7 @@
 What this project is, what we already have, how the pieces fit, and what to do next.
 Written for someone new to the topic. Deeper detail: `handout/project_a.pdf` (the rules) and
 `handout/EC523_ProjectA_Outline.pdf` (our plan). Snapshot of 2026-10-06; whole file re-checked
-against the repo on 2026-10-16 (branch `feat/refiner-v1`, HEAD `aae1d06`).
+against the repo on 2026-10-18 (branch `feat/refiner-v1`, HEAD `dc6d8ea`).
 
 **New on the team? Go to §6 "Your first day / G2"** and work through it step by step.
 
@@ -111,13 +111,13 @@ pretraining is a later ablation only, not used in v1.
 | Deliverable | Where | Status |
 |-------------|-------|--------|
 | Refiner (`build_refiner`, `initialize`, `step`, `model.core`) | `cli/submission/model.py` -> `cli/submission/refiner.py` | built (v1) |
-| One checkpoint (EMA weights) valid at every K | `refiner_ema.safetensors` in the run folder (not in git) | not trained yet (Task 11) |
+| One checkpoint (EMA weights) valid at every K | `refiner_ema.safetensors` in the run folder (not in git) | trained: main (job 8149369), control A (8149370), 2c (8171438), C (8171751); none evaluated yet (`DECISIONS.md` D009) |
 | Training code, losses, data loading | `roadseg/` | built (corrupted-GT generator not built) |
-| Configs and seeds per run | `configs/refiner_v1.json` (main), `configs/refiner_v1_k1.json` (control A) | built |
+| Configs and seeds per run | `configs/refiner_v1.json` (main), `configs/refiner_v1_k1.json` (control A), `configs/refiner_v1_nofb.json` (control 2c), `configs/refiner_v1_untied.json` (control C) | built |
 | SCC job scripts, dev evaluation wrapper | `scripts/`, `scripts/qsub/` | built |
 | Data audit + memory table (gate G1) | `scripts/data_audit.py`, `scripts/memory_table.py` -> `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md` | done (job 8140985, commit `aae1d06`) |
-| End-to-end smoke for every member (gate G2) | `scripts/g2_smoke.py`, `scripts/qsub/g2_smoke.qsub` | owner passed (job 8140986); teammates: §6 |
-| Controls (DECISIONS D006) | A: `configs/refiner_v1_k1.json`; B and C: not built | A ready to run after E0 |
+| End-to-end smoke for every member (gate G2) | `scripts/g2_smoke.py`, `scripts/qsub/g2_smoke.qsub` | owner passed (job 8140986); rrquiroz passed (job 8152342); tblst800 pending: §6 |
+| Controls (DECISIONS D006) | A: `configs/refiner_v1_k1.json`; 2c: `configs/refiner_v1_nofb.json`; C: `configs/refiner_v1_untied.json`; B: being built by rrquiroz in her own clone, not in this repo | A, 2c, C trained (not evaluated); B not in this repo |
 | Pre-registered predictions + results per experiment | `experiments/` | not started (team writes it) |
 | Team tests | `tests/` (run as qsub jobs) | built |
 | Compliance tests in CI | `.github/workflows/` has only `secret-scan.yml` | not in CI |
@@ -127,16 +127,19 @@ pretraining is a later ablation only, not used in v1.
 never go in git.
 
 Required experiments (outline §9): (1) K-sweep 0–8 with time; (2a) state reset, (2b) feedback
-removal, (2c) retrained no-feedback model; (3a) non-recurrent control with matched parameters;
+removal, (2c) retrained no-feedback model (trained); (3a) non-recurrent control with matched parameters;
 (4) hypothesis H1 — global tokens help close long rural road gaps, more so at higher K;
 (5) failure gallery. Write each prediction down **before** running it.
 
 Controls we run (owner decision 2026-10-16, `DECISIONS.md` D006), in this order:
-- **A** matched one-step control: same model and recipe, trained with K=1 only (`configs/refiner_v1_k1.json`). First.
-- **B** one-step control with per-step cap 16: needs a persistent cap in `cli/submission/refiner.py` and a GPU-check rerun. After A.
-- **C** non-recurrent unrolled control: 4 untied cores, evaluated offline (the staff runner cannot run it). After A.
+- **A** matched one-step control: same model and recipe, trained with K=1 only (`configs/refiner_v1_k1.json`). Trained (job 8149370, run folder `refiner_v1_k1_s11`).
+- **2c** retrained no-feedback control: y0 is fed to every step, so the staff `--ablation no-mask-feedback` evaluates it on the path it was trained on (`configs/refiner_v1_nofb.json`). Trained (job 8171438, `refiner_v1_nofb_s11`).
+- **B** one-step control with per-step cap 16: needs a persistent cap in `cli/submission/refiner.py` and a GPU-check rerun. Being built by rrquiroz in her own clone, not in this repo.
+- **C** non-recurrent unrolled control: 4 untied cores, evaluated offline (the staff runner cannot run it; `configs/refiner_v1_untied.json`, code `roadseg/unrolled.py`). Trained (job 8171751, `refiner_v1_untied_s11`).
 
-Each control needs its written prediction in `experiments/` before it runs (`CLAUDE.md`).
+Every trained run waits for its evaluation: `DECISIONS.md` D009 says the pre-registration
+`experiments/E0_refiner_v1_midway.md` gates evaluation, not training. Each control's written prediction goes
+into `experiments/` before that control (or any ablation of a checkpoint) is evaluated on dev.
 
 ## 5. Rules that would disqualify us
 
@@ -315,9 +318,14 @@ From the repo root, on a login node only for `qsub`; everything else runs in a j
 qsub -v CFG=configs/refiner_v1.json,NAME=refiner_v1_s11 scripts/qsub/train_refiner.qsub
 #   runs: scripts/train_refiner.py --config CFG --name NAME $EXTRA
 #   continue a killed run: add EXTRA=--resume (same NAME)
-# control A (only after its prediction is committed in experiments/E0_refiner_v1_midway.md)
-qsub -v CFG=configs/refiner_v1_k1.json,NAME=refiner_v1_k1 scripts/qsub/train_refiner.qsub
+# DONE, do not rerun (same command shape, other CFG/NAME):
+#   main refiner_v1_s11 (8149369), control A refiner_v1_k1_s11 (8149370; configs/refiner_v1_k1.json),
+#   control 2c refiner_v1_nofb_s11 (8171438; configs/refiner_v1_nofb.json),
+#   control C refiner_v1_untied_s11 (8171751; configs/refiner_v1_untied.json)
 
+# WARNING: do not run run_eval or run_ablations on dev or holdout until
+# experiments/E0_refiner_v1_midway.md is committed (DECISIONS.md D009). Looking at a dev number first
+# voids the pre-registration.
 # dev evaluation of a checkpoint (OUT must not exist yet)
 qsub -v CKPT=$TEAM/runs/<name>/refiner_ema.safetensors,OUT=$TEAM/runs/<name>/eval_dev,TRAIN_RUN=$TEAM/runs/<name>/run.json scripts/qsub/run_eval.qsub
 #   runs: scripts/run_eval.py --checkpoint CKPT --manifest splits/manifests/dev.json --out OUT --device cuda --keep-probs 0,1,4
@@ -330,17 +338,33 @@ qsub -v CKPT=$TEAM/runs/<name>/refiner_ema.safetensors,OUT=$TEAM/runs/<name>/eva
 # the two staff ablations at K=4 (inference only), on an existing run_eval OUT
 qsub -v CKPT=<same checkpoint>,OUT=<run_eval out dir> scripts/qsub/run_ablations.qsub
 #   writes: OUT/eval_ablation_reset-state.json, OUT/eval_ablation_no-mask-feedback.json
+# the four trained runs (only after E0 is committed). TEAM=/projectnb/ec523kb/students/phitro/team_shared
+MAIN_EVAL=$TEAM/runs/eval_refiner_v1_s11_dev
+qsub -v CKPT=$TEAM/runs/refiner_v1_s11/refiner_ema.safetensors,OUT=$MAIN_EVAL,TRAIN_RUN=$TEAM/runs/refiner_v1_s11/run.json scripts/qsub/run_eval.qsub
+qsub -v CKPT=$TEAM/runs/refiner_v1_k1_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_k1_s11/eval_dev,TRAIN_RUN=$TEAM/runs/refiner_v1_k1_s11/run.json scripts/qsub/run_eval.qsub
+# 2c: staff ablation on the model trained for it; report.json has "score": null by design
+qsub -v CKPT=$TEAM/runs/refiner_v1_nofb_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_nofb_s11/eval_dev_nofb,TRAIN_RUN=$TEAM/runs/refiner_v1_nofb_s11/run.json,ABLATION=no-mask-feedback scripts/qsub/run_eval.qsub
+# C: VARIANT=untied, K 0,1,2,4 only; its report.json score is numeric but not an official score (KL-073)
+qsub -v CKPT=$TEAM/runs/refiner_v1_untied_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_untied_s11/eval_dev,TRAIN_RUN=$TEAM/runs/refiner_v1_untied_s11/run.json,VARIANT=untied scripts/qsub/run_eval.qsub
+
 # holdout evaluation (once, after the team agrees; plan Task 11 Step 5)
 qsub -v CKPT=<...>,OUT=<new out dir>,TRAIN_RUN=<train run.json>,MANIFEST=splits/manifests/holdout.json,ALLOW_HOLDOUT=1 scripts/qsub/run_eval.qsub
 
 # CPU analysis of eval dirs (in a qsub job or a qrsh session, not on a login node)
 $PY scripts/paired_bootstrap.py --eval-dir $OUT --manifest splits/manifests/dev.json
 #   -> $OUT/bootstrap.json: paired tile bootstrap of A(4)-A(0) and A(4)-A(1) (2000 resamples, seed 7)
+#   (CPU qsub jobs need `#$ -l avx2` in the job file: without it SGE can place the job on a host
+#    where torch CPU ops fail with "Your CPU does not support FBGEMM"; KL-075)
+# ONE call with all three comparisons (each call rewrites $MAIN_EVAL/bootstrap.json):
 $PY scripts/paired_bootstrap.py --eval-dir $MAIN_EVAL --manifest splits/manifests/dev.json \
-    --compare $TEAM/runs/refiner_v1_k1/eval_dev:1:4
-#   adds bootstrap.json["comparisons"]: A_main(4) - A_control(1) on the same resampled tiles.
+    --compare $TEAM/runs/refiner_v1_k1_s11/eval_dev:1:4 \
+    --compare $TEAM/runs/refiner_v1_untied_s11/eval_dev:4:4 \
+    --compare $TEAM/runs/refiner_v1_nofb_s11/eval_dev_nofb:4:4
+#   adds bootstrap.json["comparisons"]: [0] main(4) - A(1), [1] main(4) - C(4), [2] main(4) - 2c(4),
+#   each on the same resampled tiles.
 #   --compare OTHER_DIR:K_OTHER[:K_MAIN] (K_MAIN default 4), repeatable; both dirs need report.json
 $PY scripts/strata.py --eval-dir $OUT --manifest splits/manifests/dev.json
+#   run once per eval dir: $MAIN_EVAL and the A, C and 2c dirs above
 #   -> $OUT/strata.json: A(K) per domain (urban, rural) x empty first guess (K=0 mask has no road pixel)
 $PY scripts/gallery.py --eval-dir $OUT --manifest splits/manifests/dev.json [--n 12]
 #   -> $OUT/gallery/: tiles with the largest A drop and gain between K=0 and K=4
@@ -377,7 +401,8 @@ Model and shared code: `cli/submission/model.py` -> `cli/submission/refiner.py` 
 `roadseg/` (paths and seeds, data loading, feature cache, encoder adapter, losses, training, run records).
 
 Controls (`DECISIONS.md` D006): A = `configs/refiner_v1_k1.json` (stages 7–9 with the control config, then
-`paired_bootstrap.py --compare`); B and C are later plan tasks ("Next: controls B and C" in the plan).
+`paired_bootstrap.py --compare`); 2c = `configs/refiner_v1_nofb.json`; C = `configs/refiner_v1_untied.json`
+(`--variant untied`). A, 2c and C are trained; B is being built in rrquiroz's clone ("Next: controls B and C" in the plan).
 
 Where to look:
 - What is decided and why: `DECISIONS.md`. Where we are, open items, measured results: `PROJECT_STATE.md`.
@@ -388,15 +413,15 @@ Where to look:
 
 ## 9. What to do next
 
-Now: teammates run G2 (§6). Then the plan's Task 11 in `docs/superpowers/plans/2026-10-14-refiner-v1.md`:
-1. Team pre-registration `experiments/E0_refiner_v1_midway.md`, committed before any training job; it
-   covers the main run and control A (`DECISIONS.md` D006).
-2. Train the main run (`configs/refiner_v1.json`) -> dev evaluation with `TRAIN_RUN` -> cross-check A(0)
-   against H0 dev A 0.4646 -> staff ablations -> bootstrap, strata and gallery.
-3. Control A: train with `configs/refiner_v1_k1.json` -> dev evaluation -> `paired_bootstrap.py --compare`
-   (main K=4 vs control K=1) -> strata.
+Now: tblst800 runs G2 (§6; rrquiroz is done). Then the plan's Task 11 in `docs/superpowers/plans/2026-10-14-refiner-v1.md`:
+1. Team pre-registration `experiments/E0_refiner_v1_midway.md`, committed before any dev evaluation
+   (`DECISIONS.md` D009); it covers the main run and the controls A, 2c and C.
+   The main run, A, 2c and C are already trained (jobs 8149369, 8149370, 8171438, 8171751); none is evaluated.
+2. Dev evaluation of the main run with `TRAIN_RUN` -> cross-check A(0) against H0 dev A 0.4646 -> staff
+   ablations -> strata and gallery.
+3. Dev evaluation of A, 2c and C (§7), then the one combined `paired_bootstrap.py` call (three `--compare`) -> strata.
 4. Holdout once, after the team agrees.
-5. Then controls B and C (later plan tasks; each with its own prediction first).
+5. Control B (rrquiroz's clone; its own prediction first).
 
 The Week sections below are the original Oct-6 plan, kept for the gate dates; status notes added 2026-10-16.
 
@@ -423,7 +448,7 @@ The Week sections below are the original Oct-6 plan, kept for the gate dates; st
 `model.py` v1 as built: 1/16 token grid, d=192, depth 3 window-attention blocks (window 8, 4
 global tokens), full-resolution decode, readout initialised with std 1e-4 (not zero, so staff
 tests that need K=4 != K=0 stay green). Overfit and memory checks: `scripts/gpu_checks.py`.
-G2 status: owner passed (job 8140986); teammates pending (§6).
+G2 status: owner passed (job 8140986); rrquiroz passed (job 8152342); tblst800 pending (§6).
 
 ### Then
 
