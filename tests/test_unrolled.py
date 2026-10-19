@@ -12,6 +12,8 @@ from predict import predict_tensor  # staff
 from safetensors.torch import save_file
 from submission.model import build_refiner
 from submission.refiner import LoopRefiner
+from test_run_eval import demo_loader
+from test_train import _Toy
 
 from roadseg import train, unrolled
 from roadseg.encoders.dinov2 import H0Head
@@ -52,6 +54,19 @@ def test_four_distinct_cores_and_no_shared_core_left():
     assert n_core == 4 * sum(p.numel() for p in cores[0].parameters())
 
 
+def test_shared_modules_start_from_the_main_runs_init():
+    """Control C differs from the main run only in the cores: with the same seed, everything outside
+    `core.` starts identical (UntiedRefiner builds and discards a shared Core to keep the RNG stream)."""
+    torch.manual_seed(7)
+    looped = build_refiner(5).state_dict()
+    torch.manual_seed(7)
+    untied = unrolled.UntiedRefiner(5).state_dict()
+    shared = {k for k in looped if not k.startswith("core.")}
+    assert shared == {k for k in untied if not k.startswith("core.")} and shared
+    for k in shared:
+        assert torch.equal(looped[k], untied[k]), k
+
+
 @pytest.mark.parametrize("t", range(4))
 def test_step_t_uses_cores_t(setup, t):
     base, model, x = setup
@@ -88,14 +103,6 @@ def test_builder_follows_config_files():
     assert type(unrolled.builder(ctrl, 5)()) is unrolled.UntiedRefiner
 
 
-def test_builder_picks_class_from_variant():
-    assert type(unrolled.builder({"p_k6": 0.1, "step_weights": [1] * 4,
-                                  "step_weights_k6": [1] * 6}, 5)()) is LoopRefiner
-    model = unrolled.builder({"variant": "untied", "p_k6": 0.0, "step_weights": [1] * 4,
-                              "step_weights_k6": [1] * 6}, 5)()
-    assert isinstance(model, unrolled.UntiedRefiner)
-
-
 @pytest.mark.parametrize("cfg", [
     {"variant": "untied", "p_k6": 0.1, "step_weights": [1] * 4, "step_weights_k6": [1] * 6},
     {"variant": "untied", "p_k6": 0.0, "step_weights": [1] * 5, "step_weights_k6": [1] * 6},
@@ -122,28 +129,6 @@ def test_fit_end_to_end_untied(tmp_path):
         assert not torch.equal(st["model"][k], torch.ones_like(st["model"][k])), k
     m = unrolled.UntiedRefiner(8)
     m.load_state_dict(st["model"], strict=True)
-
-
-class _Toy(torch.utils.data.Dataset):
-    """Same toy as tests/test_train.py: 4 tiles, 8-channel 4x4 features, 64x64 labels."""
-    epoch = 0
-
-    def __init__(self):
-        self.lab = torch.ones(4, 64, 64, dtype=torch.uint8)
-        self.lab[:, 16:48, :] = 3
-        self.f = torch.zeros(4, 8, 4, 4)
-        self.f[:, 0, 1:3, :] = 1
-        self.f = self.f.half()
-
-    def __len__(self):
-        return 4
-
-    def __getitem__(self, i):
-        return self.f[i], self.lab[i], i % 2
-
-
-def demo_loader(checkpoint, device):
-    return DemoBaseline()
 
 
 def _untied_ckpt(path):

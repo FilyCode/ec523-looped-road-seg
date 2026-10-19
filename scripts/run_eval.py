@@ -40,7 +40,7 @@ from roadseg.runlog import git_state
 _ = _bootstrap
 ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
 DEFAULT_KS = {"looped": (0, 1, 2, 4, 6, 8), "untied": (0, 1, 2, 4)}
-BUILDS = {"looped": None, "untied": unrolled.build_untied}  # None: the staff runner's own build_refiner
+BUILDS = {"looped": None, "untied": unrolled.UntiedRefiner}  # None: the staff runner's own build_refiner
 
 
 def link_inputs(manifest, dest):

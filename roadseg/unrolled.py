@@ -55,10 +55,6 @@ class UntiedRefiner(LoopRefiner):
         return super().initialize(features, initial_logits)
 
 
-def build_untied(feature_channels):
-    return UntiedRefiner(feature_channels)
-
-
 def builder(config, feature_channels):
     """Zero-argument model builder for train.fit, chosen by config["variant"] (default "looped").
 
@@ -74,4 +70,4 @@ def builder(config, feature_channels):
     if max(lengths) > N_CORES:
         raise ValueError(f"untied variant has {N_CORES} cores but the config can draw a {max(lengths)}-step "
                          "schedule (set p_k6 to 0 and use at most 4 step weights)")
-    return lambda: build_untied(feature_channels)
+    return lambda: UntiedRefiner(feature_channels)
