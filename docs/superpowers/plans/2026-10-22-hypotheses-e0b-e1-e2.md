@@ -9,8 +9,7 @@ evaluation can start the moment each hypothesis is final and pushed.
 **Architecture:** New refiner variants follow the control C pattern (`roadseg/unrolled.py`): a subclass of the
 frozen `LoopRefiner` outside `cli/submission/`, picked by config `"variant"` in `unrolled.builder` and by
 `run_eval.py --variant`, run through the unchanged staff runner via `predict.build_refiner` replacement.
-B is trained from Rocio's branch as written; it is *evaluated* through a `capb` variant that loads her
-checkpoint and is tested bit-equal to her package. New analysis is CPU-only and reads the staff `masks/*.png`.
+B is trained and evaluated with Rocio's own scripts at pinned worktree `db806d6` (D010). New analysis is CPU-only and reads the staff `masks/*.png`.
 
 **Tech Stack:** Python 3.12, torch 2.6.0, scikit-image 0.25.2 (Zhang skeleton), scipy, pytest; SGE `-P ec523kb`, L40S.
 
