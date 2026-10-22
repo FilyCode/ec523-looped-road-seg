@@ -4,6 +4,12 @@
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
        [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
        [--variant untied|avgpool]
+       [--ks 0,1,2,4,6,8 | ''] [--stress-ks 4 | 0,1,2,4 | '']
+
+--ks overrides the ordinary K list ('' = none); --stress-ks (default 4) lists the K predicted on the stress
+set, written as pred_stress_k{K}/ and eval_stress_k{K}.json, summarised in report["stress_by_k"][K]
+(report["stress"] stays the K=4 entry). The stress set is generated once. The score needs ordinary K 1, 2, 4
+and stress K 4 with ablation none; otherwise "score" is null with a "score_note".
 
 --ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
 diagnostic ablations, so with an ablation other than "none" report.json has "score": null and a
@@ -71,17 +77,18 @@ def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader, ablatio
 
 def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, device,
                  ks=None, loader=None, allow_holdout=False, train_run=None,
-                 keep_probs=(0, 1, 4), ablation="none", variant="looped"):
+                 keep_probs=(0, 1, 4), ablation="none", variant="looped", stress_ks=(4,)):
     assert_not_staff_seed(stress_seed)
     if ablation not in ABLATIONS:
         raise ValueError(f"ablation must be one of {ABLATIONS}, got {ablation!r}")
     if variant not in unrolled.VARIANTS:
         raise ValueError(f"variant must be one of {unrolled.VARIANTS}, got {variant!r}")
     ks = DEFAULT_KS[variant] if ks is None else tuple(ks)
+    stress_ks = tuple(stress_ks)
     if variant == "untied":
-        if max(ks) > unrolled.N_CORES:
+        if max(ks + stress_ks, default=0) > unrolled.N_CORES:
             raise ValueError(f"variant untied has {unrolled.N_CORES} cores: "
-                             f"K must be <= {unrolled.N_CORES}, got {ks}")
+                             f"K must be <= {unrolled.N_CORES}, got ks={ks} stress_ks={stress_ks}")
         if ablation == "reset-state":
             raise ValueError("variant untied refuses ablation reset-state: initialize() every step resets "
                              "the step counter, so every step would run cores[0]")
@@ -101,7 +108,7 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
               "baseline": str(baseline_file), "baseline_sha256": base_sha,
               "encoder_code_sha256": _encoder_code_hash(), **git_state(), "train_run": train_run,
               "manifest": str(manifest), "stress_seed": stress_seed, "ablation": ablation,
-              "variant": variant, "ordinary": {}, "runs": {}}
+              "variant": variant, "ordinary": {}, "stress_by_k": {}, "runs": {}}
     if variant == "untied":
         report["variant_note"] = ("control C, not a submission: 4 untied cores (roadseg/unrolled.py), run "
                                   "through the staff runner with predict.build_refiner replaced; "
@@ -121,27 +128,39 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
         write_json(out / f"eval_k{k}.json", ev)
         report["ordinary"][str(k)] = {"overall": ev["overall"], "by_domain": ev["by_domain"]}
         report["runs"][f"ordinary_k{k}"] = {"seconds": sec, "peak_cuda_bytes": peak}
-    stress_manifest = make_stress(manifest, out / "stress_data", stress_seed)
-    sec, peak = _run(checkpoint, baseline_file, out / "stress_data" / "images", out / "pred_stress_k4", 4,
-                     device, loader, ablation, build)
-    ev_s = evaluate(stress_manifest, out / "pred_stress_k4")
-    write_json(out / "eval_stress_k4.json", ev_s)
-    report["stress"] = {"overall": ev_s["overall"], "by_domain": ev_s["by_domain"],
-                        "by_corruption": ev_s["by_corruption"]}
-    report["runs"]["stress_k4"] = {"seconds": sec, "peak_cuda_bytes": peak}
-    comps = [read_json(out / f"eval_k{k}.json") for k in (1, 2, 4)] + [ev_s]
-    if ablation == "none":
-        report["score"] = combine(comps)["score"]
-    else:  # staff combine raises "Protocol mismatch or diagnostic ablation" for any other value
+    evs = {}
+    if stress_ks:  # generated once per out dir, before any stress K
+        stress_manifest = make_stress(manifest, out / "stress_data", stress_seed)
+    for k in stress_ks:
+        sec, peak = _run(checkpoint, baseline_file, out / "stress_data" / "images", out / f"pred_stress_k{k}",
+                         k, device, loader, ablation, build)
+        evs[k] = evaluate(stress_manifest, out / f"pred_stress_k{k}")
+        write_json(out / f"eval_stress_k{k}.json", evs[k])
+        report["stress_by_k"][str(k)] = {"overall": evs[k]["overall"], "by_domain": evs[k]["by_domain"],
+                                         "by_corruption": evs[k]["by_corruption"]}
+        report["runs"][f"stress_k{k}"] = {"seconds": sec, "peak_cuda_bytes": peak}
+    if 4 in evs:
+        report["stress"] = report["stress_by_k"]["4"]
+    missing = [f"ordinary K={k}" for k in (1, 2, 4) if k not in ks] + \
+              ([] if 4 in stress_ks else ["stress K=4"])
+    if ablation != "none":  # staff combine raises "Protocol mismatch" for any other
         report["score"] = None
         report["score_note"] = (f"no leaderboard score: staff score.combine refuses ablation={ablation!r}; "
                                 "compare the per-K and stress results instead")
+    elif missing:
+        report["score"] = None
+        report["score_note"] = ("no leaderboard score: staff score.combine needs ordinary K 1, 2, 4 and "
+                                f"stress K 4; missing {', '.join(missing)}")
+    else:
+        comps = [read_json(out / f"eval_k{k}.json") for k in (1, 2, 4)] + [evs[4]]
+        report["score"] = combine(comps)["score"]
     report["gpu_hours"] = sum(r["seconds"] for r in report["runs"].values()) / 3600.0
     write_json(out / "report.json", report)
     for k in ks:  # ~4 MiB per tile per K; keep only the K in --keep-probs
         if k not in keep_probs:
             shutil.rmtree(out / f"pred_k{k}" / "probabilities")
-    shutil.rmtree(out / "pred_stress_k4" / "probabilities")
+    for k in stress_ks:
+        shutil.rmtree(out / f"pred_stress_k{k}" / "probabilities")
     return report
 
 
@@ -155,7 +174,7 @@ def _encoder_code_hash():
 
 
 def parse_ks(text):
-    return tuple(int(x) for x in text.split(","))
+    return tuple(int(x) for x in text.split(",") if x.strip())
 
 
 def main():
@@ -168,6 +187,10 @@ def main():
     p.add_argument("--device", default="cuda")
     p.add_argument("--keep-probs", type=parse_ks, default=(0, 1, 4),
                    help="comma list of K whose probabilities are kept on disk (default 0,1,4)")
+    p.add_argument("--ks", type=parse_ks, default=None,
+                   help="comma list of ordinary K (default: the variant's list; '' = none)")
+    p.add_argument("--stress-ks", type=parse_ks, default=(4,),
+                   help="comma list of K to predict on the stress set (default 4; '' = none)")
     p.add_argument("--allow-holdout", action="store_true")
     p.add_argument("--train-run", help="path of the training run.json this checkpoint came from")
     p.add_argument("--ablation", choices=ABLATIONS, default="none",
@@ -177,10 +200,11 @@ def main():
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
                        allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs,
-                       ablation=a.ablation, variant=a.variant)
+                       ablation=a.ablation, variant=a.variant, ks=a.ks, stress_ks=a.stress_ks)
     score = None if rep["score"] is None else round(rep["score"], 3)
     print(json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["ordinary"].items()}),
-          "stress4", round(rep["stress"]["overall"]["quality"], 4), "SCORE", score)
+          "stress", json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["stress_by_k"].items()}),
+          "SCORE", score)
 
 
 if __name__ == "__main__":

@@ -116,3 +116,76 @@ def test_unknown_ablation_refused(tmp_path):
         run_eval.evaluate_all(tmp_path, tmp_path, tmp_path, tmp_path / "o", stress_seed=1002, device="cpu",
                               ablation="bogus")
     assert not (tmp_path / "o").exists()
+
+
+def _demo_args(tmp_path):
+    demo = generate(tmp_path / "demo")
+    return demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json"
+
+
+def test_stress_ks_writes_each_k(tmp_path):
+    ck, bl, mf = _demo_args(tmp_path)
+    rep = run_eval.evaluate_all(ck, bl, mf, tmp_path / "out", stress_seed=1002, device="cpu",
+                                ks=(1, 2, 4), stress_ks=(0, 1, 4), loader=demo_loader)
+    out = tmp_path / "out"
+    for k in (0, 1, 4):
+        assert any((out / f"pred_stress_k{k}" / "masks").glob("*.png")), k
+        assert (out / f"eval_stress_k{k}.json").is_file()
+        assert not (out / f"pred_stress_k{k}" / "probabilities").exists()
+        assert set(rep["stress_by_k"][str(k)]) == {"overall", "by_domain", "by_corruption"}
+        assert f"stress_k{k}" in rep["runs"]
+    assert not (out / "pred_stress_k2").exists() and "2" not in rep["stress_by_k"]
+    assert rep["stress"]["overall"] == rep["stress_by_k"]["4"]["overall"]
+    assert 0 <= rep["score"] <= 100 and "score_note" not in rep
+
+
+def test_stress_only_run(tmp_path):
+    ck, bl, mf = _demo_args(tmp_path)
+    rep = run_eval.evaluate_all(ck, bl, mf, tmp_path / "out", stress_seed=1002, device="cpu",
+                                ks=(), stress_ks=(0, 2), loader=demo_loader)
+    out = tmp_path / "out"
+    assert not list(out.glob("pred_k*")) and rep["ordinary"] == {}
+    assert rep["score"] is None and rep["score_note"]
+    assert "stress" not in rep and set(rep["stress_by_k"]) == {"0", "2"}
+    assert json.loads((out / "report.json").read_text())["score"] is None
+
+
+def test_default_unchanged(tmp_path):
+    ck, bl, mf = _demo_args(tmp_path)
+    run_eval.evaluate_all(ck, bl, mf, tmp_path / "out", stress_seed=1002, device="cpu", loader=demo_loader)
+    out = tmp_path / "out"
+    assert sorted(p.name for p in out.glob("pred_*")) == sorted(
+        [f"pred_k{k}" for k in (0, 1, 2, 4, 6, 8)] + ["pred_stress_k4"])
+    assert sorted(p.name for p in out.glob("eval_*.json")) == sorted(
+        [f"eval_k{k}.json" for k in (0, 1, 2, 4, 6, 8)] + ["eval_stress_k4.json"])
+    rep = json.loads((out / "report.json").read_text())
+    assert set(rep["stress_by_k"]) == {"4"} and rep["score"] is not None
+
+
+def test_k0_stress_inputs_identical_across_runs(tmp_path):
+    import hashlib
+    ck, bl, mf = _demo_args(tmp_path)
+    for name in ("a", "b"):
+        run_eval.evaluate_all(ck, bl, mf, tmp_path / name, stress_seed=1002, device="cpu",
+                              ks=(), stress_ks=(0,), loader=demo_loader)
+
+    def digest(p):
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    a, b = tmp_path / "a" / "stress_data", tmp_path / "b" / "stress_data"
+    assert digest(a / "manifest.json") == digest(b / "manifest.json")
+    imgs = sorted((a / "images").rglob("*.png"))
+    assert imgs
+    for p in imgs:
+        assert digest(p) == digest(b / "images" / p.relative_to(a / "images"))
+
+
+def test_untied_stress_k_over_4_refused(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="K must be"):
+        run_eval.evaluate_all(tmp_path, tmp_path, tmp_path, tmp_path / "o", stress_seed=1002, device="cpu",
+                              ks=(1,), stress_ks=(6,), variant="untied")
+    assert not (tmp_path / "o").exists()
+
+
+def test_parse_ks_empty():
+    assert run_eval.parse_ks("") == () and run_eval.parse_ks("0,1") == (0, 1)
