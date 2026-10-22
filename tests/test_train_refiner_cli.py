@@ -18,10 +18,14 @@ def tr(monkeypatch):
     return train_refiner
 
 
-def _run(tr, monkeypatch, tmp_path, extra):
+def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None):
     cfg = tmp_path / "cfg.json"
     cfg.write_text(json.dumps({"seed": 11, "stress_fraction": 0.5}))
     seen = {}
+    if prior_seed is not None:
+        (tmp_path / "runs" / "r").mkdir(parents=True)
+        (tmp_path / "runs" / "r" / "run.json").write_text(json.dumps({"config": {"seed": prior_seed}}))
+        monkeypatch.setattr(runlog, "resume", lambda d: seen.setdefault("resume", {}))
     monkeypatch.setattr(tr, "load_file", lambda f: {})
     monkeypatch.setattr(ae, "h0_file", lambda name: name)
     monkeypatch.setattr(ae, "cache_key", lambda: "k")
@@ -45,8 +49,8 @@ def _run(tr, monkeypatch, tmp_path, extra):
         seen["tileset"] = seed
         return "ts"
 
-    def fake_start(run_dir, rec):
-        seen["start"] = rec["seed"]
+    def fake_start(run_dir, config):
+        seen["start"] = config["seed"]
         return {}
 
     def fake_fit(cfg, ts, heads, device, run_dir, **kw):
@@ -77,3 +81,14 @@ def test_no_seed_flag_keeps_config_seed(tr, monkeypatch, tmp_path):
 def test_staff_seed_override_refused(tr, monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="523"):
         _run(tr, monkeypatch, tmp_path, ["--seed", "523"])
+
+
+@pytest.mark.parametrize("extra", [["--seed", "13"], []])  # explicit override, and config seed 11
+def test_resume_with_different_seed_refused(tr, monkeypatch, tmp_path, extra):
+    with pytest.raises(ValueError, match="12.*(13|11)"):
+        _run(tr, monkeypatch, tmp_path, ["--resume", *extra], prior_seed=12)
+
+
+def test_resume_with_same_seed_passes(tr, monkeypatch, tmp_path):
+    seen = _run(tr, monkeypatch, tmp_path, ["--resume", "--seed", "12"], prior_seed=12)
+    assert seen["fit"] == seen["tileset"] == 12 and "resume" in seen

@@ -43,6 +43,10 @@ def main():
                        cfg["stress_fraction"], cfg["seed"])
     run_dir = paths.TEAM / "runs" / a.name
     if a.resume and (run_dir / "run.json").exists():
+        old_seed = json.loads((run_dir / "run.json").read_text())["config"]["seed"]
+        if old_seed != cfg["seed"]:  # run.json is not rewritten on resume: refuse a mislabelled seed
+            raise ValueError(f"cannot resume {run_dir}: run.json records seed {old_seed}, "
+                             f"this invocation uses seed {cfg['seed']}")
         rec = runlog.resume(run_dir)  # appends a segment; gpu_hours sums the segments
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
