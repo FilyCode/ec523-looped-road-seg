@@ -8,7 +8,8 @@ Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.j
 
 --ks overrides the ordinary K list ('' = none); --stress-ks (default 4) lists the K predicted on the stress
 set, written as pred_stress_k{K}/ and eval_stress_k{K}.json, summarised in report["stress_by_k"][K]
-(report["stress"] stays the K=4 entry). The stress set is generated once. The score needs ordinary K 1, 2, 4
+(report["stress"] stays the K=4 entry, null if K=4 not run).
+The stress set is generated once. The score needs ordinary K 1, 2, 4
 and stress K 4 with ablation none; otherwise "score" is null with a "score_note".
 
 --ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
@@ -139,8 +140,7 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
         report["stress_by_k"][str(k)] = {"overall": evs[k]["overall"], "by_domain": evs[k]["by_domain"],
                                          "by_corruption": evs[k]["by_corruption"]}
         report["runs"][f"stress_k{k}"] = {"seconds": sec, "peak_cuda_bytes": peak}
-    if 4 in evs:
-        report["stress"] = report["stress_by_k"]["4"]
+    report["stress"] = report["stress_by_k"]["4"] if 4 in evs else None
     missing = [f"ordinary K={k}" for k in (1, 2, 4) if k not in ks] + \
               ([] if 4 in stress_ks else ["stress K=4"])
     if ablation != "none":  # staff combine raises "Protocol mismatch" for any other

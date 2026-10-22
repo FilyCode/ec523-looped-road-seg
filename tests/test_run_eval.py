@@ -146,7 +146,7 @@ def test_stress_only_run(tmp_path):
     out = tmp_path / "out"
     assert not list(out.glob("pred_k*")) and rep["ordinary"] == {}
     assert rep["score"] is None and rep["score_note"]
-    assert "stress" not in rep and set(rep["stress_by_k"]) == {"0", "2"}
+    assert "stress" in rep and rep["stress"] is None and set(rep["stress_by_k"]) == {"0", "2"}
     assert json.loads((out / "report.json").read_text())["score"] is None
 
 

@@ -14,7 +14,7 @@
 #           BASELINE (baseline file passed as --baseline; default: the active encoder's baseline, e.g. a second head),
 #           MANIFEST (default splits/manifests/dev.json), TRAIN_RUN (default none), ALLOW_HOLDOUT=1 passes --allow-holdout,
 #           ABLATION (staff --ablation for every run: none|reset-state|no-mask-feedback, default none; score is null unless none)
-#           KS (colon list of ordinary K, e.g. 1:2:4; default: the variant's list; passed as --ks),
+#           KS (colon list of ordinary K, e.g. 1:2:4; default: the variant's list; KS=none = no ordinary K, a stress-only run; passed as --ks),
 #           STRESS_KS (colon list of stress K, e.g. 0:1:2:4; default 4; passed as --stress-ks)
 #           VARIANT (looped|untied, default looped; untied = control C, 4 untied cores, K 0,1,2,4, not a submission)
 set -euo pipefail
@@ -24,7 +24,7 @@ PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 EXTRA=()
 [ -n "${TRAIN_RUN:-}" ] && EXTRA+=(--train-run "$TRAIN_RUN")
 [ -n "${BASELINE:-}" ] && EXTRA+=(--baseline "$BASELINE")
-[ -n "${KS:-}" ] && EXTRA+=(--ks "$(echo "$KS" | tr : ,)")
+if [ "${KS:-}" = none ]; then EXTRA+=(--ks ""); elif [ -n "${KS:-}" ]; then EXTRA+=(--ks "$(echo "$KS" | tr : ,)"); fi
 [ -n "${STRESS_KS:-}" ] && EXTRA+=(--stress-ks "$(echo "$STRESS_KS" | tr : ,)")
 [ "${ALLOW_HOLDOUT:-0}" = "1" ] && EXTRA+=(--allow-holdout)
 $PY scripts/run_eval.py --checkpoint "$CKPT" \
