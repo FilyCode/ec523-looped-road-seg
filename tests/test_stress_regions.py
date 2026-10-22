@@ -86,10 +86,12 @@ def test_paste_gt_control():
     assert sr.metrics(rc["outside"])["iou"] == 0.0 and rc["outside"]["tp"] == 0 and rc["outside"]["fn"] > 0
 
 
-def _write_run(root, rows, preds, stress_ks, clean_ks, seed_tag="a"):
-    """root/stress_data/manifest.json + pred_stress_k{K}/masks/<id>.png; root/clean/pred_k{K}/masks."""
+def _write_run(root, rows, preds, stress_ks, clean_ks, sha="ab" * 32, clean_sha=None):
+    """root/stress_data/manifest.json + pred_stress_k{K}/masks/<id>.png; root/clean/pred_k{K}/masks.
+
+    run.json (checkpoint sha) as staff predict writes it: pred_stress_k{min}/ and clean/pred_k4/."""
     (root / "stress_data").mkdir(parents=True)
-    (root / "stress_data" / "manifest.json").write_text(json.dumps(rows) + f"\n// {seed_tag}" * 0)
+    (root / "stress_data" / "manifest.json").write_text(json.dumps(rows))
     for tag, ks, base in (("stress", stress_ks, root), ("clean", clean_ks, root / "clean")):
         for k in ks:
             for r in rows:
@@ -99,6 +101,11 @@ def _write_run(root, rows, preds, stress_ks, clean_ks, seed_tag="a"):
                 f = base / sub / "masks" / f"{r['id']}.png"
                 f.parent.mkdir(parents=True, exist_ok=True)
                 Image.fromarray(preds(tag, k, r, lab).astype(np.uint8) * 255).save(f)
+    run_dirs = ((root / f"pred_stress_k{min(stress_ks)}", sha),
+                (root / "clean" / "pred_k4", clean_sha or sha))
+    for d, run_sha in run_dirs:
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "run.json").write_text(json.dumps({"checkpoint_sha256": run_sha, "ablation": "none"}))
 
 
 def make_rows(tmp_path, n_occ=4, n_blur=1):
@@ -158,6 +165,7 @@ def test_analyse_end_to_end_and_none_for_empty_pools(tmp_path):
     _write_run(a, rows, good_preds, (0, 1, 4), (0, 1, 4))
     _write_run(b, rows, lambda tag, k, r, lab: lab == 3, (0, 1, 4), (0, 1, 4))
     out = sr.analyse({"a": a, "b": b}, {"a": a / "clean", "b": b / "clean"}, [0, 1, 4], n_boot=50)
+    assert len(out["git_head"]) == 40 and out["provenance"]["a"]["checkpoint_sha256"] == "ab" * 32
     assert out["n_tiles"]["occlusion"] == {"all": 4, "road_bearing": 2, "road_free": 2}
     assert out["n_tiles"]["shadow"] == {"all": 0, "road_bearing": 0, "road_free": 0}
     k0 = out["metrics"]["a/stress/K0/occlusion/box/road_bearing"]
@@ -170,8 +178,8 @@ def test_analyse_end_to_end_and_none_for_empty_pools(tmp_path):
     assert "a/stress/K4/blur/box/all" not in out["metrics"]
     gain = out["contrasts"]["a/occlusion/box_iou_gain_K4_minus_K0"]
     assert gain["point"] > 0 and gain["lo"] > 0 and gain["n_tiles"] == 2
-    cross = out["contrasts"]["a_K4_minus_K0__vs__b_K1_minus_K0/occlusion/box_iou"]
-    assert cross["point"] == gain["point"]  # b is perfect at every K: its K1-K0 gain is 0
+    cross = out["contrasts"]["a_K4_minus_K0__vs__b_K4_minus_K0/occlusion/box_iou"]
+    assert cross["point"] == gain["point"]  # b is perfect at every K: its K4-K0 gain is 0
     assert out["contrasts"]["a/shadow/box_iou_gain_K4_minus_K0"]["point"] is None  # empty pool
     assert [g["id"] for g in out["gains"]] == ["urban/t0", "urban/t2"]
     json.dumps(out)
@@ -185,3 +193,98 @@ def test_contrasts_share_draws():
     r1 = sr.contrast([(1, a), (-1, b)], sr._metric("fp_rate"), 100, 7)
     r2 = sr.contrast([(-1, b), (1, a)], sr._metric("fp_rate"), 100, 7)
     assert r1["n_undefined"] == 0 and r1["lo"] == r2["lo"] and r1["hi"] == r2["hi"]
+
+
+# --- hand-computed contrasts -------------------------------------------------------------------------
+# Road tile: GT road rows 28:36 over the full width. Box = x 20:44, y 20:44; margin 4 -> affected x,y 16:48.
+# Road px in box = 8 * 24 = 192; outside (x 0:16 and 48:64) = 8 * 32 = 256. No FP: IoU = 1 - dropped / road.
+# stress K0=K1: box cols 20:44 dropped (box IoU 0), outside cols 0:16 dropped (IoU 0.5); stress K4 perfect.
+# clean  K0=K1: box cols 20:32 dropped (box IoU 0.5), outside cols 0:8 dropped (IoU 0.75); clean K4 perfect.
+#   stress gain: box 1.0, outside 0.5; clean gain: box 0.5, outside 0.25.
+#   locality DiD = 1.0 - 0.5 = 0.5; clean-referenced = (1.0 - 0.5) - (0.5 - 0.25) = 0.25.
+# Road-free tile (no road): stress K4 has 96 FP px in the box, K1 has 24, K0 none; box = 576 px.
+#   fp-rate change K4-K1 = 96/576 - 24/576 = 0.125; K4-K0 = 96/576.
+DROPS = {("stress", 0): [(20, 44), (0, 16)], ("stress", 1): [(20, 44), (0, 16)],
+         ("clean", 0): [(20, 32), (0, 8)], ("clean", 1): [(20, 32), (0, 8)]}
+
+
+def contrast_preds(tag, k, r, lab):
+    pred = lab == 3
+    if r["id"].endswith("road"):
+        for c0, c1 in DROPS.get((tag, k), []):
+            pred[28:36, c0:c1] = False
+    elif tag == "stress":
+        pred[:] = False
+        pred[20:21, 20:44] = k == 1 or k == 4
+        if k == 4:
+            pred[20:24, 20:44] = True
+    return pred
+
+
+def contrast_rows(tmp_path):
+    (tmp_path / "labels").mkdir(exist_ok=True)
+    rows = []
+    for name, lab in (("road", lab_road((28, 36), (0, 64))), ("free", np.ones((64, 64), np.uint8))):
+        f = tmp_path / "labels" / f"{name}.png"
+        Image.fromarray(lab).save(f)
+        rows.append({"id": f"urban/{name}", "image": str(f), "label": str(f), "domain": "urban",
+                     "condition": "stress",
+                     "corruption": {"kind": "occlusion", "rectangle_xywh": [20, 20, 24, 24]}})
+    return rows
+
+
+def run_contrasts(tmp_path, models=("a",), control_ks=None):
+    rows = contrast_rows(tmp_path)
+    dirs = {}
+    for m in models:
+        dirs[m] = tmp_path / m
+        _write_run(dirs[m], rows, contrast_preds, (0, 1, 4), (0, 1, 4))
+    return sr.analyse(dirs, {m: d / "clean" for m, d in dirs.items()}, [0, 1, 4], margin=4, n_boot=20,
+                      control_ks=control_ks)
+
+
+def test_locality_and_clean_referenced_did_values(tmp_path):
+    C = run_contrasts(tmp_path)["contrasts"]
+    gain = C["a/occlusion/box_iou_gain_K4_minus_K0"]
+    assert gain["point"] == pytest.approx(1.0)
+    assert C["a/occlusion/locality_did_K4_minus_K0"]["point"] == pytest.approx(0.5)
+    assert C["a/occlusion/clean_referenced_did_K4_minus_K0"]["point"] == pytest.approx(0.25)
+    assert C["a/occlusion/locality_did_K4_minus_K1"]["point"] == pytest.approx(0.5)
+    assert C["a/occlusion/clean_referenced_did_K4_minus_K1"]["point"] == pytest.approx(0.25)
+
+
+def test_road_free_fp_rate_change_values(tmp_path):
+    out = run_contrasts(tmp_path)
+    C = out["contrasts"]
+    r = C["a/occlusion/road_free_fp_rate_change_K4_minus_K1"]
+    assert r["point"] == pytest.approx(72 / 576) and r["n_tiles"] == 1 and r["n_valid_px"] == 576
+    assert C["a/occlusion/road_free_fp_rate_change_K4_minus_K0"]["point"] == pytest.approx(96 / 576)
+    assert out["metrics"]["a/stress/K1/occlusion/box/road_free"]["counts"]["fp"] == 24
+
+
+def test_cross_model_comparison_k_per_model(tmp_path):
+    out = run_contrasts(tmp_path, models=("a", "b", "c"), control_ks={"b": 1})
+    C = out["contrasts"]
+    assert out["control_ks"] == {"a": 4, "b": 1, "c": 4}
+    # b: K1 == K0 so its gain is 0 -> contrast = main gain 1.0; c: K4 gain = main's -> 0.0
+    assert C["a_K4_minus_K0__vs__b_K1_minus_K0/occlusion/box_iou"]["point"] == pytest.approx(1.0)
+    assert C["a_K4_minus_K0__vs__c_K4_minus_K0/occlusion/box_iou"]["point"] == pytest.approx(0.0)
+    assert not any("b_K4" in k or "c_K1" in k for k in C)
+
+
+def test_comparison_k_must_be_in_ks(tmp_path):
+    with pytest.raises(ValueError, match="comparison K"):
+        run_contrasts(tmp_path, models=("a", "b"), control_ks={"b": 2})
+
+
+def test_parse_model_k_suffix():
+    assert sr.parse_model("A=/x/y:1")[2] == 1 and sr.parse_model("A=/x/y")[2] == 4
+    assert str(sr.parse_model("A=/x/y:1")[1]) == "/x/y"
+
+
+def test_clean_dir_checkpoint_mismatch_refused(tmp_path):
+    rows = make_rows(tmp_path)
+    a = tmp_path / "a"
+    _write_run(a, rows, good_preds, (0, 1, 4), (0, 1, 4), sha="ab" * 32, clean_sha="cd" * 32)
+    with pytest.raises(ValueError, match="different checkpoints"):
+        sr.analyse({"a": a}, {"a": a / "clean"}, [0, 1, 4], n_boot=5)

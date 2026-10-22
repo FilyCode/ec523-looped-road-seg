@@ -29,9 +29,10 @@ try:
     from scripts import _bootstrap
 except ImportError:
     import _bootstrap
-from common import load_manifest, write_json  # staff
+from common import load_manifest, read_json, write_json  # staff
 
-from scripts.paired_bootstrap import bootstrap_stat  # noqa: E402
+from roadseg.runlog import git_state  # noqa: E402
+from scripts.paired_bootstrap import ablation_of, bootstrap_stat, checkpoint_sha256  # noqa: E402
 
 _ = _bootstrap
 FIELDS = ["tp", "fp", "fn", "valid", "sk_true", "sk_true_hit", "sk_pred", "sk_pred_hit", "pred_px"]
@@ -109,6 +110,39 @@ def parse_named(text):
     return name, Path(d)
 
 
+def parse_model(text):
+    """NAME=DIR[:K] -> (name, Path, K); K is the step count this model is contrasted at (default 4)."""
+    name, d = parse_named(text)
+    head, sep, tail = str(d).rpartition(":")
+    if sep and tail.isdigit():
+        return name, Path(head), int(tail)
+    return name, d, 4
+
+
+def stress_checkpoint_sha256(stress_dir, ks):
+    """Checkpoint hash from staff predict's pred_stress_k{K}/run.json (first K that has one)."""
+    for k in ks:
+        f = Path(stress_dir) / f"pred_stress_k{k}" / "run.json"
+        if f.exists():
+            return read_json(f)["checkpoint_sha256"]
+    raise FileNotFoundError(f"no checkpoint_sha256 source (pred_stress_k{{K}}/run.json) in {stress_dir}")
+
+
+def provenance(stress_dir, clean_dir, ks):
+    """Per-model checkpoint/variant/ablation; refuses stress and clean dirs of different checkpoints."""
+    sha_s, sha_c = stress_checkpoint_sha256(stress_dir, ks), checkpoint_sha256(clean_dir)
+    if sha_s != sha_c:
+        raise ValueError(f"{stress_dir} (stress) and {clean_dir} (clean) have different checkpoints: "
+                         f"{sha_s[:12]} vs {sha_c[:12]}; --clean must be the same model's ordinary eval dir")
+    try:
+        ablation = ablation_of(stress_dir)
+    except FileNotFoundError:
+        ablation = None
+    report = Path(stress_dir) / "report.json"
+    variant = read_json(report).get("variant") if report.exists() else None
+    return {"checkpoint_sha256": sha_s, "variant": variant, "ablation": ablation}
+
+
 def check_same_stress(dirs):
     """Refuse unless every stress manifest.json has the same sha256; returns the sha."""
     shas = {str(d): _sha(Path(d) / "stress_data" / "manifest.json") for d in dirs}
@@ -146,9 +180,6 @@ def stress_rows(stress_dir):
 
 def tile_table(rows, stress_dir, clean_dir, ks, margin):
     """{(source, k): {id: {region: FIELDS-ordered int array}}} for source in stress/clean."""
-    for k in ks:
-        _mask_dir(stress_dir, f"pred_stress_k{k}", k)
-        _mask_dir(clean_dir, f"pred_k{k}", k)
     sources = (("stress", stress_dir, "pred_stress_k{}"), ("clean", clean_dir, "pred_k{}"))
     dirs = {(src, k): _mask_dir(base, sub.format(k), k) for k in ks for src, base, sub in sources}
     table = {key: {} for key in dirs}
@@ -217,8 +248,9 @@ def contrast(terms, metric, n_boot, seed):
     return r
 
 
-def analyse(models, cleans, ks, margin=32, n_boot=2000, seed=7, main=None):
-    """models/cleans: {name: dir}. Returns the JSON-able result."""
+def analyse(models, cleans, ks, margin=32, n_boot=2000, seed=7, main=None, control_ks=None):
+    """models/cleans: {name: dir}; control_ks: {name: K} the step count a non-main model is contrasted at
+    (default 4). Returns the JSON-able result."""
     if not models:
         raise ValueError("need at least one --model")
     if set(models) - set(cleans):
@@ -227,7 +259,12 @@ def analyse(models, cleans, ks, margin=32, n_boot=2000, seed=7, main=None):
     if need:
         raise ValueError(f"--ks must include {sorted(need)} for the E2 contrasts")
     ks = sorted(ks)
+    control_ks = {name: (control_ks or {}).get(name, 4) for name in models}
+    bad = {n: k for n, k in control_ks.items() if k not in ks}
+    if bad:
+        raise ValueError(f"comparison K of {bad} not in --ks {ks}")
     sha = check_same_stress(models.values())
+    prov = {name: provenance(models[name], cleans[name], ks) for name in models}
     rows = stress_rows(next(iter(models.values())))
     for d in models.values():
         if [r["id"] for r in stress_rows(d)] != [r["id"] for r in rows]:
@@ -235,7 +272,8 @@ def analyse(models, cleans, ks, margin=32, n_boot=2000, seed=7, main=None):
     tables = {name: tile_table(rows, models[name], cleans[name], ks, margin) for name in models}
     ids = strata_ids(rows, tables[next(iter(models))], ks)
     main = main or next(iter(models))
-    out = {"stress_manifest_sha256": sha, "ks": ks, "margin": margin, "n_boot": n_boot, "seed": seed,
+    out = {**git_state(), "provenance": prov, "control_ks": control_ks, "stress_manifest_sha256": sha,
+           "ks": ks, "margin": margin, "n_boot": n_boot, "seed": seed,
            "limitation": LIMITATION, "main": main, "models": {n: str(d) for n, d in models.items()},
            "clean": {n: str(d) for n, d in cleans.items()},
            "n_tiles": {f: {s: len(v) for s, v in ids[f].items()} for f in FAMILIES},
@@ -290,10 +328,11 @@ def analyse(models, cleans, ks, margin=32, n_boot=2000, seed=7, main=None):
         for other in models:
             if other == main:
                 continue
-            C[f"{main}_K4_minus_K0__vs__{other}_K1_minus_K0/{fam}/box_iou"] = contrast(
+            ck = control_ks[other]
+            C[f"{main}_K4_minus_K0__vs__{other}_K{ck}_minus_K0/{fam}/box_iou"] = contrast(
                 [(1, st(main, 4, fam, "road_bearing", "box")),
                  (-1, st(main, 0, fam, "road_bearing", "box")),
-                 (-1, st(other, 1, fam, "road_bearing", "box")),
+                 (-1, st(other, ck, fam, "road_bearing", "box")),
                  (1, st(other, 0, fam, "road_bearing", "box"))],
                 _metric("iou"), n_boot, seed)
     return out
@@ -301,8 +340,9 @@ def analyse(models, cleans, ks, margin=32, n_boot=2000, seed=7, main=None):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model", type=parse_named, action="append", required=True,
-                   help="NAME=run_eval out dir (stress_data/, pred_stress_k{K}/); first is the main model")
+    p.add_argument("--model", type=parse_model, action="append", required=True,
+                   help="NAME=run_eval out dir[:K] (stress_data/, pred_stress_k{K}/); first is the main"
+                        " model; K (default 4) is the step count a control is contrasted at, e.g. A=DIR:1")
     p.add_argument("--clean", type=parse_named, action="append", required=True,
                    help="NAME=the same model's ordinary eval dir (pred_k{K}/)")
     p.add_argument("--ks", default="0,1,2,4")
@@ -312,8 +352,8 @@ def main(argv=None):
     p.add_argument("--main", default=None, help="main model name (default: first --model)")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
-    res = analyse(dict(a.model), dict(a.clean), [int(k) for k in a.ks.split(",")], a.margin, a.n_boot,
-                  a.seed, a.main)
+    res = analyse({n: d for n, d, _ in a.model}, dict(a.clean), [int(k) for k in a.ks.split(",")], a.margin,
+                  a.n_boot, a.seed, a.main, {n: k for n, _, k in a.model})
     write_json(a.out, res)
     print(f"wrote {a.out}: {len(res['metrics'])} metric cells, {len(res['contrasts'])} contrasts")
     return res
