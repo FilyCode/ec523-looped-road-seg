@@ -3,7 +3,7 @@
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
        [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
-       [--variant untied]
+       [--variant untied|avgpool]
 
 --ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
 diagnostic ablations, so with an ablation other than "none" report.json has "score": null and a
@@ -15,6 +15,10 @@ K is limited to 0,1,2,4, --ablation reset-state is refused (it would reset the s
 step), and report.json records "variant", "variant_note" and "unrolled_code_sha256" (the staff
 run.json source hash covers cli/submission/ only). The output layout is the same, so
 paired_bootstrap.py and strata.py read it unchanged.
+
+--variant avgpool evaluates hypothesis E1's control (roadseg/variants.py, 16x16 average-pool answer
+tokeniser; a control, never a submission) with the looped K list; report.json records "variant_note"
+and "variant_code_sha256" (the run.json source hash does not cover roadseg/variants.py).
 """
 import argparse
 import json
@@ -36,11 +40,14 @@ from score import combine  # staff
 from roadseg import active_encoder, unrolled
 from roadseg.paths import DEV_STRESS_SEED, assert_not_staff_seed
 from roadseg.runlog import git_state
+from roadseg.variants import AvgPoolRefiner
 
 _ = _bootstrap
 ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
 DEFAULT_KS = {"looped": (0, 1, 2, 4, 6, 8), "untied": (0, 1, 2, 4)}
-BUILDS = {"looped": None, "untied": unrolled.UntiedRefiner}  # None: the staff runner's own build_refiner
+DEFAULT_KS["avgpool"] = DEFAULT_KS["looped"]
+# None: the staff runner's own build_refiner
+BUILDS = {"looped": None, "untied": unrolled.UntiedRefiner, "avgpool": AvgPoolRefiner}
 
 
 def link_inputs(manifest, dest):
@@ -100,6 +107,12 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
                                   "through the staff runner with predict.build_refiner replaced; "
                                   "submission_source_sha256 in run.json does not cover roadseg/unrolled.py")
         report["unrolled_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "unrolled.py")
+    if variant == "avgpool":
+        report["variant_note"] = ("E1 control, not a submission: 16x16 average-pool answer tokeniser "
+                                  "(roadseg/variants.py), run through the staff runner with "
+                                  "predict.build_refiner replaced; submission_source_sha256 in run.json "
+                                  "does not cover roadseg/variants.py")
+        report["variant_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "variants.py")
     inputs = link_inputs(manifest, out / "inputs")
     for k in ks:
         sec, peak = _run(checkpoint, baseline_file, inputs, out / f"pred_k{k}", k, device, loader, ablation,

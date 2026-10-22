@@ -17,6 +17,7 @@ from test_train import _Toy
 
 from roadseg import train, unrolled
 from roadseg.encoders.dinov2 import H0Head
+from roadseg.variants import AvgPoolRefiner
 from scripts import paired_bootstrap, run_eval, strata
 
 
@@ -131,38 +132,47 @@ def test_fit_end_to_end_untied(tmp_path):
     m.load_state_dict(st["model"], strict=True)
 
 
-def _untied_ckpt(path):
+_MODELS = {"untied": unrolled.UntiedRefiner, "avgpool": AvgPoolRefiner}
+
+
+def _untied_ckpt(path, variant="untied"):
     torch.manual_seed(0)
-    model = unrolled.UntiedRefiner(5)
+    model = _MODELS[variant](5)
     with torch.no_grad():
         model.readout.weight.normal_(0, 0.05)
     save_file(model.state_dict(), str(path))
     return path
 
 
-def test_run_eval_untied_on_demo(tmp_path):
+@pytest.mark.parametrize("variant", ["untied", "avgpool"])
+def test_run_eval_untied_on_demo(tmp_path, variant):
     import predict  # staff
     demo = generate(tmp_path / "demo")
-    ckpt = _untied_ckpt(tmp_path / "untied.safetensors")
+    ckpt = _untied_ckpt(tmp_path / "m.safetensors", variant)
     out = tmp_path / "out"
     rep = run_eval.evaluate_all(ckpt, demo / "model.safetensors", demo / "manifest.json", out,
-                                stress_seed=1002, device="cpu", loader=demo_loader, variant="untied")
+                                stress_seed=1002, device="cpu", loader=demo_loader, variant=variant)
+    ks = run_eval.DEFAULT_KS[variant]
     assert predict.build_refiner is build_refiner  # the patch does not leak past the run
-    assert rep["variant"] == "untied" and "not a submission" in rep["variant_note"]
-    assert set(rep["ordinary"]) == {"0", "1", "2", "4"} and rep["official"] is False
-    assert sorted(p.name for p in out.glob("pred_k*")) == ["pred_k0", "pred_k1", "pred_k2", "pred_k4"]
-    assert 0 <= rep["score"] <= 100 and rep["unrolled_code_sha256"]
+    assert rep["variant"] == variant and "not a submission" in rep["variant_note"]
+    assert set(rep["ordinary"]) == {str(k) for k in ks} and rep["official"] is False
+    assert sorted(p.name for p in out.glob("pred_k*")) == sorted(f"pred_k{k}" for k in ks)
+    assert 0 <= rep["score"] <= 100
+    if variant == "untied":
+        assert rep["unrolled_code_sha256"] and "variant_code_sha256" not in rep
+    else:
+        assert rep["variant_code_sha256"] and "unrolled_code_sha256" not in rep
     saved = json.loads((out / "report.json").read_text())
-    assert saved["variant"] == "untied" and set(saved["ordinary"]) == {"0", "1", "2", "4"}
+    assert saved["variant"] == variant and set(saved["ordinary"]) == {str(k) for k in ks}
     run4 = json.loads((out / "pred_k4" / "run.json").read_text())
-    assert run4["core_parameters"] == sum(p.numel() for p in unrolled.UntiedRefiner(5).core.parameters())
+    assert run4["core_parameters"] == sum(p.numel() for p in _MODELS[variant](5).core.parameters())
     assert all(r["core_calls"] == 4 for r in run4["images"])
     # the downstream tools read the dir unchanged
     bs = paired_bootstrap.main(["--eval-dir", str(out), "--manifest", str(demo / "manifest.json"),
                                 "--n-boot", "20", "--compare", f"{out}:4"])
     assert bs["comparisons"][0]["point"] == 0.0
     st = strata.main(["--eval-dir", str(out), "--manifest", str(demo / "manifest.json")])
-    assert st["ks"] == [0, 1, 2, 4]
+    assert st["ks"] == list(ks)
 
 
 def test_run_eval_looped_records_variant(tmp_path):
