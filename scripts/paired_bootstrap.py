@@ -50,6 +50,33 @@ def _ci(diffs):
     return [float(lo), float(hi)]
 
 
+def draw_indices(n, n_boot=2000, seed=7):
+    """The one resample draw: id-sorted tiles, (n_boot, n) indices. Every statistic that must share draws
+    (paired contrasts across K/models) is bootstrapped on these same indices."""
+    rng = np.random.default_rng(seed)
+    return rng.integers(0, n, size=(n_boot, n))
+
+
+def bootstrap_stat(counts, stat, n_boot=2000, seed=7, idx=None):
+    """Paired tile bootstrap of stat(pooled counts). counts: (n_tiles, n_fields) rows in id-sorted tile order;
+    stat: pooled 1-D counts -> float, or None when undefined. Draws on which stat is undefined are counted in
+    n_undefined; lo/hi (2.5/97.5 percentiles of the draws, as _ci) are None if any draw is undefined, and
+    point is None if the pooled statistic is. idx overrides the draws (default: draw_indices)."""
+    counts = np.asarray(counts)
+    n = len(counts)
+    if idx is None:
+        idx = draw_indices(n, n_boot, seed)
+    point = stat(counts.sum(axis=0))
+    draws = [stat(counts[i].sum(axis=0)) for i in idx]
+    n_undefined = sum(d is None for d in draws)
+    out = {"point": point, "mean": None, "lo": None, "hi": None, "n_tiles": n, "n_undefined": n_undefined}
+    if n_undefined == 0:
+        d = np.array(draws, dtype=float)
+        out["mean"] = float(d.mean())
+        out["lo"], out["hi"] = _ci(d)
+    return out
+
+
 def checkpoint_sha256(eval_dir):
     """Checkpoint hash from staff predict's pred_k4/run.json, else report.json."""
     eval_dir = Path(eval_dir)
@@ -94,8 +121,7 @@ def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=()):
     main_ks = sorted(set(KS) | {c[2] for c in compare})
     counts = {k: tile_counts(eval_dir, rows, k) for k in main_ks}
     n = len(rows)
-    rng = np.random.default_rng(seed)
-    idx = rng.integers(0, n, size=(n_boot, n))
+    idx = draw_indices(n, n_boot, seed)
     qs = {k: np.array([quality(counts[k][i].sum(axis=0)) for i in idx]) for k in main_ks}
     point = {k: quality(counts[k].sum(axis=0)) for k in main_ks}
     check_against_report(eval_dir, point)
@@ -104,8 +130,13 @@ def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=()):
            "seed": seed, "eval_dir": str(eval_dir), "manifest": str(manifest),
            "A": {str(k): point[k] for k in KS}, "limitation": LIMITATION}
     for name, hi_k, lo_k in (("A4_minus_A0", 4, 0), ("A4_minus_A1", 4, 1)):
-        d = qs[hi_k] - qs[lo_k]
-        out[name] = {"point": point[hi_k] - point[lo_k], "mean": float(d.mean()), "ci95": _ci(d)}
+        f = len(FIELDS)
+
+        def diff(a, f=f):
+            return quality(a[:f]) - quality(a[f:])
+
+        r = bootstrap_stat(np.hstack([counts[hi_k], counts[lo_k]]), diff, n_boot, seed, idx=idx)
+        out[name] = {"point": r["point"], "mean": r["mean"], "ci95": [r["lo"], r["hi"]]}
     if compare:
         out["comparisons"] = [compare_run(eval_dir, rows, idx, qs, point, *c) for c in compare]
     return out
