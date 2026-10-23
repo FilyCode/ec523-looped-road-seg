@@ -1,0 +1,54 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_stresscb
+#$ -l h_rt=02:00:00
+#$ -pe omp 8
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Control B (cap 16) predictions on the dev stress set at ordinary-K stress K (default 0:1:2), scored by staff evaluate.py.
+# run_eval_capb.py only produces stress K=4; E2 needs K<4. Reuses stress_data/ written by that eval (KL-087).
+# Submit from the main repo root (-cwd); REPO overrides (default: the submission directory).
+# usage: qsub -v CKPT=$TEAM/runs/refiner_v1_capb_s11/refiner_ema.safetensors,OUT=$TEAM/runs/refiner_v1_capb_s11/eval_dev,WT=/projectnb/ec523kb/students/phitro/worktrees/rocio-db806d6 scripts/qsub/stress_capb.qsub
+# required: CKPT (B checkpoint, cap buffer must be 16.0), OUT (existing run_eval_capb out dir with stress_data/), WT (B worktree)
+# optional: KS (colon list, default 0:1:2), REPO
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${CKPT:?set CKPT}" "${OUT:?set OUT}" "${WT:?set WT}"
+REPO=${REPO:-$PWD}
+KS=${KS:-0:1:2}
+[ -f "$REPO/roadseg/active_encoder.py" ] || { echo "REPO=$REPO is not the repo root" >&2; exit 2; }
+[ -d "$OUT/stress_data/images" ] && [ -f "$OUT/stress_data/manifest.json" ] || { echo "no stress_data/ in $OUT" >&2; exit 2; }
+[ -f "$WT/scripts/run_predict_capb.py" ] || { echo "WT=$WT has no scripts/run_predict_capb.py" >&2; exit 2; }
+# 1. checkpoint must be Control B (cap == 16.0)
+$PY -c "
+import sys
+from safetensors.torch import load_file
+c = load_file(sys.argv[1]).get('cap')
+assert c is not None and float(c) == 16.0, f'cap buffer is {c}, expected 16.0'
+print('cap =', float(c))" "$CKPT"
+# 2. refuse on existing outputs, before any work
+for K in ${KS//:/ }; do
+  [ ! -e "$OUT/pred_stress_k$K" ] || { echo "refusing: $OUT/pred_stress_k$K exists" >&2; exit 3; }
+done
+BASE=$(cd "$REPO" && $PY -c "import sys;sys.path[:0]=['.'];from roadseg import active_encoder as a;print(a.BASELINE_FILE)")
+# 3. provenance
+WT_HEAD=$(git -C "$WT" rev-parse HEAD)
+WT_DIRTY=$(git -C "$WT" status --porcelain | wc -l)
+SRC_HASH=$(cd "$WT" && $PY -c "import sys;sys.path[:0]=['scripts'];import run_predict_capb as m;print(m.source_hash())")
+$PY -c "
+import json, sys
+k = sys.argv[1:]
+json.dump(dict(ks=[int(x) for x in k[0].split(':')], worktree=k[1], worktree_head=k[2], worktree_dirty_count=int(k[3]),
+               submission_rrquiroz_source_sha256=k[4], checkpoint=k[5], baseline=k[6]),
+          open(k[7], 'w'), indent=2)" "$KS" "$WT" "$WT_HEAD" "$WT_DIRTY" "$SRC_HASH" "$CKPT" "$BASE" "$OUT/stress_capb_provenance.json"
+for K in ${KS//:/ }; do
+  (cd "$WT" && $PY scripts/run_predict_capb.py --checkpoint "$CKPT" --baseline "$BASE" \
+      --input "$OUT/stress_data/images" --output "$OUT/pred_stress_k$K" --steps "$K" --device cuda --ablation none)
+  (cd "$REPO/cli" && $PY evaluate.py --manifest "$OUT/stress_data/manifest.json" --predictions "$OUT/pred_stress_k$K" \
+      --output "$OUT/eval_stress_k$K.json")
+  rm -rf "$OUT/pred_stress_k$K/probabilities"   # keep masks and run.json
+done
