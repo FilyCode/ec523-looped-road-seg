@@ -162,3 +162,81 @@ proven wrong. This amends D006 and the `CLAUDE.md` rule, which said "before it r
 in git (a warning stands above the commands in `docs/GETTING_STARTED.md` §7; no code guard, owner
 choice). Any report that calls the predictions pre-registered states that they came after training but
 before evaluation (KL-077).
+
+## D010 — New refiner arms are LoopRefiner subclasses; control B keeps its own scripts (2026-10-22)
+
+**Decision**: The E1 average-pooling arm is `roadseg/variants.py:AvgPoolRefiner`, a `LoopRefiner` subclass
+that changes only the answer tokeniser (`avg_pool2d(tanh(y/4), 16)` → `Linear(1, 192)`; 48,960 fewer
+parameters). It is selected by config `"variant": "avgpool"` (`roadseg/unrolled.py:builder`) and by
+`scripts/run_eval.py --variant avgpool`, and runs through the unchanged staff runner by replacing
+`predict.build_refiner` (the control C pattern). Control B is trained and evaluated with Rocio's own scripts
+(`train_refiner_capb.py`, `run_eval_capb.py`, `run_predict_capb.py`) at the pinned commit `db806d6`, with an
+assert that the checkpoint holds `cap` = 16.0 and her `source_hash()` recorded.
+
+**Why**: One train/eval path for every arm keeps report fields uniform for `paired_bootstrap`, `strata`,
+`stress_regions` and `width_recall`; the subclass is 30 lines and tested for prefix bit-exactness, one core
+call per step and within-token invariance (`tests/test_variants.py`). B was already written, GPU-checked
+and trained (job 8250419) through its own scripts.
+
+**Alternatives**: a copied submission package with a `sys.modules` redirect (B's pattern; rejected for E1:
+duplicates the refiner and the eval script); a `CapRefiner` copy of B for the shared path (rejected in plan
+critique: ~70 lines plus an equivalence test for one run).
+
+**Consequences / open points**: Two eval paths exist (run_eval vs run_eval_capb), KL-087. Revisit if B
+needs more tooling than those two scripts.
+
+## D011 — E1 width instruments (2026-10-22)
+
+**Decision**: GT road = label 3, valid = label ≠ 0, prediction = staff mask ∧ valid (as
+`cli/metrics.py:image_counts`). On the Zhang skeleton of GT road, `w2 = 2·EDT(GT road)`. For straight
+roads `w2 = w` (even w) or `w + 1` (odd w), so 15- and 16-px roads both read 16. Bins: narrow `w2 ≤ 16`
+(at most one 16-px token wide), wide `w2 > 16` (`--narrow-max`). Per bin: staff hit rule (bins sum
+exactly to `skeleton_recall_hits`), a 2-px tolerant hit, and on narrow hit pixels the width ratio
+`Σ 2·EDT(pred) / Σ w2`. Pixel IoU and clDice use staff `summarize`; width-bin pools that are empty are
+`None`. Seeds 11, 12, 13 per arm. Implemented in `scripts/width_recall.py`.
+
+**Why**: Staff-rule recall alone cannot see geometry: a prediction that fills whole 16-px tokens still
+hits every narrow centreline (plan critique, domain finding F1); the width ratio and tolerant recall
+expose it. The bin edge follows the token stride.
+
+**Alternatives**: `w2 < 16` (puts 15-px roads in "wide"); narrow-bin skeleton precision (deferred, KL-082).
+
+**Consequences / open points**: The edge is design-specific (token stride 16); revisit if the encoder
+stride changes (staff encoder, Nov 2). Roads running along a tile edge read +2 px (KL-086).
+
+## D012 — E2 regions and stress inputs (2026-10-22)
+
+**Decision**: Stress inputs are staff `make_stress` for the dev manifest and seed 1002, generated in each
+`run_eval` out dir; analyses refuse dirs whose stress `manifest.json` sha256 differ. Regions: `box` =
+`rectangle_xywh`; `affected` = box grown by 32 px (2 tokens), clipped to the tile; `outside` = valid px not
+in `affected`. Region clDice: skeletons on the full tile, counts inside the region, staff ratio convention.
+Road-bearing box = GT road inside `box`; road-free = no GT road inside `affected`. FP rate = predicted road
+px / valid px in `box`. Blur has no rectangle in `make_stress`, so blur is reported whole-tile only.
+Locality is also measured as a difference-in-differences against the clean prediction of the same tile
+and region. Each control is compared at its own K (`--model NAME=DIR[:K]`; A at K=1). Implemented in
+`scripts/stress_regions.py`.
+
+**Why**: Raw in-box gain is confounded by headroom (the occluded box starts near zero); the clean
+reference removes that (plan critique, domain F4). Full-tile skeletons avoid crop artefacts.
+
+**Alternatives**: a single shared stress dir (dropped: `run_eval` already generates identical sets per
+seed); cropped-region clDice (rejected: skeleton artefacts at the crop border).
+
+**Consequences / open points**: Road-bearing occlusion boxes are few: 56/370 (shadow 141/372), so
+intervals are wide. Single stress seed (KL-081). Revisit the 32-px margin if the token stride changes.
+
+## D013 — Paired contrasts and seed rule (2026-10-22)
+
+**Decision**: Paired tile bootstrap, 2000 draws, seed 7, the same draw order as
+`scripts/paired_bootstrap.py` (`bootstrap_stat`); pooled counts; 2.5/97.5 percentiles; draws where the
+statistic is undefined are counted (`n_undefined`) and the interval is `None` if any. E1 pairs seeds by
+number (main s11 ↔ avgpool s11, …): per-seed D_s with tile interval, mean of D_s, and the sign rule
+"all three D_s > 0". One-seed arms (B, E2 models) get tile-only intervals, conditional on one training run.
+
+**Why**: Three seeds are too few for a two-level (seed then tile) bootstrap to be honest; per-seed values
+plus a sign rule show seed spread directly.
+
+**Alternatives**: hierarchical bootstrap (deferred, KL-079); block bootstrap for spatial correlation
+(deferred, KL-004/KL-080).
+
+**Consequences / open points**: Revisit if a reviewer or the E1 text requires a single pooled interval.
