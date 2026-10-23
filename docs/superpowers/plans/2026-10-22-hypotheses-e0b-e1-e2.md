@@ -175,7 +175,7 @@ only when ordinary K 1, 2, 4 and stress K 4 are all present and ablation is none
   `run_eval` out dirs; `--clean` = the same model's ordinary eval dir). Output per model × K × family × region ×
   {road_bearing, road_free}: IoU, precision, recall, clDice, FP count/rate (road-free), n boxes. Contrasts with CIs:
   occlusion box IoU gain K4−K0 and K4−K1; locality DiD (box gain − outside gain) and clean-referenced DiD;
-  road-free FP-rate change K4−K1; cross-model (main K4−K0 vs control K1−K0, same tiles). Per-box gains listed.
+  road-free FP-rate change K4−K1; cross-model (main K4−K0 vs each control's own comparison K minus K0, same tiles; `--model NAME=DIR[:K]`). Per-box gains listed.
 - [ ] **Step 1: failing tests:** `test_bootstrap_stat_matches_bootstrap` (A4−A0 equal to existing `bootstrap` on the
   demo eval dir); `test_constant_stat_ci_collapses`; `test_undefined_draws_counted`; synthetic 64×64:
   `test_rect_at_edge_clipped`; `test_road_free_box_precision_none_fp_rate_exact`; `test_region_cldice_full_tile_skeleton`
