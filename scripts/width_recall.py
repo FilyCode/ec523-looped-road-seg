@@ -8,21 +8,26 @@ skeleton pixel (straight road of width w: w2 = w for even w, w+1 for odd w). Bin
 (16), wide = w2 > --narrow-max. Per bin: sk (skeleton px), hit (skeleton px on the prediction; the staff
 rule, bins sum to staff skeleton_recall_hits), hit2 (prediction within 2 px: binary_dilation(pred, disk(2))).
 Width ratio = sum of 2*EDT(pred) over narrow hit px / sum of w2 over the same px (1 = right width).
-Every undefined value is None in the JSON (never 1.0; the staff `ratio` convention is not used).
-EDT treats the tile edge as foreground, for GT and prediction alike.
+Width-bin metrics that are undefined (empty pool) are None in the JSON, never 1.0. Pixel IoU and clDice are
+the staff `summarize` values from staff Counts (staff `ratio` convention: an empty pool gives 1.0, clDice
+0.0 for an empty prediction on a road tile), None only with no valid pixels. EDT treats the tile edge as
+foreground, for GT and prediction alike.
 
-Arms: --arm NAME=DIR[,DIR...] (exactly two for the contrasts, first = arm1). Dirs are paired by position
-(position = training seed, e.g. s11,s12,s13 as given); unequal counts are refused. Contrasts per seed pair
-(D013: paired tile bootstrap, 2000 draws, seed 7, one shared draw per contrast, pooled counts, 2.5/97.5
-percentiles, None CI if any draw is undefined): D_* = (arm1 K_hi - arm1 K_lo) - (arm2 K_hi - arm2 K_lo)
-for narrow recall, narrow tolerant recall, IoU, clDice (K_lo=1, K_hi=4); K1 arm difference (arm1 - arm2 at
-K=1); with --ablation-arm NAME=DIR,... (reset-state evals of the same models) the interaction
-(clDice(normal K4) - clDice(reset K4)) for arm2 minus arm1. Then mean over seeds and the sign rule
-"all seeds > 0". Tile bootstrap only; training-seed variability is shown by the per-seed values.
+Arms: --arm NAME=DIR[,DIR...], exactly two, first = arm1. Each dir's report.json gives `variant` and
+`train_run` -> run.json config.seed; dirs are paired across arms by that seed (any order; results are labelled
+s<seed>); unequal seed sets, a mixed-variant arm, two arms of one variant, a missing train_run, or variants
+other than arm1 looped / arm2 avgpool (override: --expect-variants V1,V2) are refused. Contrasts per seed
+(D013: paired tile bootstrap, 2000 draws, seed 7, one shared draw per tile set, pooled counts, 2.5/97.5
+percentiles, None CI if any draw is undefined): per arm, the K1->K4 gain of narrow recall, narrow tolerant
+recall, IoU, clDice; D_* = arm1 gain - arm2 gain; K1 arm difference (arm1 - arm2); with --ablation-arm
+NAME=DIR,... (reset-state evals of the same models, paired to the normal dir of the same seed) per-arm
+clDice loss at K4 (normal - reset) and the interaction (arm2 loss - arm1 loss). Then mean over seeds and the
+sign rule "all seeds > 0". Tile bootstrap only; training-seed variability is shown by the per-seed values.
 Usage: width_recall.py --arm main=D1,D2,D3 --arm avgpool=E1,E2,E3 --ks 1,4
        [--ablation-arm main=R1,R2,R3 --ablation-arm avgpool=S1,S2,S3] --manifest dev.json --out OUT.json
 """
 import argparse
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -34,7 +39,8 @@ try:
     from scripts import _bootstrap
 except ImportError:
     import _bootstrap
-from common import load_manifest, write_json  # staff
+from common import load_manifest, read_json, write_json  # staff
+from metrics import Counts, image_counts, summarize  # staff
 
 from roadseg.runlog import git_state  # noqa: E402
 from scripts import paired_bootstrap as pb  # noqa: E402
@@ -81,17 +87,18 @@ def _div(a, b):
 
 
 def metrics(v):
-    """Pooled FIELDS-ordered vector -> metrics; None where the pool is empty."""
+    """Pooled FIELDS-ordered vector -> metrics. Width-bin metrics are None where the pool is empty (D011);
+    iou and cldice are the staff summarize values (staff `ratio` convention: empty pools give 1.0, clDice 0.0
+    for an empty prediction on a road tile), None only when there are no valid pixels."""
     g = lambda f: float(v[IX[f]])  # noqa: E731
-    p = _div(g("skeleton_precision_hits"), g("predicted_skeleton"))
-    r = _div(g("skeleton_recall_hits"), g("true_skeleton"))
-    cl = None if p is None or r is None else (2 * p * r / (p + r) if p + r else 0.0)
+    staff = Counts(**{f: int(v[IX[f]]) for f in pb.FIELDS})
+    s = summarize(staff) if staff.valid else {"road_iou": None, "cldice": None}
     return {"narrow_recall": _div(g("narrow_hit"), g("narrow_sk")),
             "narrow_recall_tol": _div(g("narrow_hit2"), g("narrow_sk")),
             "narrow_width_ratio": _div(g("narrow_w2_pred_sum"), g("narrow_w2_true_sum")),
             "wide_recall": _div(g("wide_hit"), g("wide_sk")),
             "wide_recall_tol": _div(g("wide_hit2"), g("wide_sk")),
-            "iou": _div(g("intersection"), g("union")), "cldice": cl}
+            "iou": s["road_iou"], "cldice": s["cldice"]}
 
 
 def cell(arr):
@@ -129,28 +136,55 @@ def _check_ablation(eval_dir, want):
         raise ValueError(f"{eval_dir}: ablation {got!r}, but this role needs {want!r}")
 
 
-def _sk_cache(rows):
-    out = []
+def dir_info(eval_dir):
+    """{variant, seed, checkpoint_sha256, ablation} of an eval dir; the seed comes from report.json
+    train_run -> that run.json config.seed. A missing or unreadable link is an error naming the dir."""
+    d = Path(eval_dir)
+    try:
+        report = read_json(d / "report.json")
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{d}: report.json unreadable ({e})") from e
+    variant = report.get("variant")
+    if not variant:
+        raise ValueError(f"{d}: report.json has no variant")
+    run = report.get("train_run")
+    if not run:
+        raise ValueError(f"{d}: report.json has no train_run (rerun run_eval with --train-run); "
+                         "seed pairing needs the training seed")
+    try:
+        seed = int(read_json(Path(run))["config"]["seed"])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"{d}: train_run {run} unreadable or lacks config.seed ({e!r})") from e
+    return {"dir": str(d), "variant": variant, "seed": seed, "checkpoint_sha256": checkpoint_sha256(d),
+            "ablation": ablation_of(d)}
+
+
+def _by_seed(name, dirs, role):
+    infos = [dir_info(d) for d in dirs]
+    seeds = [i["seed"] for i in infos]
+    if len(set(seeds)) != len(seeds):
+        raise ValueError(f"{role} arm {name}: duplicate training seeds {sorted(seeds)} in "
+                         f"{[str(d) for d in dirs]}")
+    return {i["seed"]: i for i in infos}
+
+
+def collect(tasks, rows, narrow_max):
+    """tasks: [(key, eval_dir, ks)] -> {key: {k: (n_tiles, len(FIELDS)) float64}}. One pass per tile: the
+    label is read and skeletonised once, each mask once; nothing dense is kept between tiles."""
+    out = {key: {k: [] for k in ks} for key, _, ks in tasks}
     for r in rows:
         with Image.open(r["label"]) as im:
-            out.append(np.asarray(im))
-    return out
-
-
-def dir_table(eval_dir, rows, labels, sks, ks, narrow_max):
-    """{k: (n_tiles, len(FIELDS)) float64 counts in id-sorted tile order}."""
-    out = {}
-    for k in ks:
-        staff = pb.tile_counts(eval_dir, rows, k)
-        wid = []
-        for r, lab, sk in zip(rows, labels, sks, strict=True):
-            with Image.open(Path(eval_dir) / f"pred_k{k}" / "masks" / f"{r['id']}.png") as im:
-                m = np.asarray(im)
-            c = tile_counts(m, lab, narrow_max, sk)
-            wid.append([c[f] for f in WIDTH_FIELDS])
-        out[k] = np.hstack([np.asarray(wid, dtype=np.float64).reshape(len(rows), len(WIDTH_FIELDS)),
-                            staff.astype(np.float64)])
-    return out
+            lab = np.asarray(im)
+        sk_w2 = skeleton_w2(lab)
+        for key, d, ks in tasks:
+            for k in ks:
+                with Image.open(Path(d) / f"pred_k{k}" / "masks" / f"{r['id']}.png") as im:
+                    m = np.asarray(im) > 0  # staff mask = (prob >= 0.5) * 255
+                c = tile_counts(m, lab, narrow_max, sk_w2)
+                st = asdict(image_counts(m.astype(np.float32), lab))
+                out[key][k].append([c[f] for f in WIDTH_FIELDS] + [st[f] for f in pb.FIELDS])
+    return {key: {k: np.asarray(v, dtype=np.float64).reshape(len(rows), len(FIELDS)) for k, v in t.items()}
+            for key, t in out.items()}
 
 
 def contrast(terms, n_boot, seed, idx):
@@ -178,88 +212,100 @@ def sign_summary(per_seed):
             "state": "all_positive" if all(p > 0 for p in pts) else "not_all_positive", "n_seeds": len(pts)}
 
 
-def analyse(arms, manifest, ks, ablation_arms=None, narrow_max=16, n_boot=2000, seed=7, k_lo=1, k_hi=4):
-    """arms/ablation_arms: {name: [dir, ...]} (position = training seed). Returns the JSON-able result."""
+def analyse(arms, manifest, ks, ablation_arms=None, narrow_max=16, n_boot=2000, seed=7, k_lo=1, k_hi=4,
+            expect_variants=("looped", "avgpool")):
+    """arms/ablation_arms: {name: [dir, ...]}; dirs are paired by training seed (report.json train_run ->
+    run.json config.seed), in any order. arm1 = first arm, must be variant expect_variants[0], arm2 the second
+    variant. Returns the JSON-able result; results are labelled s<seed>."""
     ablation_arms = ablation_arms or {}
     if len(arms) != 2:
         raise ValueError(f"contrasts need exactly two arms, got {sorted(arms)}")
     a1, a2 = list(arms)
-    counts = {len(v) for v in arms.values()}
-    if len(counts) != 1:
-        raise ValueError(f"arms have unequal numbers of dirs (paired by position = seed): "
-                         f"{ {n: len(v) for n, v in arms.items()} }")
-    n_seeds = counts.pop()
     ks = sorted(set(ks))
     if not {k_lo, k_hi} <= set(ks):
         raise ValueError(f"--ks must include {k_lo} and {k_hi}, got {ks}")
-    if ablation_arms:
-        if set(ablation_arms) != set(arms):
-            raise ValueError(f"--ablation-arm names {sorted(ablation_arms)} must equal arm names "
-                             f"{sorted(arms)}")
-        if any(len(v) != n_seeds for v in ablation_arms.values()):
-            raise ValueError("--ablation-arm dir counts must equal the arm dir counts (paired by position)")
+    if ablation_arms and set(ablation_arms) != set(arms):
+        raise ValueError(f"--ablation-arm names {sorted(ablation_arms)} must equal arm names {sorted(arms)}")
     rows = sorted(load_manifest(manifest), key=lambda r: r["id"])
-    for dirs in arms.values():
-        for d in dirs:
-            _check_ablation(d, NORMAL)
-            _check_masks(d, ks, rows)
-    for name, dirs in ablation_arms.items():
-        for s, d in enumerate(dirs):
-            _check_ablation(d, RESET)
-            _check_masks(d, (k_hi,), rows)
-            if checkpoint_sha256(d) != checkpoint_sha256(arms[name][s]):
-                raise ValueError(f"{d}: checkpoint differs from its normal pair {arms[name][s]} "
-                                 f"({name} position {s}); the reset-state dir must evaluate the same model")
-    labels = _sk_cache(rows)
-    sks = [skeleton_w2(lab) for lab in labels]
-    tab = {}
-    for name, dirs in arms.items():
-        for s, d in enumerate(dirs):
-            tab[("normal", name, s)] = dir_table(d, rows, labels, sks, ks, narrow_max)
-    for name, dirs in ablation_arms.items():
-        for s, d in enumerate(dirs):
-            tab[("reset", name, s)] = dir_table(d, rows, labels, sks, [k_hi], narrow_max)
-    prov = {f"{role}/{name}/{s}": {"dir": str(d), "checkpoint_sha256": checkpoint_sha256(d),
-                                   "ablation": ablation_of(d)}
-            for role, group in (("normal", arms), ("reset", ablation_arms)) for name, dirs in group.items()
-            for s, d in enumerate(dirs)}
+    info = {("normal", n): _by_seed(n, v, "normal") for n, v in arms.items()}
+    info.update({("reset", n): _by_seed(n, v, "reset-state") for n, v in ablation_arms.items()})
+    seeds = sorted(info[("normal", a1)])
+    for (role, n), per in info.items():
+        if sorted(per) != seeds:
+            raise ValueError(f"{role} arm {n} has training seeds {sorted(per)}, but {a1} has {seeds}; "
+                             "arms must cover the same seed set")
+    variants = {}
+    for n in arms:
+        vs = {i["variant"] for role in ("normal", "reset") if (role, n) in info
+              for i in info[(role, n)].values()}
+        if len(vs) != 1:
+            raise ValueError(f"arm {n} mixes variants {sorted(vs)}")
+        variants[n] = vs.pop()
+    if variants[a1] == variants[a2]:
+        raise ValueError(f"arms {a1} and {a2} are both variant {variants[a1]!r}")
+    if (variants[a1], variants[a2]) != tuple(expect_variants):
+        raise ValueError(f"arm1 {a1} is {variants[a1]!r}, arm2 {a2} is {variants[a2]!r}; expected "
+                         f"{tuple(expect_variants)} (arm order sets the sign of every contrast; "
+                         "--expect-variants overrides)")
+    for (role, n), per in info.items():
+        for sd, i in per.items():
+            _check_ablation(i["dir"], NORMAL if role == "normal" else RESET)
+            _check_masks(i["dir"], ks if role == "normal" else (k_hi,), rows)
+            if role == "reset" and i["checkpoint_sha256"] != info[("normal", n)][sd]["checkpoint_sha256"]:
+                raise ValueError(f"{i['dir']}: checkpoint differs from its normal pair "
+                                 f"{info[('normal', n)][sd]['dir']} ({n} seed {sd}); the reset-state dir "
+                                 "must evaluate the same model")
+    tasks = [((role, n, sd), i["dir"], ks if role == "normal" else [k_hi])
+             for (role, n), per in info.items() for sd, i in per.items()]
+    tab = collect(tasks, rows, narrow_max)
     domains = [ALL] + sorted({r["domain"] for r in rows})
     sel = {dom: np.array([dom == ALL or r["domain"] == dom for r in rows]) for dom in domains}
-    out = {**git_state(), "provenance": prov, "arms": {n: [str(d) for d in v] for n, v in arms.items()},
-           "ablation_arms": {n: [str(d) for d in v] for n, v in ablation_arms.items()},
-           "manifest": str(manifest), "ks": ks, "narrow_max": narrow_max, "n_boot": n_boot, "seed": seed,
-           "k_lo": k_lo, "k_hi": k_hi, "n_tiles": len(rows), "limitation": LIMITATION,
-           "metrics": {}, "contrasts": {}, "summary": {}}
-    for (role, name, s), t in tab.items():
+    out = {**git_state(), "provenance": {f"{role}/{n}/s{sd}": i for (role, n), per in info.items()
+                                         for sd, i in per.items()},
+           "variants": variants, "seeds": seeds, "manifest": str(manifest), "ks": ks,
+           "narrow_max": narrow_max,
+           "n_boot": n_boot, "seed": seed, "k_lo": k_lo, "k_hi": k_hi, "n_tiles": len(rows),
+           "limitation": LIMITATION, "metrics": {}, "contrasts": {}, "summary": {}}
+    for (role, n, sd), t in tab.items():
         for k, arr in t.items():
             for dom in domains:
-                out["metrics"][f"{role}/{name}/{s}/K{k}/{dom}"] = cell(arr[sel[dom]])
+                out["metrics"][f"{role}/{n}/s{sd}/K{k}/{dom}"] = cell(arr[sel[dom]])
+    gain_metrics = ("narrow_recall", "narrow_recall_tol", "iou", "cldice")
     for dom in domains:
         idx = draw_indices(int(sel[dom].sum()), n_boot, seed)
 
-        def g(role, name, s, k, dom=dom):
-            return tab[(role, name, s)][k][sel[dom]]
+        def g(role, n, sd, k, dom=dom):
+            return tab[(role, n, sd)][k][sel[dom]]
 
         per = {}
-        for s in range(n_seeds):
+        for sd in seeds:
             c = {}
-            for metric in ("narrow_recall", "narrow_recall_tol", "iou", "cldice"):
+            for n in arms:  # per-arm gains and reset-state loss, on the same draws as the contrasts
+                for metric in gain_metrics:
+                    c[f"{n}/gain_{metric}_K{k_hi}_minus_K{k_lo}"] = contrast(
+                        [(1, g("normal", n, sd, k_hi), metric), (-1, g("normal", n, sd, k_lo), metric)],
+                        n_boot, seed, idx)
+                if ablation_arms:
+                    c[f"{n}/reset_cldice_loss_K{k_hi}"] = contrast(
+                        [(1, g("normal", n, sd, k_hi), "cldice"), (-1, g("reset", n, sd, k_hi), "cldice")],
+                        n_boot, seed, idx)
+            for metric in gain_metrics:
                 c[f"D_{metric}_K{k_hi}_minus_K{k_lo}"] = contrast(
-                    [(1, g("normal", a1, s, k_hi), metric), (-1, g("normal", a1, s, k_lo), metric),
-                     (-1, g("normal", a2, s, k_hi), metric), (1, g("normal", a2, s, k_lo), metric)],
+                    [(1, g("normal", a1, sd, k_hi), metric), (-1, g("normal", a1, sd, k_lo), metric),
+                     (-1, g("normal", a2, sd, k_hi), metric), (1, g("normal", a2, sd, k_lo), metric)],
                     n_boot, seed, idx)
             for metric in ("narrow_recall", "iou", "cldice"):
                 c[f"K{k_lo}_diff_{metric}"] = contrast(
-                    [(1, g("normal", a1, s, k_lo), metric), (-1, g("normal", a2, s, k_lo), metric)],
+                    [(1, g("normal", a1, sd, k_lo), metric), (-1, g("normal", a2, sd, k_lo), metric)],
                     n_boot, seed, idx)
             if ablation_arms:
                 c[f"reset_interaction_cldice_loss_K{k_hi}"] = contrast(
-                    [(1, g("normal", a2, s, k_hi), "cldice"), (-1, g("reset", a2, s, k_hi), "cldice"),
-                     (-1, g("normal", a1, s, k_hi), "cldice"), (1, g("reset", a1, s, k_hi), "cldice")],
+                    [(1, g("normal", a2, sd, k_hi), "cldice"), (-1, g("reset", a2, sd, k_hi), "cldice"),
+                     (-1, g("normal", a1, sd, k_hi), "cldice"), (1, g("reset", a1, sd, k_hi), "cldice")],
                     n_boot, seed, idx)
             for key, r in c.items():
                 per.setdefault(key, []).append(r)
-                out["contrasts"][f"{dom}/seed{s}/{key}"] = r
+                out["contrasts"][f"{dom}/s{sd}/{key}"] = r
         for key, rs in per.items():
             if key.startswith("D_") or key.startswith("reset_interaction"):
                 out["summary"][f"{dom}/{key}"] = sign_summary(rs)
@@ -274,18 +320,20 @@ def analyse(arms, manifest, ks, ablation_arms=None, narrow_max=16, n_boot=2000, 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--arm", type=parse_named, action="append", required=True,
-                   help="NAME=DIR[,DIR...] ordinary eval dirs, paired across arms by position = seed")
+                   help="NAME=DIR[,DIR...] ordinary eval dirs, paired across arms by training seed")
     p.add_argument("--ablation-arm", type=parse_named, action="append", default=[],
-                   help="NAME=DIR[,DIR...] reset-state eval dirs of the same models, same order")
+                   help="NAME=DIR[,DIR...] reset-state eval dirs of the same models (paired by seed)")
     p.add_argument("--ks", default="1,4")
     p.add_argument("--narrow-max", type=int, default=16)
     p.add_argument("--manifest", type=Path, required=True)
+    p.add_argument("--expect-variants", default="looped,avgpool",
+                   help="variants of arm1,arm2 (arm order sets the sign of every contrast)")
     p.add_argument("--n-boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
     res = analyse(dict(a.arm), a.manifest, [int(k) for k in a.ks.split(",")], dict(a.ablation_arm) or None,
-                  a.narrow_max, a.n_boot, a.seed)
+                  a.narrow_max, a.n_boot, a.seed, expect_variants=tuple(a.expect_variants.split(",")))
     write_json(a.out, res)
     print(f"wrote {a.out}: {len(res['metrics'])} metric cells, {len(res['contrasts'])} contrasts")
     for key, s in res["summary"].items():

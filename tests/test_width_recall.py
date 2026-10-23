@@ -1,8 +1,9 @@
 import json
+from functools import reduce
 
 import numpy as np
 import pytest
-from metrics import image_counts  # staff
+from metrics import image_counts, summarize  # staff
 from PIL import Image
 from skimage.morphology import skeletonize
 
@@ -84,25 +85,27 @@ def test_no_road_tile():
 # ---- CLI-level fixtures -------------------------------------------------------------------------------
 
 N_TILES = 4
+VAR = {"x": "looped", "y": "avgpool"}
+GT = lambda k, lab: lab == 3  # noqa: E731
 
 
-def make_manifest(tmp_path):
+def make_manifest(tmp_path, width=6):
     (tmp_path / "labels").mkdir(parents=True, exist_ok=True)
     rows = []
     for i in range(N_TILES):
-        lab = band(6, r0=30 + 4 * i)
+        lab = band(width, r0=30 + 4 * i)
         f = tmp_path / "labels" / f"t{i}.png"
         Image.fromarray(lab).save(f)
         rows.append({"id": f"{'rural' if i % 2 else 'urban'}/t{i}", "image": str(f), "label": str(f),
-                     "domain": "rural" if i % 2 else "urban",
-                     "condition": "ordinary"})
+                     "domain": "rural" if i % 2 else "urban", "condition": "ordinary"})
     m = tmp_path / "manifest.json"
     m.write_text(json.dumps(rows))
     return m, rows
 
 
-def write_eval(root, rows, preds, ablation="none", sha="ab" * 32, ks=(1, 4)):
-    """preds(k, lab) -> bool mask written as the staff mask."""
+def write_eval(root, rows, preds, ablation="none", sha="ab" * 32, ks=(1, 4), variant="looped", seed=11,
+               train_run=True):
+    """preds(k, lab) -> bool mask written as the staff mask; report.json links to a run.json with the seed."""
     for k in ks:
         for r in rows:
             with Image.open(r["label"]) as im:
@@ -110,8 +113,11 @@ def write_eval(root, rows, preds, ablation="none", sha="ab" * 32, ks=(1, 4)):
             f = root / f"pred_k{k}" / "masks" / f"{r['id']}.png"
             f.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(preds(k, lab).astype(np.uint8) * 255).save(f)
-    (root / "report.json").write_text(json.dumps({"ablation": ablation, "variant": "looped",
-                                                  "checkpoint_sha256": sha}))
+    report = {"ablation": ablation, "variant": variant, "checkpoint_sha256": sha}
+    if train_run:
+        (root / "run.json").write_text(json.dumps({"config": {"seed": seed}}))
+        report["train_run"] = str(root / "run.json")
+    (root / "report.json").write_text(json.dumps(report))
     return root
 
 
@@ -121,100 +127,163 @@ def cut(lab, c):
     return p
 
 
+def two_arms(tmp_path, rows, gain=None, seeds=(11, 12, 13), variants=VAR):
+    """x/y arms, one dir per seed; K1 predicts cols < 40, K4 cols < 40 + gain[arm][i]."""
+    gain = gain or {"x": [40] * len(seeds), "y": [0] * len(seeds)}
+    def pred(g):
+        return lambda k, lab: cut(lab, 40 if k == 1 else 40 + g)
+
+    return {n: [write_eval(tmp_path / f"{n}{sd}", rows, pred(gain[n][i]), variant=variants[n], seed=sd,
+                           sha=f"{n}{sd}" * 8) for i, sd in enumerate(seeds)] for n in ("x", "y")}
+
+
 def test_missing_k_errors(tmp_path):
     m, rows = make_manifest(tmp_path)
-    a = write_eval(tmp_path / "a", rows, lambda k, lab: lab == 3, ks=(1,))
-    b = write_eval(tmp_path / "b", rows, lambda k, lab: lab == 3)
+    a = write_eval(tmp_path / "a", rows, GT, ks=(1,))
+    b = write_eval(tmp_path / "b", rows, GT, variant="avgpool")
     with pytest.raises(FileNotFoundError, match=r"a.*K=4") as e:
         wr.analyse({"x": [a], "y": [b]}, m, [1, 4], n_boot=5)
     assert str(a) in str(e.value)
 
 
-def test_unequal_arm_counts_and_ablation_role_refused(tmp_path):
+def test_ablation_role_refused(tmp_path):
     m, rows = make_manifest(tmp_path)
-    ds = [write_eval(tmp_path / f"d{i}", rows, lambda k, lab: lab == 3) for i in range(3)]
-    with pytest.raises(ValueError, match="unequal"):
-        wr.analyse({"x": ds[:2], "y": ds[2:]}, m, [1, 4], n_boot=5)
-    bad = write_eval(tmp_path / "bad", rows, lambda k, lab: lab == 3, ablation="reset-state")
+    arms = two_arms(tmp_path, rows, seeds=(11,))
+    bad = write_eval(tmp_path / "bad", rows, GT, ablation="reset-state", seed=11)
     with pytest.raises(ValueError, match="needs 'none'"):
-        wr.analyse({"x": [bad], "y": [ds[0]]}, m, [1, 4], n_boot=5)
+        wr.analyse({"x": [bad], "y": arms["y"]}, m, [1, 4], n_boot=5)
     with pytest.raises(ValueError, match="needs 'reset-state'"):
-        wr.analyse({"x": [ds[0]], "y": [ds[1]]}, m, [1, 4], {"x": [ds[2]], "y": [ds[2]]}, n_boot=5)
+        wr.analyse(arms, m, [1, 4], {"x": arms["x"], "y": arms["y"]}, n_boot=5)
 
 
-def seeded_arms(tmp_path, gain1, gain2):
-    """arm x / y dirs per seed; K1 predicts cols < 40, K4 predicts cols < 40 + gain (gain per seed)."""
+def test_arm_roles_refused(tmp_path):
     m, rows = make_manifest(tmp_path)
-    arms = {}
-    for name, gains in (("x", gain1), ("y", gain2)):
-        arms[name] = [write_eval(tmp_path / f"{name}{s}", rows,
-                                 lambda k, lab, g=g: cut(lab, 40 if k == 1 else 40 + g))
-                      for s, g in enumerate(gains)]
-    return m, arms
+    arms = two_arms(tmp_path, rows, seeds=(11, 12))
+    with pytest.raises(ValueError, match="expected .*looped.*avgpool"):  # swapped arm order flips every sign
+        wr.analyse({"y": arms["y"], "x": arms["x"]}, m, [1, 4], n_boot=5)
+    ok = wr.analyse({"y": arms["y"], "x": arms["x"]}, m, [1, 4], n_boot=5,
+                    expect_variants=("avgpool", "looped"))
+    assert ok["variants"] == {"y": "avgpool", "x": "looped"}
+    same = two_arms(tmp_path / "same", *[make_manifest(tmp_path / "same")[1]], seeds=(11, 12),
+                    variants={"x": "looped", "y": "looped"})
+    with pytest.raises(ValueError, match="both variant 'looped'"):
+        wr.analyse(same, make_manifest(tmp_path / "same")[0], [1, 4], n_boot=5)
+    mixed = {"x": [arms["x"][0], write_eval(tmp_path / "mix", rows, GT, variant="avgpool", seed=12)],
+             "y": arms["y"]}
+    with pytest.raises(ValueError, match="mixes variants"):
+        wr.analyse(mixed, m, [1, 4], n_boot=5)
+
+
+def test_seed_resolution_errors(tmp_path):
+    m, rows = make_manifest(tmp_path)
+    arms = two_arms(tmp_path, rows, seeds=(11, 12))
+    nolink = write_eval(tmp_path / "nolink", rows, GT, seed=12, train_run=False)
+    with pytest.raises(ValueError, match="nolink.*no train_run"):
+        wr.analyse({"x": [arms["x"][0], nolink], "y": arms["y"]}, m, [1, 4], n_boot=5)
+    (tmp_path / "x12" / "run.json").write_text("{}")  # unreadable seed
+    with pytest.raises(ValueError, match="x12.*config.seed"):
+        wr.analyse(arms, m, [1, 4], n_boot=5)
+    other = write_eval(tmp_path / "y13", rows, GT, variant="avgpool", seed=13)
+    arms = two_arms(tmp_path / "u", make_manifest(tmp_path / "u")[1], seeds=(11, 12))
+    with pytest.raises(ValueError, match="same seed set"):
+        wr.analyse({"x": arms["x"], "y": [arms["y"][0], other]}, m, [1, 4], n_boot=5)
 
 
 def test_seed_pairing(tmp_path):
-    m, arms = seeded_arms(tmp_path, [40, 30, 20], [0, 0, 0])
+    m, rows = make_manifest(tmp_path)
+    arms = two_arms(tmp_path, rows, {"x": [40, 30, 20], "y": [0, 0, 0]})
     res = wr.analyse(arms, m, [1, 4], n_boot=50)
-    key = "all/seed{}/D_narrow_recall_K4_minus_K1"
-    pts = [res["contrasts"][key.format(s)]["point"] for s in range(3)]
+    key = "all/s{}/D_narrow_recall_K4_minus_K1"
+    pts = [res["contrasts"][key.format(s)]["point"] for s in (11, 12, 13)]
     assert all(p is not None and p > 0 for p in pts) and pts[0] > pts[1] > pts[2]  # liveness + seed order
     s = res["summary"]["all/D_narrow_recall_K4_minus_K1"]
     assert s["n_seeds"] == 3 and s["state"] == "all_positive"
     assert s["mean_of_seeds"] == pytest.approx(np.mean(pts))
-    assert res["contrasts"][key.format(0)]["n_tiles"] == N_TILES
-    assert res["contrasts"]["all/seed0/K1_diff_narrow_recall"]["point"] == 0.0  # same K=1 predictions
+    assert res["contrasts"][key.format(11)]["n_tiles"] == N_TILES
+    assert res["contrasts"]["all/s11/K1_diff_narrow_recall"]["point"] == 0.0  # same K=1 predictions
+    # per-arm gains share the draws and add up to D
+    gx = res["contrasts"]["all/s11/x/gain_narrow_recall_K4_minus_K1"]
+    gy = res["contrasts"]["all/s11/y/gain_narrow_recall_K4_minus_K1"]
+    assert gx["point"] > 0 and gy["point"] == 0.0 and gx["lo"] is not None
+    assert gx["point"] - gy["point"] == pytest.approx(pts[0])
+    # misordered dir lists pair by seed, not position
+    rev = {"x": arms["x"], "y": arms["y"][::-1]}
+    res2 = wr.analyse(rev, m, [1, 4], n_boot=50)
+    assert [res2["contrasts"][key.format(s)]["point"] for s in (11, 12, 13)] == pts
     # a seed whose arm2 gains more than arm1 flips the rule
-    m2, arms2 = seeded_arms(tmp_path / "flip", [40, 30, 0], [0, 0, 10])
-    s2 = wr.analyse(arms2, m2, [1, 4], n_boot=50)["summary"]["all/D_narrow_recall_K4_minus_K1"]
-    assert s2["state"] == "not_all_positive"
+    m2, rows2 = make_manifest(tmp_path / "flip")
+    flip = two_arms(tmp_path / "flip", rows2, gain={"x": [40, 30, 0], "y": [0, 0, 10]})
+    s2 = wr.analyse(flip, m2, [1, 4], n_boot=50)
+    assert s2["summary"]["all/D_narrow_recall_K4_minus_K1"]["state"] == "not_all_positive"
 
 
 def test_reset_state_interaction(tmp_path):
     m, rows = make_manifest(tmp_path)
     lab = np.asarray(Image.open(rows[0]["label"]))
     sg = skeletonize(lab == 3, method="zhang")
-    gt = lambda k, lab: lab == 3  # noqa: E731
 
     def loss(c):  # normal K4 = GT (clDice 1); reset K4 cut at col c: precision 1, recall r
         r = sg[:, :c].sum() / sg.sum()
         return 1 - 2 * r / (1 + r)
 
     cuts = {"x": [60, 50, 70], "y": [30, 40, 20]}  # arm y (arm2) loses more under reset-state
-    sha = lambda n, s: f"{n}{s}" * 16  # noqa: E731
-    arms = {n: [write_eval(tmp_path / f"{n}n{s}", rows, gt, sha=sha(n, s)) for s in range(3)] for n in cuts}
-    reset = {n: [write_eval(tmp_path / f"{n}r{s}", rows, lambda k, lab, c=c: cut(lab, c),
-                            ablation="reset-state", sha=sha(n, s), ks=(4,)) for s, c in enumerate(cuts[n])]
-             for n in cuts}
+    seeds = (11, 12, 13)
+    sha = lambda n, sd: f"{n}{sd}" * 8  # noqa: E731
+    # normal K1 differs from normal K4 (K1 = cut at 20, K4 = GT): a term reading K1 for K4 changes the value
+    arms = {n: [write_eval(tmp_path / f"{n}n{sd}", rows, lambda k, lab: cut(lab, 20) if k == 1 else lab == 3,
+                           sha=sha(n, sd), variant=VAR[n], seed=sd) for sd in seeds] for n in cuts}
+    reset = {n: [write_eval(tmp_path / f"{n}r{sd}", rows, lambda k, lab, c=c: cut(lab, c),
+                            ablation="reset-state", sha=sha(n, sd), ks=(4,), variant=VAR[n], seed=sd)
+                 for sd, c in zip(seeds, cuts[n], strict=True)] for n in cuts}
     res = wr.analyse(arms, m, [1, 4], reset, n_boot=50)
-    for s in range(3):
-        want = loss(cuts["y"][s]) - loss(cuts["x"][s])  # arm2 - arm1, hand-derived from r = hits / skeleton
-        got = res["contrasts"][f"all/seed{s}/reset_interaction_cldice_loss_K4"]["point"]
-        assert want > 0.1 and got == pytest.approx(want, abs=1e-12), (s, want, got)
+    for i, sd in enumerate(seeds):
+        want = loss(cuts["y"][i]) - loss(cuts["x"][i])  # arm2 - arm1, hand-derived from r = hits / skeleton
+        got = res["contrasts"][f"all/s{sd}/reset_interaction_cldice_loss_K4"]["point"]
+        assert want > 0.1 and got == pytest.approx(want, abs=1e-12), (sd, want, got)
+        for n in cuts:  # per-arm loss with CI
+            r = res["contrasts"][f"all/s{sd}/{n}/reset_cldice_loss_K4"]
+            assert r["point"] == pytest.approx(loss(cuts[n][i]), abs=1e-12) and r["lo"] is not None
     summ = res["summary"]["all/reset_interaction_cldice_loss_K4"]
     assert summ["state"] == "all_positive"
     assert summ["mean_of_seeds"] == pytest.approx(np.mean([loss(c2) - loss(c1) for c1, c2 in
                                                            zip(cuts["x"], cuts["y"], strict=True)]))
-    # swapping the arm order flips the sign
-    sw = wr.analyse({"y": arms["y"], "x": arms["x"]}, m, [1, 4], {"y": reset["y"], "x": reset["x"]},
-                    n_boot=50)
-    assert sw["summary"]["all/reset_interaction_cldice_loss_K4"]["state"] == "not_all_positive"
+    # reset dirs pair by seed, not position
+    res_rev = wr.analyse(arms, m, [1, 4], {n: v[::-1] for n, v in reset.items()}, n_boot=50)
+    assert res_rev["contrasts"] == res["contrasts"]
     # a reset dir of a different checkpoint than its pair is refused
-    other = write_eval(tmp_path / "other", rows, gt, ablation="reset-state", sha="ff" * 32, ks=(4,))
+    other = write_eval(tmp_path / "other", rows, GT, ablation="reset-state", sha="ff" * 32, ks=(4,),
+                       variant="looped", seed=11)
     with pytest.raises(ValueError, match="checkpoint differs"):
         wr.analyse(arms, m, [1, 4], {"x": [other] + reset["x"][1:], "y": reset["y"]}, n_boot=5)
 
 
-def test_undefined_is_none_in_json(tmp_path):
+def test_empty_prediction_matches_staff(tmp_path):
     m, rows = make_manifest(tmp_path)
     empty = lambda k, lab: np.zeros(lab.shape, bool)  # noqa: E731
-    arms = {n: [write_eval(tmp_path / n, rows, empty)] for n in ("x", "y")}
+    arms = {"x": [write_eval(tmp_path / "x", rows, empty)],
+            "y": [write_eval(tmp_path / "y", rows, empty, variant="avgpool")]}
     out = tmp_path / "o.json"
     wr.main(["--arm", f"x={arms['x'][0]}", "--arm", f"y={arms['y'][0]}", "--manifest", str(m),
              "--out", str(out), "--n-boot", "20"])
     res = json.loads(out.read_text())
-    c = res["metrics"]["normal/x/0/K4/all"]
-    assert c["narrow_recall"] == 0.0 and c["narrow_width_ratio"] is None and c["cldice"] is None
+    c = res["metrics"]["normal/x/s11/K4/all"]
+    zeros = np.zeros((H, W), np.float32)
+    staff = summarize(reduce(lambda x, y: x + y,
+                             (image_counts(zeros, np.asarray(Image.open(r["label"]))) for r in rows)))
+    # empty prediction on a road tile: staff gives 0.0, not None
+    assert staff["cldice"] == 0.0 and c["cldice"] == 0.0
+    assert c["iou"] == 0.0 and c["narrow_recall"] == 0.0 and c["narrow_width_ratio"] is None
     assert c["n_narrow_sk_px"] > 0 and c["n_tiles"] == N_TILES
-    assert res["contrasts"]["all/seed0/D_cldice_K4_minus_K1"]["point"] is None
-    assert res["summary"]["all/D_cldice_K4_minus_K1"]["state"] == "undefined"
+
+
+def test_empty_pool_is_none_in_json(tmp_path):
+    m, rows = make_manifest(tmp_path, width=30)  # wide roads only: the narrow pool is empty
+    arms = {"x": [write_eval(tmp_path / "x", rows, GT)],
+            "y": [write_eval(tmp_path / "y", rows, GT, variant="avgpool")]}
+    res = wr.analyse(arms, m, [1, 4], n_boot=20)
+    c = res["metrics"]["normal/x/s11/K4/all"]
+    assert c["n_narrow_sk_px"] == 0 and c["n_wide_sk_px"] > 0 and c["wide_recall"] == 1.0
+    assert c["narrow_recall"] is None and c["narrow_width_ratio"] is None
+    assert res["contrasts"]["all/s11/D_narrow_recall_K4_minus_K1"]["point"] is None
+    assert res["summary"]["all/D_narrow_recall_K4_minus_K1"]["state"] == "undefined"
+    json.dumps(res, allow_nan=False)
