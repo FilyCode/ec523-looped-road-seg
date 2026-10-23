@@ -225,3 +225,54 @@ def test_ablation_without_report_from_run_json(tmp_path):
                                                          "ablation": "reset-state"}))
     paired_bootstrap.main(["--eval-dir", str(ev), "--manifest", str(manifest), "--n-boot", "20"])
     assert json.loads((ev / "bootstrap.json").read_text())["ablation"] == "reset-state"
+
+
+def _old_bootstrap_pair(ev, manifest, hi_k, lo_k, n_boot, seed=7):
+    """The pre-refactor algorithm, inlined: per-K quality over rng.integers draws on id-sorted tiles."""
+    rows = sorted(json.loads(manifest.read_text()), key=lambda r: r["id"])
+    c = {k: paired_bootstrap.tile_counts(ev, rows, k) for k in (hi_k, lo_k)}
+    idx = np.random.default_rng(seed).integers(0, len(rows), size=(n_boot, len(rows)))
+    d = (np.array([paired_bootstrap.quality(c[hi_k][i].sum(axis=0)) for i in idx])
+         - np.array([paired_bootstrap.quality(c[lo_k][i].sum(axis=0)) for i in idx]))
+    point = paired_bootstrap.quality(c[hi_k].sum(axis=0)) - paired_bootstrap.quality(c[lo_k].sum(axis=0))
+    return point, float(d.mean()), [float(x) for x in np.percentile(d, [2.5, 97.5])]
+
+
+def test_bootstrap_stat_matches_bootstrap(tmp_path):
+    ev, manifest = make_eval_dir(tmp_path, {0: empty, 1: noisy, 4: perfect})
+    rows = sorted(json.loads(manifest.read_text()), key=lambda r: r["id"])
+    out = paired_bootstrap.bootstrap(ev, manifest, n_boot=200)
+    f = len(paired_bootstrap.FIELDS)
+    c4, c0 = (paired_bootstrap.tile_counts(ev, rows, k) for k in (4, 0))
+    r = paired_bootstrap.bootstrap_stat(
+        np.hstack([c4, c0]), lambda a: paired_bootstrap.quality(a[:f]) - paired_bootstrap.quality(a[f:]),
+        n_boot=200)
+    got = out["A4_minus_A0"]
+    assert got["point"] > 0  # liveness: a real, nonzero contrast
+    # identical, not approximately
+    assert (r["point"], r["mean"], [r["lo"], r["hi"]]) == (got["point"], got["mean"], got["ci95"])
+    assert r["n_tiles"] == N_TILES and r["n_undefined"] == 0
+    for name, hi_k, lo_k in (("A4_minus_A0", 4, 0), ("A4_minus_A1", 4, 1)):  # vs the pre-refactor algorithm
+        point, mean, ci = _old_bootstrap_pair(ev, manifest, hi_k, lo_k, 200)
+        assert (out[name]["point"], out[name]["mean"], out[name]["ci95"]) == (point, mean, ci)
+
+
+def test_constant_stat_ci_collapses():
+    counts = np.arange(20).reshape(10, 2)
+    r = paired_bootstrap.bootstrap_stat(counts, lambda a: 0.25, n_boot=50)
+    assert (r["point"], r["lo"], r["hi"], r["mean"]) == (0.25, 0.25, 0.25, 0.25)
+    assert r["n_tiles"] == 10 and r["n_undefined"] == 0
+
+
+def test_undefined_draws_counted():
+    counts = np.array([[1, 1]] + [[0, 1]] * 9)  # stat undefined when no tile 0 drawn (field 0 pools to 0)
+
+    def stat(a):
+        return None if a[0] == 0 else float(a[0])
+
+    r = paired_bootstrap.bootstrap_stat(counts, stat, n_boot=300)
+    idx = paired_bootstrap.draw_indices(10, 300, 7)
+    expected = int((~(idx == 0).any(axis=1)).sum())
+    assert 0 < expected and r["n_undefined"] == expected  # liveness: some, not all, draws undefined
+    assert r["lo"] is None and r["hi"] is None and r["mean"] is None
+    assert r["point"] == 1.0

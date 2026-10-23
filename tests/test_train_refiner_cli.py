@@ -1,0 +1,94 @@
+import json
+import sys
+
+import pytest
+import torch
+
+from roadseg import active_encoder as ae
+from roadseg import data, paths, runlog, train
+from roadseg.encoders import dinov2
+
+
+@pytest.fixture
+def tr(monkeypatch):
+    # scripts/train_refiner.py does `import _bootstrap` (script style): put scripts/ on sys.path.
+    monkeypatch.syspath_prepend(str(paths.Path(__file__).resolve().parents[1] / "scripts"))
+    monkeypatch.delitem(sys.modules, "train_refiner", raising=False)
+    import train_refiner
+    return train_refiner
+
+
+def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None):
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"seed": 11, "stress_fraction": 0.5}))
+    seen = {}
+    if prior_seed is not None:
+        (tmp_path / "runs" / "r").mkdir(parents=True)
+        (tmp_path / "runs" / "r" / "run.json").write_text(json.dumps({"config": {"seed": prior_seed}}))
+        monkeypatch.setattr(runlog, "resume", lambda d: seen.setdefault("resume", {}))
+    monkeypatch.setattr(tr, "load_file", lambda f: {})
+    monkeypatch.setattr(ae, "h0_file", lambda name: name)
+    monkeypatch.setattr(ae, "cache_key", lambda: "k")
+    monkeypatch.setattr(data, "read_split", lambda f: [])
+    monkeypatch.setattr(data, "sha256", lambda f: "x")
+    monkeypatch.setattr(tr.unrolled, "builder", lambda cfg, ch: None)
+
+    class FakeHead(torch.nn.Module):
+        def __init__(self, ch):
+            super().__init__()
+
+        def load_state_dict(self, sd, strict=True):
+            pass
+
+        def cuda(self):
+            return self
+
+    monkeypatch.setattr(dinov2, "H0Head", FakeHead)
+
+    def fake_tileset(tiles, key, feats, stress, frac, seed):
+        seen["tileset"] = seed
+        return "ts"
+
+    def fake_start(run_dir, config):
+        seen["start"] = config["seed"]
+        return {}
+
+    def fake_fit(cfg, ts, heads, device, run_dir, **kw):
+        seen["fit"] = cfg["seed"]
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "loss_log.json").write_text(json.dumps([{"loss": 1.0}, {"loss": 0.5}]))
+
+    monkeypatch.setattr(train, "TileSet", fake_tileset)
+    monkeypatch.setattr(train, "fit", fake_fit)
+    monkeypatch.setattr(runlog, "start", fake_start)
+    monkeypatch.setattr(runlog, "finish", lambda *a, **k: None)
+    monkeypatch.setattr(paths, "TEAM", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["train_refiner.py", "--config", str(cfg), "--name", "r", *extra])
+    tr.main()
+    return seen
+
+
+def test_seed_override_reaches_training(tr, monkeypatch, tmp_path):
+    seen = _run(tr, monkeypatch, tmp_path, ["--seed", "12"])
+    assert seen == {"tileset": 12, "start": 12, "fit": 12}
+
+
+def test_no_seed_flag_keeps_config_seed(tr, monkeypatch, tmp_path):
+    seen = _run(tr, monkeypatch, tmp_path, [])
+    assert seen == {"tileset": 11, "start": 11, "fit": 11}
+
+
+def test_staff_seed_override_refused(tr, monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="523"):
+        _run(tr, monkeypatch, tmp_path, ["--seed", "523"])
+
+
+@pytest.mark.parametrize("extra", [["--seed", "13"], []])  # explicit override, and config seed 11
+def test_resume_with_different_seed_refused(tr, monkeypatch, tmp_path, extra):
+    with pytest.raises(ValueError, match="12.*(13|11)"):
+        _run(tr, monkeypatch, tmp_path, ["--resume", *extra], prior_seed=12)
+
+
+def test_resume_with_same_seed_passes(tr, monkeypatch, tmp_path):
+    seen = _run(tr, monkeypatch, tmp_path, ["--resume", "--seed", "12"], prior_seed=12)
+    assert seen["fit"] == seen["tileset"] == 12 and "resume" in seen

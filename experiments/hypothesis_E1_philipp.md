@@ -24,7 +24,7 @@ The current design highlights PixelUnshuffle as an important architectural choic
 
 Full-resolution answer feedback contributes substantially to the improvement in thin-road geometry after the first loop step.
 
-Replacing PixelUnshuffle with 16 × 16 average pooling of tanh(y/4), followed by Linear(1, 192), should reduce the K=1-to-K=4 improvement in narrow-road skeleton recall and clDice. The effect on token-scale IoU should be smaller because average pooling retains each token's mean answer value but removes its within-token spatial arrangement.
+Replacing PixelUnshuffle with 16 × 16 average pooling of tanh(y/4), followed by Linear(1, 192), should reduce the K=1-to-K=4 improvement in narrow-road skeleton recall and clDice. The effect on pixel IoU should be smaller because average pooling retains each token's mean answer value but removes its within-token spatial arrangement.
 
 The two arms should perform similarly at K=1 because both initially receive the relatively smooth y0.
 
@@ -41,7 +41,7 @@ These ranges are subjective expectations to be recorded before evaluation. They 
 | Main arm, K=1 to K=4: narrow-road skeleton recall | +0.02 to +0.10 |
 | Average-pooling arm: reduction in narrow-road recall gain relative to the main arm | Approximately 30–70% |
 | Difference between arms at K=1: IoU | Absolute difference below 0.01 |
-| Difference between arms in K=1-to-K=4 token-scale IoU gain | Absolute difference below 0.01 |
+| Difference between arms in K=1-to-K=4 pixel IoU gain | Absolute difference below 0.01 |
 | Main arm: clDice loss under reset-state ablation at K=4 | 0.005 to 0.02 |
 | Average-pooling arm: clDice loss under reset-state ablation at K=4 | 0.01 to 0.04 |
 
@@ -60,13 +60,13 @@ Compare two arms:
 
 Keep the training recipe and paired seeds identical. The replacement removes approximately 49,000 parameters from a model with about 1.59 million parameters, so parameter count remains a small confound.
 
-Because `cli/submission/refiner.py` is frozen (D004, KL-012), implement the variant in a separate copy of the submission package, loaded through the same `sys.modules` redirection used for control B. Rerun `scripts/gpu_checks.py` to check prefix bit-exactness.
+Because `cli/submission/refiner.py` is frozen (D004, KL-012), the variant is a subclass of the refiner outside `cli/submission/` (`roadseg/variants.py`, D010). Prefix bit-exactness is checked by its tests.
 
 Evaluate both arms using `scripts/run_eval.py` at K = 0, 1, 2, 4, 6, and 8, plus the reset-state ablation. Treat K=1 to K=4 as the primary comparison; the other loop depths characterize the trajectory.
 
-Add a CPU analysis script for skeleton recall by ground-truth road-width bin, including a primary bin below 16 pixels. Fix the width estimation and skeleton-matching rules before evaluation.
+Add a CPU analysis script for skeleton recall by ground-truth road-width bin, including a primary bin for roads at most 16 pixels (one token) wide. The width rules are fixed in D011.
 
-Three seeds per arm are preferred. With the main seed-11 run already available, this requires five additional training runs: approximately 3 GPU-hours at 0.6 GPU-hours per run.
+Three seeds per arm (11, 12, 13). With the main seed-11 run already available, five additional runs were trained (about 0.6 GPU-hours each).
 
 ## Analysis and interpretation
 
@@ -81,7 +81,7 @@ The second contrast is the reset-state interaction: the clDice loss should be la
 
 Use paired tile bootstrap intervals for evaluation-set uncertainty and report variability across training seeds separately. At this scale, seed spread may be approximately 0.003–0.01 in IoU. A single training seed cannot reliably resolve effects below about 0.01, and a tile bootstrap does not replace replication across seeds.
 
-The hypothesis is supported if the main arm has a larger narrow-road recall gain, with uncertainty supporting a positive difference, and the reset-state interaction has the predicted sign.
+The hypothesis is supported if the main arm has a larger narrow-road recall gain, with a positive difference in all three seed pairs (seeds paired by number), and the reset-state interaction has the predicted sign.
 
 It is weakened if the arms show similar gains and similar reset-state sensitivity. A precise null would argue against the claim that full-resolution feedback is the dominant channel; an imprecise null would remain inconclusive. An opposite-sign result would contradict the proposed mechanism.
 

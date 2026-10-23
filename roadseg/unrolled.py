@@ -20,8 +20,10 @@ from submission.model import build_refiner
 from submission.refiner import Core, LoopRefiner
 from torch import nn
 
+from roadseg.variants import AvgPoolRefiner
+
 N_CORES = 4
-VARIANTS = ("looped", "untied")
+VARIANTS = ("looped", "untied", "avgpool")
 
 
 class StepCores(nn.Module):
@@ -66,6 +68,8 @@ def builder(config, feature_channels):
         raise ValueError(f"config variant must be one of {VARIANTS}, got {variant!r}")
     if variant == "looped":
         return lambda: build_refiner(feature_channels)
+    if variant == "avgpool":
+        return lambda: AvgPoolRefiner(feature_channels)
     lengths = [len(config["step_weights"])] + ([len(config["step_weights_k6"])] if config["p_k6"] > 0 else [])
     if max(lengths) > N_CORES:
         raise ValueError(f"untied variant has {N_CORES} cores but the config can draw a {max(lengths)}-step "
