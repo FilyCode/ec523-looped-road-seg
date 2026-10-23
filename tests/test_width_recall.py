@@ -287,3 +287,30 @@ def test_empty_pool_is_none_in_json(tmp_path):
     assert res["contrasts"]["all/s11/D_narrow_recall_K4_minus_K1"]["point"] is None
     assert res["summary"]["all/D_narrow_recall_K4_minus_K1"]["state"] == "undefined"
     json.dumps(res, allow_nan=False)
+
+
+def test_relative_reduction_narrow_recall(tmp_path):
+    """Horizontal band, one skeleton px per interior column: gain = (cols added) / n_sk, so with arm1 adding
+    40 cols and arm2 20 / 0 / 40 the reduction 1 - g2/g1 is 0.5 / 1.0 / 0.0 exactly; mean over seeds."""
+    m, rows = make_manifest(tmp_path)
+    arms = two_arms(tmp_path, rows, {"x": [40, 40, 40], "y": [20, 0, 40]})
+    res = wr.analyse(arms, m, [1, 4], n_boot=50)
+    key = "all/s{}/relative_reduction_narrow_recall_K4_minus_K1"
+    pts = [res["contrasts"][key.format(s)] for s in (11, 12, 13)]
+    assert [p["point"] for p in pts] == pytest.approx([0.5, 1.0, 0.0])
+    assert all(p["n_undefined"] == 0 and p["lo"] is not None for p in pts)
+    assert pts[0]["lo"] == pytest.approx(0.5) and pts[0]["hi"] == pytest.approx(0.5)  # same on every tile
+    gx = res["contrasts"]["all/s11/x/gain_narrow_recall_K4_minus_K1"]["point"]
+    gy = res["contrasts"]["all/s11/y/gain_narrow_recall_K4_minus_K1"]["point"]
+    assert gx > 0 and 1 - gy / gx == pytest.approx(0.5)
+    assert res["summary"]["all/relative_reduction_narrow_recall_K4_minus_K1"]["mean_of_seeds"] == \
+        pytest.approx(0.5)
+
+
+def test_relative_reduction_undefined_when_main_gain_zero(tmp_path):
+    m, rows = make_manifest(tmp_path)
+    arms = two_arms(tmp_path, rows, {"x": [0, 0, 0], "y": [20, 20, 20]})
+    res = wr.analyse(arms, m, [1, 4], n_boot=50)
+    r = res["contrasts"]["all/s11/relative_reduction_narrow_recall_K4_minus_K1"]
+    assert r["point"] is None and r["n_undefined"] == 50 and r["lo"] is None
+    assert res["summary"]["all/relative_reduction_narrow_recall_K4_minus_K1"]["mean_of_seeds"] is None

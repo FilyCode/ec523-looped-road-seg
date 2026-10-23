@@ -44,7 +44,8 @@ def test_road_free_box_precision_none_fp_rate_exact():
     pred = np.zeros((64, 64), bool)
     rc = sr.region_counts(pred, lab, [10, 10, 10, 10])
     m = sr.metrics(rc["box"])
-    assert m["precision"] is None and m["iou"] is None and m["recall"] is None and m["cldice"] is None
+    assert m["precision"] is None and m["iou"] is None and m["recall"] is None
+    assert m["cldice"] == 1.0  # staff ratio: 0/0 skeleton precision and recall -> 1.0 each
     assert m["fp_rate"] == 0.0
     pred[10:15, 10:20] = True  # 50 of 100 box pixels
     rc = sr.region_counts(pred, lab, [10, 10, 10, 10])
@@ -86,7 +87,8 @@ def test_paste_gt_control():
     assert sr.metrics(rc["outside"])["iou"] == 0.0 and rc["outside"]["tp"] == 0 and rc["outside"]["fn"] > 0
 
 
-def _write_run(root, rows, preds, stress_ks, clean_ks, sha="ab" * 32, clean_sha=None):
+def _write_run(root, rows, preds, stress_ks, clean_ks, sha="ab" * 32, clean_sha=None, ablation="none",
+               clean_ablation="none"):
     """root/stress_data/manifest.json + pred_stress_k{K}/masks/<id>.png; root/clean/pred_k{K}/masks.
 
     run.json (checkpoint sha) as staff predict writes it: pred_stress_k{min}/ and clean/pred_k4/."""
@@ -101,11 +103,11 @@ def _write_run(root, rows, preds, stress_ks, clean_ks, sha="ab" * 32, clean_sha=
                 f = base / sub / "masks" / f"{r['id']}.png"
                 f.parent.mkdir(parents=True, exist_ok=True)
                 Image.fromarray(preds(tag, k, r, lab).astype(np.uint8) * 255).save(f)
-    run_dirs = ((root / f"pred_stress_k{min(stress_ks)}", sha),
-                (root / "clean" / "pred_k4", clean_sha or sha))
-    for d, run_sha in run_dirs:
+    run_dirs = ((root / f"pred_stress_k{min(stress_ks)}", sha, ablation),
+                (root / "clean" / "pred_k4", clean_sha or sha, clean_ablation))
+    for d, run_sha, abl in run_dirs:
         d.mkdir(parents=True, exist_ok=True)
-        (d / "run.json").write_text(json.dumps({"checkpoint_sha256": run_sha, "ablation": "none"}))
+        (d / "run.json").write_text(json.dumps({"checkpoint_sha256": run_sha, "ablation": abl}))
 
 
 def make_rows(tmp_path, n_occ=4, n_blur=1):
@@ -288,3 +290,90 @@ def test_clean_dir_checkpoint_mismatch_refused(tmp_path):
     _write_run(a, rows, good_preds, (0, 1, 4), (0, 1, 4), sha="ab" * 32, clean_sha="cd" * 32)
     with pytest.raises(ValueError, match="different checkpoints"):
         sr.analyse({"a": a}, {"a": a / "clean"}, [0, 1, 4], n_boot=5)
+
+
+def test_clean_dir_ablation_mismatch_refused(tmp_path):
+    rows = make_rows(tmp_path)
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write_run(a, rows, good_preds, (0, 1, 4), (0, 1, 4), ablation="no-mask-feedback", clean_ablation="none")
+    with pytest.raises(ValueError, match=r"ablation.*no-mask-feedback.*none") as e:
+        sr.analyse({"a": a}, {"a": a / "clean"}, [0, 1, 4], n_boot=5)
+    assert str(a) in str(e.value) and str(a / "clean") in str(e.value)
+    _write_run(b, rows, good_preds, (0, 1, 4), (0, 1, 4), ablation="no-mask-feedback",
+               clean_ablation="no-mask-feedback")
+    out = sr.analyse({"b": b}, {"b": b / "clean"}, [0, 1, 4], n_boot=5)
+    assert out["provenance"]["b"]["ablation"] == "no-mask-feedback"
+    assert out["provenance"]["b"]["clean_ablation"] == "no-mask-feedback"
+
+
+def test_region_cldice_staff_convention():
+    """cli/metrics.py summarize: skeleton precision/recall via ratio (0/0 -> 1.0), clDice 0.0 if p+r == 0."""
+    lab = lab_road((28, 36), (0, 64))
+    rect = [20, 20, 24, 24]
+    # empty prediction on a road box: p = 0/0 -> 1.0, r = 0/n -> 0.0 -> clDice 2*1*0/1 = 0.0
+    m = sr.metrics(sr.region_counts(np.zeros((64, 64), bool), lab, rect)["box"])
+    assert m["cldice"] == 0.0
+    # prediction only off-road in a road box: p = 0/n = 0, r = 0 -> p + r == 0 -> 0.0
+    off = np.zeros((64, 64), bool)
+    off[38:42, 20:44] = True
+    rc = sr.region_counts(off, lab, rect)["box"]
+    assert rc["sk_pred"] > 0 and rc["sk_pred_hit"] == 0 and rc["sk_true"] > 0
+    assert sr.metrics(rc)["cldice"] == 0.0
+    # road-free box, empty prediction: 0/0 on both sides -> 1.0
+    free = np.ones((64, 64), np.uint8)
+    assert sr.metrics(sr.region_counts(np.zeros((64, 64), bool), free, rect)["box"])["cldice"] == 1.0
+    # no valid pixels in the region at all -> None
+    far = sr.region_counts(np.zeros((64, 64), bool), lab, [100, 100, 10, 10])["box"]
+    assert far["valid"] == 0 and sr.metrics(far)["cldice"] is None
+
+
+# --- per-model gains and share of the main gain (spec E2) ---------------------------------------------
+# Same road tile as above (box road 192 px, outside road 256 px). Main a: stress K0 drops box + cols 0:16;
+# stress K4 perfect -> box gain 1.0, outside gain 0.5. Control b: same K0, K4 recovers box cols 20:32 only
+# (box IoU 0.5), outside perfect -> box gain 0.5, outside gain 0.5, share 0.5 / 1.0 = 0.5.
+# Control c: K1 == K0 -> gain 0 -> share 0.0. Control d: K4 perfect (as main).
+def _model_preds(model):
+    def preds(tag, k, r, lab):
+        pred = lab == 3
+        if not r["id"].endswith("road") or tag == "clean":
+            return pred
+        if k == 0 or (model == "c" and k == 1):
+            pred[28:36, 20:44] = False
+            pred[28:36, 0:16] = False
+        elif k == 4 and model == "b":
+            pred[28:36, 32:44] = False
+        return pred
+    return preds
+
+
+def run_models(tmp_path, models, control_ks=None, perfect_main=False):
+    rows = contrast_rows(tmp_path)
+    dirs = {}
+    for m in models:
+        dirs[m] = tmp_path / m
+        fn = (lambda tag, k, r, lab: lab == 3) if perfect_main and m == "a" else _model_preds(m)
+        _write_run(dirs[m], rows, fn, (0, 1, 4), (0, 1, 4))
+    return sr.analyse(dirs, {m: d / "clean" for m, d in dirs.items()}, [0, 1, 4], margin=4, n_boot=20,
+                      control_ks=control_ks)
+
+
+def test_per_model_gains_and_share_values(tmp_path):
+    C = run_models(tmp_path, ("a", "b", "c", "d"), control_ks={"c": 1})["contrasts"]
+    assert C["a/occlusion/outside_iou_gain_K4_minus_K0"]["point"] == pytest.approx(0.5)
+    assert C["b/occlusion/box_iou_gain_K4_minus_K0"]["point"] == pytest.approx(0.5)
+    assert C["b/occlusion/outside_iou_gain_K4_minus_K0"]["point"] == pytest.approx(0.5)
+    assert C["c/occlusion/box_iou_gain_K1_minus_K0"]["point"] == pytest.approx(0.0)
+    assert C["c/occlusion/outside_iou_gain_K1_minus_K0"]["point"] == pytest.approx(0.0)
+    share = C["b/occlusion/box_gain_share_of_a_K4_minus_K0"]
+    assert share["point"] == pytest.approx(0.5) and share["lo"] == pytest.approx(0.5)
+    assert share["hi"] == pytest.approx(0.5) and share["n_undefined"] == 0 and share["n_tiles"] == 1
+    assert C["c/occlusion/box_gain_share_of_a_K4_minus_K0"]["point"] == pytest.approx(0.0)
+    gd, ga = (C[f"{m}/occlusion/box_iou_gain_K4_minus_K0"]["point"] for m in "da")
+    assert C["d/occlusion/box_gain_share_of_a_K4_minus_K0"]["point"] == pytest.approx(gd / ga)
+
+
+def test_share_none_and_counted_when_main_gain_zero(tmp_path):
+    C = run_models(tmp_path, ("a", "b"), perfect_main=True)["contrasts"]
+    assert C["a/occlusion/box_iou_gain_K4_minus_K0"]["point"] == 0.0  # main perfect at every K
+    share = C["b/occlusion/box_gain_share_of_a_K4_minus_K0"]
+    assert share["point"] is None and share["n_undefined"] == 20 and share["lo"] is None

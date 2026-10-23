@@ -19,7 +19,9 @@ s<seed>); unequal seed sets, a mixed-variant arm, two arms of one variant, a mis
 other than arm1 looped / arm2 avgpool (override: --expect-variants V1,V2) are refused. Contrasts per seed
 (D013: paired tile bootstrap, 2000 draws, seed 7, one shared draw per tile set, pooled counts, 2.5/97.5
 percentiles, None CI if any draw is undefined): per arm, the K1->K4 gain of narrow recall, narrow tolerant
-recall, IoU, clDice; D_* = arm1 gain - arm2 gain; K1 arm difference (arm1 - arm2); with --ablation-arm
+recall, IoU, clDice; D_* = arm1 gain - arm2 gain; relative_reduction = 1 - arm2 gain / arm1 gain of narrow
+recall (None if arm1 gain is 0), per seed and mean over seeds; K1 arm difference
+(arm1 - arm2); with --ablation-arm
 NAME=DIR,... (reset-state evals of the same models, paired to the normal dir of the same seed) per-arm
 clDice loss at K4 (normal - reset) and the interaction (arm2 loss - arm1 loss). Then mean over seeds and the
 sign rule "all seeds > 0". Tile bootstrap only; training-seed variability is shown by the per-seed values.
@@ -187,15 +189,19 @@ def collect(tasks, rows, narrow_max):
             for key, t in out.items()}
 
 
-def contrast(terms, n_boot, seed, idx):
+def contrast(terms, n_boot, seed, idx, combine=None):
     """terms: [(coef, counts array, metric name)] on the same tiles; stat = sum coef * metric(pooled),
-    None if any term is undefined. Shares idx across every contrast of the same tile set (D013)."""
+    None if any term is undefined. Shares idx across every contrast of the same tile set (D013).
+    combine, if given, replaces the signed sum: combine([metric per term]) -> float or None (None draws are
+    counted in n_undefined)."""
     f = len(FIELDS)
 
     def stat(a):
         vals = [metrics(a[i * f:(i + 1) * f])[m] for i, (_, _, m) in enumerate(terms)]
         if any(v is None for v in vals):
             return None
+        if combine is not None:
+            return combine(vals)
         return sum(c * v for (c, _, _), v in zip(terms, vals, strict=True))
 
     r = bootstrap_stat(np.hstack([t[1] for t in terms]), stat, n_boot, seed, idx=idx)
@@ -294,6 +300,12 @@ def analyse(arms, manifest, ks, ablation_arms=None, narrow_max=16, n_boot=2000, 
                     [(1, g("normal", a1, sd, k_hi), metric), (-1, g("normal", a1, sd, k_lo), metric),
                      (-1, g("normal", a2, sd, k_hi), metric), (1, g("normal", a2, sd, k_lo), metric)],
                     n_boot, seed, idx)
+            # spec E1 "30-70 % reduction": 1 - gain(arm2) / gain(arm1) of narrow recall, same draws; undefined
+            # (None, counted in n_undefined) when the arm1 gain is 0
+            c[f"relative_reduction_narrow_recall_K{k_hi}_minus_K{k_lo}"] = contrast(
+                [(1, g("normal", n, sd, k), "narrow_recall") for n in (a1, a2) for k in (k_hi, k_lo)],
+                n_boot, seed, idx,
+                combine=lambda v: None if v[0] - v[1] == 0 else 1 - (v[2] - v[3]) / (v[0] - v[1]))
             for metric in ("narrow_recall", "iou", "cldice"):
                 c[f"K{k_lo}_diff_{metric}"] = contrast(
                     [(1, g("normal", a1, sd, k_lo), metric), (-1, g("normal", a2, sd, k_lo), metric)],

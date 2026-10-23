@@ -25,7 +25,7 @@ def main():
     if a.seed is not None:
         cfg = {**cfg, "seed": a.seed}  # before the staff-seed check; reaches TileSet, fit and run.json
     paths.assert_not_staff_seed(cfg["seed"])
-    build = unrolled.builder(cfg, ae.CHANNELS)  # config "variant": looped (default) or untied (control C)
+    build = unrolled.builder(cfg, ae.CHANNELS)  # config "variant": looped | untied | avgpool
     if a.overfit:
         cfg = {**cfg, "stress_fraction": 0.0}
     key = ae.cache_key()

@@ -196,7 +196,8 @@ def main():
     p.add_argument("--ablation", choices=ABLATIONS, default="none",
                    help="staff runner ablation for every run (score is null unless none)")
     p.add_argument("--variant", choices=unrolled.VARIANTS, default="looped",
-                   help="untied: control C (4 untied cores, K 0,1,2,4; a control, not a submission)")
+                   help="untied: control C (4 untied cores, K 0,1,2,4); avgpool: E1 control (16x16 avg-pool"
+                        " tokeniser, looped K list); both are controls, not submissions")
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
                        allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs,
