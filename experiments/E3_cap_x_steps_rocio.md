@@ -1,29 +1,71 @@
-# E3 (rrquiroz) — Cap x steps: does iteration still help when reach is not the limit?
+# E3 — Cap × steps: does iteration still help when reach is not the limit?
 
-Written: October 23, 2026. 
+**Author:** rrquiroz  
+**Written:** 2026-10-23  
+**Status:** Hypothesis and prediction record with explicit timing disclosure
 
-Covers `refiner_v1_cap16k4_s11` and the three cells already trained.
+Covers `refiner_v1_cap16k4_s11` and the three comparison cells already trained.
 
-Related: `experiments/E0_refiner_v1_rocio.md` (Control B), `experiments/E0_refiner_v1_midway.md` (team).
+Related files:
 
-**What was known when:** The numerical predictions and reasoning below were formulated prior to inspecting Control B's evaluation artifact (`refiner_v1_capb_s11`), which had completed on disk at 2026-10-23 10:16. Prior to committing this file, Control B's results were communicated to the author; the predictions below are preserved verbatim as originally drafted and were not adjusted in light of B's numbers (following the disclosure convention in KL-077). The evaluation artifact for `refiner_v1_cap16k4_s11` does not exist at commit time. Control B's evaluation has since been re-run clean (`git_dirty: false` at `1b2f2c1`, numbers bit-identical), making B's artifact citable, whereas the main run's dev numbers (0.4646, 0.5008, 0.4986, 0.4926, 0.4889) are still pending re-evaluation: I ran that evaluation myself from my own `rocio` branch (job 8199927, `git_dirty: true` at `81e1e46`, then that branch's tip), and `81e1e46` is now unreachable from any branch after `rocio` was rebuilt. This concerns the *evaluation* only — the main *checkpoint* is a separate artifact, trained by phitro from `feat/refiner-v1` at `51c1d34`, which is on `main` and whose own dirty tree is recorded as KL-076.
+- `experiments/E0_refiner_v1_rocio.md`: Control B.
+- `experiments/E0_refiner_v1_midway.md`: retrospective main-run record.
+
+The existing prediction section below is preserved as originally drafted. Clarifications to the analysis and interpretation are recorded outside that section.
+
+## What was known when
+
+The numerical predictions and reasoning below were formulated before the author inspected Control B's evaluation artifact, which completed on disk on 2026-10-23 at 10:16.
+
+Control B's results were communicated to the author before this file was committed. The predictions were preserved without adjustment, following the disclosure convention in KL-077.
+
+This is not a claim that all comparison-cell outcomes were unknown at commit time. The new cap-16, multi-step cell had no evaluation artifact at that time.
+
+Control B was subsequently reevaluated from a clean tree at `1b2f2c1`, with bit-identical numbers.
+
+The main-run dev evaluation still requires a clean rerun. Its existing evaluation was run by rrquiroz from the `rocio` branch in job 8199927, with `git_dirty: true` at `81e1e46`. After that branch was rebuilt, the recorded commit became unreachable from any branch.
+
+This issue concerns the evaluation, not the main checkpoint. The checkpoint was trained by phitro from `feat/refiner-v1` at `51c1d34`, which is on `main`. Its training-tree limitations are documented in KL-076.
 
 ## Design
 
-Two factors, four cells, one seed (11) each. All four are the same architecture; only the per-step cap and the training step schedule differ.
+This is a two-factor, four-cell comparison using seed 11 for every cell. The architecture is the same; the per-step cap and training schedule differ.
 
-|  | K=1 training (`step_weights [1.0]`) | K=4 training (`[0.2, 0.2, 0.1, 0.5]`, `p_k6 0.1`) |
-| --- | --- | --- |
-| **cap 4** | control A — `refiner_v1_k1_s11` | main — `refiner_v1_s11` |
-| **cap 16** | control B — `refiner_v1_capb_s11` | **this run** — `refiner_v1_cap16k4_s11` |
+| Per-step cap | One-step training: `step_weights [1.0]` | Multi-step training: `[0.2, 0.2, 0.1, 0.5]`, `p_k6 0.1` |
+|---|---|---|
+| 4 | Control A: `refiner_v1_k1_s11` | Main: `refiner_v1_s11` |
+| 16 | Control B: `refiner_v1_capb_s11` | New cell: `refiner_v1_cap16k4_s11` |
 
-Total output reach (max logit movement over the evaluated steps): A = 4, main = 16, B = 16, this run = 64.
+At the primary evaluated step counts, maximum total logit reach is:
 
-Evaluation: `scripts/qsub/run_eval_capb.qsub` (cap variants run through `cli/submission_rrquiroz`), dev manifest `splits/manifests/dev.json`, stress seed 1002, ablation `none`, K = 0, 1, 2, 4, 6, 8. Comparisons: `scripts/paired_bootstrap.py --compare`, 2000 resamples, seed 7.
+- Control A at K=1: 4.
+- Main at K=4: 16.
+- Control B at K=1: 16.
+- New cell at K=4: 64.
 
-## Question
+Evaluation uses:
 
-Does multi-step recurrent refinement improve segmentation accuracy when per-step reach is already unconstrained (cap 16), or was the main run's gain primarily an artifact of circumventing an artificial logit reach bottleneck? The primary contrast deciding this is the interaction: $[A(4,\text{this}) - A(1,\text{B})] - [A(4,\text{main}) - A(1,\text{A})]$.
+- `scripts/qsub/run_eval_capb.qsub`.
+- `cli/submission_rrquiroz` for the cap variants.
+- Dev manifest: `splits/manifests/dev.json`.
+- Stress seed: 1002.
+- Ablation: `none`.
+- K = 0, 1, 2, 4, 6, and 8.
+
+Comparisons use `scripts/paired_bootstrap.py --compare`, with 2,000 resamples and seed 7.
+
+## Research question
+
+Does multi-step refinement provide less benefit when the per-step cap is larger?
+
+The primary contrast is:
+
+**Interaction = [A(4, new cell) − A(1, B)]
+                − [A(4, main) − A(1, A)].**
+
+A negative interaction means the one-step-to-multi-step contrast is smaller at cap 16 than at cap 4.
+
+This comparison tests a cap-by-training-and-evaluation interaction. It does not isolate inference iteration alone, because the one-step and multi-step cells were trained differently.
 
 ## Prediction
 
@@ -63,60 +105,179 @@ Multi-step training distributes supervision across four steps (`[0.2, 0.2, 0.1, 
 
 * *What would raise it*: Multi-seed replications ($s12, s13$) across cells A, B, and this run to compress seed spread well below the 0.003–0.010 noise floor.
 
----
+## Clarifications to the preserved prediction
 
-## Decision rule
+The section above records the original expectations. Its numerical ranges are subjective plausible ranges, not measured confidence intervals.
 
-* **Significant** when the 2000-resample paired tile bootstrap CI95 excludes 0.
-* **Primary quantity**: The interaction $[A(4,\text{this}) - A(1,\text{B})] - [A(4,\text{main}) - A(1,\text{A})]$. All other contrasts in the table are secondary and descriptive to prevent uncontrolled false discovery across multiple comparisons.
-* **Resolution floor note**: With single-seed evaluation, seed variance is roughly 0.003–0.010 in IoU (Philipp's E1), while paired bootstrap resamples omit spatial correlation across adjacent tiles (KL-004). While the primary interaction (-0.0115) is large enough to be resolved, secondary contrasts like $A(4, \text{this}) - A(1, \text{B}) = +0.0065$ sit below this floor. A bootstrap CI95 straddling zero on the secondary contrast must be treated as statistically unresolvable under the single-seed design rather than evidence of an exact null effect.
-* **Interpretation triad**:
-* **Negative and significant ($CI95 < 0$)**: Confirms diminishing returns to iteration. Iteration provides significantly less lift once reach constraints are relaxed, verifying that a major component of the main run's multi-step gain was overcoming the artificial cap-4 reach bottleneck.
-* **CI95 containing 0 (Inconclusive)**: The iteration benefit is additive/independent of the cap, or single-seed variance renders the interaction effect unresolvable at this sample size.
-* **Positive and significant ($CI95 > 0$)**: Falsifies the diminishing returns model; indicates that iteration becomes *more* effective when per-step logit reach is unconstrained.
+Several statements need qualification when interpreting the results:
 
+- **Cap 16 is larger, not unconstrained.** Updates remain bounded. Four times the permitted update size does not establish four times the actual error-compounding rate.
+- **The approximately 0.01 resolution figure is a planning heuristic.** It was expressed for IoU, not directly estimated for quality A or the four-cell interaction. A predicted effect above that figure is not guaranteed to be resolvable.
+- **Cross-cell contrasts include training differences.** A(4, new cell) − A(1, B) is not a within-model K=1-to-K=4 gain.
+- **The models sometimes train beyond K=4.** Six-step batches occur with probability 0.1, so K=6 is not wholly outside the training schedule.
+- **Reach is not the sole explanation for a one-step model's lift.** Control B also differs from the main model in training curriculum. Its recovery of a large fraction of the baseline-to-main improvement would not, by itself, identify that fraction as caused by reach.
+- **Additional seeds estimate training variability more reliably.** They do not guarantee that the underlying seed spread becomes smaller.
 
-* **Secondary, descriptive only**: road IoU, clDice, boundary IoU, urban/rural split, stress K=4, and the strata from `scripts/strata.py`.
+These qualifications do not change the original numerical predictions. They limit the strength of the conclusions that can be drawn from the experiment.
 
----
+## Analysis and decision rule
 
-## What would falsify it
+The primary outcome is the cap-by-step interaction. All other contrasts are secondary and descriptive.
 
-The prediction will be falsified if:
+Use the same paired tile resamples across all four cells when calculating the interaction, so the interval preserves their shared evaluation-tile structure.
 
-1. The primary interaction $[A(4,\text{this}) - A(1,\text{B})] - [A(4,\text{main}) - A(1,\text{A})]$ yields a bootstrap CI95 strictly greater than 0, indicating iteration helps more at cap 16 than at cap 4.
-2. The K-curve demonstrates monotonic improvement through $K=8$ ($A(8) > A(4) > A(2)$) rather than an early peak and steep decay, disproving the vulnerability of cap-16 updates to recurrent error compounding.
-3. The secondary iteration contrast $A(4, \text{this}) - A(1, \text{B})$ is negative and significant with CI95 strictly below 0, indicating multi-step iteration actively damages representations when per-step reach is ample.
+Report the point estimate and paired 95% bootstrap interval.
 
-**Sanity checks that must hold for the evaluation to be valid**:
+### Negative interaction, with the interval below zero
 
-* Every eval dir must report `baseline_sha256` matching the main run's baseline hash.
-* Run parameters must confirm `ablation: none`.
-* $A(0) = 0.4646 \pm 0.0000$ across all four evaluated directories.
-* `report.json["submission_capb_source_sha256"]` must be present and verified for both cap-16 cells (`refiner_v1_capb_s11` and `refiner_v1_cap16k4_s11`).
+This supports the predicted diminishing-returns pattern on the evaluated checkpoints: the one-step-to-multi-step contrast is smaller at cap 16 than at cap 4.
 
----
+It is consistent with a contribution from the cap-4 reach bottleneck. It does not independently prove that reach is the mechanism, because training curriculum and maximum total reach also differ.
 
-## Known caveats (documented facts, not predictions)
+### Interval containing zero
 
-* **The design is not reach-matched.** This cell has reach 64 against the main run's 16; the handout asks for the mismatch to be reported, not claimed away. The reach-matched pair is main (16) vs control B (16).
-* **"Iteration" here includes the training curriculum.** The K=1 cells train with `step_weights [1.0]`; the K=4 cells train with the weighted four-step schedule and 10% six-step batches. A(4) − A(1) across cells therefore mixes inference steps with how the model was trained. `A(1, this) − A(1, B)` is the contrast that isolates the curriculum alone.
-* **One seed per cell.** The main run has three (s11, s12, s13); A, B and this cell have one. Seed spread at this scale is roughly 0.003–0.01 in IoU, so a contrast below about 0.01 cannot be resolved by a tile bootstrap alone (`KNOWN_LIMITATIONS.md` KL-004: the bootstrap also does not model spatial correlation between tiles).
-* **The main run's existing dev *evaluation* has compromised provenance** (the checkpoint itself does not): `$TEAM/runs/eval_refiner_v1_s11_dev/report.json` records `git_head 81e1e46` with `git_dirty: true`. I ran that job (8199927) from my own `rocio` branch, whose tip was then `81e1e46`; after `rocio` was rebuilt that commit is reachable from no branch, local or remote, so the recorded hash cannot be checked out by anyone. Any contrast against the main run needs it re-evaluated from a clean tree first. The checkpoint is separate and auditable: trained by phitro from `feat/refiner-v1` at `51c1d34` (on `main`; that tree's uncommitted edits are KL-076).
-* **Cap-16 runs report the wrong submission hash in `run.json`** (KL-070): use `report.json["submission_capb_source_sha256"]`, not `run.json["submission_source_sha256"]`.
-* Config equality is pinned by test, not by inspection: `tests/test_config.py` asserts this cell differs from the main run only in `name` and `cap`, and from control B only in the step schedule.
+Report the interaction as inconclusive.
+
+The result may reflect a small interaction, evaluation uncertainty, or variability associated with the trained checkpoints. It does not establish that cap and iteration have independent or additive effects.
+
+### Positive interaction, with the interval above zero
+
+This contradicts the predicted direction: the one-step-to-multi-step contrast is larger at cap 16 than at cap 4.
+
+Report it as evidence against the proposed diminishing-returns pattern for these checkpoints.
+
+### Limits of the bootstrap
+
+The paired tile bootstrap estimates evaluation-set uncertainty conditional on the trained models. It does not estimate training-seed variability.
+
+Neighboring tiles may also be spatially correlated (KL-004), which the ordinary tile bootstrap does not model.
+
+A narrow interval should therefore not be treated as a substitute for replication across seeds. An interval spanning zero is inconclusive, not evidence of an exact null.
+
+Secondary descriptive outcomes are:
+
+- Road IoU.
+- clDice.
+- Boundary IoU.
+- Urban/rural split.
+- Stress quality at K=4.
+- Strata from `scripts/strata.py`.
+- The new cell's full K-curve.
+
+## What would count against the predictions?
+
+The predictions have separate components and should be assessed separately.
+
+1. **Primary interaction:** an interval strictly above zero would contradict the predicted negative interaction.
+2. **K-curve shape:** continued improvement through K=8, rather than an early peak followed by decay, would contradict the predicted trajectory.
+3. **Positive cap-16 multi-step contrast:** a negative interval for A(4, new cell) − A(1, B) would contradict the predicted +0.0065 advantage.
+4. **Stress behavior:** stress quality at or above the main model would contradict the predicted stress disadvantage.
+
+Failure of one component does not automatically falsify every other component. In particular, a negative cap-16 multi-step contrast could coexist with the predicted negative interaction.
+
+Report mixed outcomes directly rather than combining them into a single success or failure label.
+
+## Sanity checks
+
+Before interpreting any comparison, verify:
+
+- Every evaluation directory reports a `baseline_sha256` matching the main run's baseline hash.
+- Run parameters confirm `ablation: none`.
+- All four cells return the same K=0 predictions and reported A(0) = 0.4646.
+- Both cap-16 cells provide a verified `report.json["submission_capb_source_sha256"]`.
+- The main-run evaluation has been regenerated from a clean, auditable tree.
+- The same manifest, metric implementation, and prediction-to-mask rules are used across cells.
+
+Use the rounded A(0) value as a reporting check, not as a substitute for matching the baseline artifact and predictions.
+
+## Known caveats
+
+### The design is not reach-matched
+
+The new cell has total reach 64 at K=4, compared with 16 for the main model.
+
+The reach-matched comparison is the main model at K=4 versus Control B at K=1, both with maximum total reach 16. Even that comparison retains a training-curriculum difference.
+
+### “Iteration” includes training curriculum
+
+The one-step cells use `step_weights [1.0]`.
+
+The multi-step cells use the weighted four-step schedule and approximately 10% six-step batches.
+
+Cross-cell A(4)-versus-A(1) comparisons therefore combine inference depth with training schedule. A(1, new cell) − A(1, B) holds inference depth and cap fixed and tests the schedule difference, conditional on the trained checkpoints.
+
+### One seed per comparison cell
+
+This four-cell comparison uses seed 11. The main model also has seeds 12 and 13, but A, B, and the new cell currently have only one seed each.
+
+Small contrasts require caution. The approximate 0.003–0.01 IoU seed spread is not a measured uncertainty interval for every A contrast in this experiment.
+
+### Main-run evaluation provenance
+
+The existing main-run evaluation records `git_dirty: true` at `81e1e46`, which is no longer reachable from a branch.
+
+A clean reevaluation is required before final comparisons. The checkpoint itself remains a separate, identifiable artifact trained at `51c1d34`, with the training-tree caveat documented in KL-076.
+
+### Cap-variant source hashes
+
+For the cap-16 cells, use:
+
+`report.json["submission_capb_source_sha256"]`
+
+rather than:
+
+`run.json["submission_source_sha256"]`
+
+as documented in KL-070.
+
+### Configuration checks
+
+`tests/test_config.py` asserts that the new cell differs from the main model only in `name` and `cap`, and from Control B only in the step schedule.
+
+These checks support configuration consistency. They do not remove training randomness or the documented provenance limitations.
 
 ## Cost
 
-Training: 0.62 GPU-h, done (job 8256508, 9450 steps / 30 epochs).
+Training is complete:
 
-Evaluation: about 25 min on 1112 dev tiles, from the measured main-run eval.
+- Job 8256508.
+- 9,450 steps over 30 epochs.
+- Approximately 0.62 GPU-hours.
 
----
+Evaluation is expected to take approximately 25 minutes for 1,112 dev tiles, based on the measured main-run evaluation time.
 
-## Result <!-- filled after evaluation; nothing above this line changes -->
+## Result
 
-<TODO, rrquiroz: outcome by the decision rule above, the number cited from
-`$TEAM/runs/controls_dev/comparisons.json` or `bootstrap.json`, and what the reasoning missed if
-the prediction was wrong. Also record the calibration check: predicted A(1, B) ~ 0.4945 against the
-measured value.>
+**To be completed from measured artifacts. The prediction section above remains unchanged.**
+
+Use:
+
+`$TEAM/runs/controls_dev/comparisons.json`
+
+or the corresponding `bootstrap.json`, and cite the exact artifact used.
+
+Record:
+
+- A(1, A).
+- A(1, B).
+- A(4, main), from the clean reevaluation.
+- A(4, new cell).
+- Primary interaction and paired 95% bootstrap interval.
+- Secondary contrasts and their intervals.
+- The new cell's measured K-curve.
+- Stress quality at K=4.
+- Sanity-check outcomes and evaluation provenance.
+- Which predictions were supported, contradicted, or inconclusive.
+- What the original reasoning missed.
+
+### Control B calibration check
+
+Compare the original expectation:
+
+**A(1, B) ≈ 0.4945**
+
+with Control B's measured A(1).
+
+Report the discrepancy directly. Do not revise the original expectation after seeing the result.
+
+**Measured outcome:** TODO — comparison and bootstrap artifacts required.
