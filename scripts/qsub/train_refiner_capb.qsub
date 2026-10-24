@@ -1,0 +1,17 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_train_capb
+#$ -l h_rt=12:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+# Control B: usage: qsub -v CFG=configs/refiner_v1_capb.json,NAME=refiner_v1_capb_s11 scripts/qsub/train_refiner_capb.qsub
+# NAME must be refiner_v1_capb_s11 (scripts/eval_controls.py:CONTROLS["B"].train_run expects this exact name).
+$PY scripts/train_refiner_capb.py --config "$CFG" --name "$NAME" ${EXTRA:-}

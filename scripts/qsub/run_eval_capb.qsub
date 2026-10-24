@@ -1,0 +1,29 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_eval_capb
+#$ -l h_rt=04:00:00
+#$ -pe omp 8
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Control B: usage (dev):     qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>[,KEEP=0:1:4][,TRAIN_RUN=<train run.json>] scripts/qsub/run_eval_capb.qsub
+# usage (holdout): qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>,MANIFEST=splits/manifests/holdout.json,ALLOW_HOLDOUT=1,TRAIN_RUN=<train run.json> scripts/qsub/run_eval_capb.qsub
+# optional: KEEP (colon list of K whose probabilities stay on disk, default 0:1:4),
+#           BASELINE (baseline file passed as --baseline; default: the active encoder's baseline),
+#           MANIFEST (default splits/manifests/dev.json), TRAIN_RUN (default none), ALLOW_HOLDOUT=1 passes --allow-holdout,
+#           ABLATION (staff --ablation for every run: none|reset-state|no-mask-feedback, default none)
+# Uses scripts/run_eval_capb.py (submission_rrquiroz via sys.modules redirect, see
+# scripts/run_predict_capb.py); cli/submission/ is never touched on disk.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${CKPT:?set CKPT}" "${OUT:?set OUT}"
+EXTRA=()
+[ -n "${TRAIN_RUN:-}" ] && EXTRA+=(--train-run "$TRAIN_RUN")
+[ -n "${BASELINE:-}" ] && EXTRA+=(--baseline "$BASELINE")
+[ "${ALLOW_HOLDOUT:-0}" = "1" ] && EXTRA+=(--allow-holdout)
+$PY scripts/run_eval_capb.py --checkpoint "$CKPT" \
+  --manifest "${MANIFEST:-splits/manifests/dev.json}" --out "$OUT" --device cuda \
+  --keep-probs "$(echo "${KEEP:-0:1:4}" | tr : ,)" --ablation "${ABLATION:-none}" ${EXTRA[@]+"${EXTRA[@]}"}
