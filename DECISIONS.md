@@ -163,6 +163,13 @@ in git (a warning stands above the commands in `docs/GETTING_STARTED.md` §7; no
 choice). Any report that calls the predictions pre-registered states that they came after training but
 before evaluation (KL-077).
 
+**Amendment (2026-10-24)**: The rationale above was true on 2026-10-18, but the main run was evaluated on dev
+on 2026-10-20 (job 8199927, from a dirty tree at `81e1e46`) before `experiments/E0_refiner_v1_midway.md` was committed,
+and that file first said no evaluation artifact existed. The main-run K-curve is therefore a retrospective observation,
+not a prediction (E0 rewritten as a retrospective record, 2026-10-25). Registered tests: E1, E2, E3 and control B.
+Controls A and 2c are evaluated and interpreted under E2/E3; control C is exploratory. A clean main-run re-evaluation
+exists (`$TEAM/runs/refiner_v1_s11/eval_dev`, git `a544025`, `git_dirty: false`) and is the one used for comparisons.
+
 ## D010 — New refiner arms are LoopRefiner subclasses; control B keeps its own scripts (2026-10-22)
 
 **Decision**: The E1 average-pooling arm is `roadseg/variants.py:AvgPoolRefiner`, a `LoopRefiner` subclass
