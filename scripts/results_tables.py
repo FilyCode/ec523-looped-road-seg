@@ -85,31 +85,42 @@ def ordinary_ks(report):
     return sorted(int(k) for k in (dig(report, "ordinary") or {}))
 
 
-def metric_k(report):
-    """K of the road_iou/cldice/boundary_iou columns: 4, else the run's own largest K, else None."""
-    ks = ordinary_ks(report)
-    return 4 if 4 in ks else (ks[-1] if ks else None)
+COMPONENT_KS = (1, 4)  # K1: the operating point of the K=1-trained controls A and B; K4: main's
+DOMAIN_KS = (0, 1, 4)
+
+
+def trained_k(runs, name):
+    """Training K from <run>/run.json config: len(step_weights), plus "(6 w.p. p_k6)" if p_k6 > 0."""
+    st, rec = read(Path(runs) / name / "run.json")
+    sw = dig(rec, "config", "step_weights") if st == "ok" else None
+    if sw is None:
+        return NA
+    p6 = dig(rec, "config", "p_k6")
+    if p6 is None:
+        return f"{len(sw)} (p_k6 not recorded)"
+    return f"{len(sw)} (6 w.p. {p6:g})" if p6 > 0 else str(len(sw))
 
 
 def run_table(runs):
     loaded = {name: read(report_path(runs, name)) for name, _ in RUNS}
     ks = sorted({k for st, rep in loaded.values() if st == "ok" for k in ordinary_ks(rep)})
-    headers = (["run", "role"] + [f"A@K{k}" for k in ks] + ["metric K", *METRICS, "stress A (K4)", "score",
-               "variant", "ablation", "git_head", "git_dirty", "checkpoint_sha256", "artifact"])
+    headers = (["run", "role"] + [f"A@K{k}" for k in ks]
+               + [f"{m}@K{k}" for k in COMPONENT_KS for m in METRICS]
+               + ["trained K", "stress A (K4)", "score", "variant", "ablation", "git_head", "git_dirty",
+                  "checkpoint_sha256", "artifact"])
     rows = []
     for name, role in RUNS:
         st, rep = loaded[name]
-        mk = metric_k(rep) if st == "ok" else None
         sha, head = dig(rep, "checkpoint_sha256"), dig(rep, "git_head")
         variant = cell_of(st, rep, "variant")
         if variant == NA and dig(rep, "control") is not None:
             variant = f"{NA} (control={rep['control']})"
         rows.append([name, role]
                     + [cell_of(st, rep, "ordinary", str(k), "overall", "quality") for k in ks]
-                    + [fmt(mk) if mk is not None else blank(st, rep)]
-                    + [cell_of(st, rep, "ordinary", str(mk), "overall", m) if mk is not None
-                       else blank(st, rep) for m in METRICS]
-                    + [cell_of(st, rep, "stress", "overall", "quality"), cell_of(st, rep, "score", nd=3),
+                    + [cell_of(st, rep, "ordinary", str(k), "overall", m)
+                       for k in COMPONENT_KS for m in METRICS]
+                    + [trained_k(runs, name), cell_of(st, rep, "stress", "overall", "quality"),
+                       cell_of(st, rep, "score", nd=3),
                        variant, cell_of(st, rep, "ablation"),
                        NA if head is None else str(head)[:7], cell_of(st, rep, "git_dirty"),
                        NA if sha is None else str(sha)[:12], str(report_path(runs, name))])
@@ -137,14 +148,15 @@ def seed_table(runs):
 
 
 def domain_table(runs):
-    headers = ["run", "urban K0", "rural K0", "urban K4", "rural K4", "artifact"]
+    headers = ["run", *[f"{d} K{k}" for k in DOMAIN_KS for d in ("urban", "rural")], "artifact"]
     rows = []
     for name, _ in RUNS:
         if not name.endswith("_s11"):
             continue
         st, rep = read(report_path(runs, name))
         rows.append([name] + [cell_of(st, rep, "ordinary", str(k), "by_domain", d, "quality")
-                              for k in (0, 4) for d in ("urban", "rural")] + [str(report_path(runs, name))])
+                              for k in DOMAIN_KS for d in ("urban", "rural")]
+                    + [str(report_path(runs, name))])
     return headers, rows
 
 
@@ -156,7 +168,9 @@ def ablation_table(runs):
                    | {p.stem[len("eval_ablation_"):] for p in ev.glob("eval_ablation_*.json")})
     st_main, main = read(report_path(runs, "refiner_v1_s11"))
     base = dig(main, "ordinary", "4", "overall", "quality") if st_main == "ok" else None
-    headers = ["ablation", "quality", "quality - main K4", *METRICS, "n images", "note", "artifact"]
+    main_sha = dig(main, "checkpoint_sha256")
+    headers = ["ablation", "steps", "checkpoint_sha256", "quality", "quality - main K4", *METRICS, "n images",
+               "note", "artifact"]
     rows = []
     for name in names:
         path = ev / f"eval_ablation_{name}.json"
@@ -164,8 +178,17 @@ def ablation_table(runs):
         q = dig(rec, "overall", "quality") if st == "ok" else None
         note = {"ok": "", "missing": f"no {path.name} (ablation_{name}/ holds masks only, if present)",
                 "error": rec}[st]
-        rows.append([name, cell_of(st, rec, "overall", "quality"),
-                     NA if q is None or base is None else f"{q - base:+.4f}"]
+        sha = dig(rec, "checkpoint_sha256")
+        why = []  # the delta is main K4 minus this file only if both are the same model at K=4
+        if st == "ok" and dig(rec, "steps") != 4:
+            why.append(f"steps={dig(rec, 'steps')} != 4")
+        if st == "ok" and (sha is None or main_sha is None or sha != main_sha):
+            why.append("checkpoint differs from main s11 report (or unknown)")
+        delta = NA if q is None or base is None or why else f"{q - base:+.4f}"
+        if why:
+            note = "; ".join(filter(None, [note, "delta not available: " + ", ".join(why)]))
+        rows.append([name, cell_of(st, rec, "steps"), NA if sha is None else str(sha)[:12],
+                     cell_of(st, rec, "overall", "quality"), delta]
                     + [cell_of(st, rec, "overall", m) for m in METRICS]
                     + [cell_of(st, rec, "number_of_images"), note, str(path)])
     return headers, rows
@@ -216,6 +239,19 @@ def width_rows(path, res):
         out.append(an_row(path, f"summary {key}", s["mean_of_seeds"], None, None, None,
                           f"mean over seeds, n_seeds={s['n_seeds']}{extra}", ci=False))
     return out
+
+
+def sign_line(runs):
+    """E1 sign convention, built from result.json "variants" (arm1 = first, arm2 = second)."""
+    path = Path(runs) / "e1_width_recall" / "result.json"
+    st, res = read(path)
+    variants = dig(res, "variants") if st == "ok" else None
+    if not variants or len(variants) != 2:
+        return f"E1 sign convention: {NA} ({path} {'missing' if st == 'missing' else 'has no variants'})"
+    (a1, v1), (a2, v2) = variants.items()
+    return (f"E1 sign convention ({path.name} variants): arm1 = {a1} ({v1}), arm2 = {a2} ({v2}); "
+            "D_* = arm1 gain - arm2 gain; K1_diff_* = arm1 - arm2; "
+            "reset_interaction = arm2 loss - arm1 loss.")
 
 
 def analysis_table(runs):
@@ -283,15 +319,30 @@ def n_images(runs, name, key):
     return dig(rec, "number_of_images") if st == "ok" else None
 
 
-def compute_tables(runs):
-    """(training table from run.json, per-K eval table from report.json "runs").
+def staff_latency(runs, name, key):
+    """(median of images[].seconds_with_trace_transfer, timing_note) from the staff pred dir run.json of a
+    report["runs"] key (ordinary_k{K} -> pred_k{K}, stress_k{K} -> pred_stress_k{K}); (None, None) if absent.
+    """
+    kind, k = key.rsplit("_k", 1)
+    sub = f"pred_k{k}" if kind == "ordinary" else f"pred_stress_k{k}"
+    st, rec = read(Path(runs) / name / "eval_dev" / sub / "run.json")
+    if st != "ok":
+        return None, None
+    secs = [im["seconds_with_trace_transfer"] for im in (dig(rec, "images") or [])
+            if isinstance(im, dict) and im.get("seconds_with_trace_transfer") is not None]
+    return (statistics.median(secs) if secs else None), dig(rec, "timing_note")
 
-    seconds is the wall time of the whole predict call (model and encoder load, image I/O, mask writing),
-    so seconds per tile = seconds / n_tiles is a whole-pass figure, not model-only latency."""
+
+def compute_tables(runs):
+    """(training table from run.json, per-pass eval table from report.json "runs", timing notes).
+
+    median s/tile (staff) = median over tiles of the staff runner's images[].seconds_with_trace_transfer in
+    pred_k{K}/run.json (model time incl. CPU trace transfer; the staff timing_note applies). wall s/tile =
+    report seconds / n_tiles: the whole predict call (model load, image I/O, mask writing), secondary."""
     train_h = ["run", "train gpu_hours", "peak_cuda_gib", "peak_host_gib", "artifact"]
-    eval_h = ["run", "pass", "seconds", "peak MiB", "n_tiles", "seconds per tile", "eval gpu_hours",
-              "artifact"]
-    train, evals = [], []
+    eval_h = ["run", "pass", "median s/tile (staff)", "wall seconds", "peak MiB", "n_tiles", "wall s/tile",
+              "eval gpu_hours", "artifact"]
+    train, evals, notes = [], [], set()
     for name, _ in RUNS:
         st, rec = read(Path(runs) / name / "run.json")
         train.append([name] + [cell_of(st, rec, k) for k in ("gpu_hours", "peak_cuda_gib", "peak_host_gib")]
@@ -299,14 +350,17 @@ def compute_tables(runs):
         st, rep = read(report_path(runs, name))
         entries = dig(rep, "runs") if st == "ok" else None
         if not entries:
-            evals.append([name] + [blank(st, rep)] * 6 + [str(report_path(runs, name))])
+            evals.append([name] + [blank(st, rep)] * 7 + [str(report_path(runs, name))])
             continue
         for key, v in entries.items():
             sec, peak, n = dig(v, "seconds"), dig(v, "peak_cuda_bytes"), n_images(runs, name, key)
-            evals.append([name, key, fmt(sec), fmt(None if peak is None else peak / 2**20),
+            med, note = staff_latency(runs, name, key)
+            if note:
+                notes.add(note)
+            evals.append([name, key, fmt(med, 5), fmt(sec), fmt(None if peak is None else peak / 2**20),
                           fmt(n), fmt(None if sec is None or not n else sec / n),
                           cell_of(st, rep, "gpu_hours"), str(report_path(runs, name))])
-    return (train_h, train), (eval_h, evals)
+    return (train_h, train), (eval_h, evals), sorted(notes)
 
 
 def md_table(table):
@@ -320,14 +374,16 @@ def render(runs):
     gs = runlog.git_state()
     head = (f"Generated by scripts/results_tables.py from git {gs['git_head'][:7]} "
             f"(dirty={gs['git_dirty']}) on {datetime.date.today().isoformat()}; do not edit by hand")
-    train, evals = compute_tables(runs)
+    train, evals, timing_notes = compute_tables(runs)
     n = {arm: len(names) for arm, names in ARMS.items()}
     parts = [head, "", f"Runs directory: {runs}", "",
              "## 1. Per-run K table",
-             "A = staff quality on the dev manifest. road_iou, cldice and boundary_iou are read at the K "
-             "named in the metric K column (4, else the run's own largest K). A K the run was not evaluated "
-             "at is a not available cell. Score is staff score.combine (null for ablated runs and runs "
-             "without K 1, 2, 4 and stress K 4).", "", md_table(run_table(runs)), "",
+             "A = staff quality on the dev manifest. road_iou, cldice and boundary_iou are shown at K1 and "
+             "K4 for every run. trained K = len(step_weights) of the run's training config (a run is "
+             "outside its trained regime at any other K; A and B were trained at K=1). A K the run was "
+             "not evaluated at is a not available cell. Score and stress A are at K4 (score is staff "
+             "score.combine: null for ablated runs and runs without K 1, 2, 4 and stress K 4).", "",
+             md_table(run_table(runs)), "",
              "## 2. Seeds: main vs avgpool",
              f"Seeds 11-13 per arm (n = {n['main']} seeds main, n = {n['avgpool']} seeds avgpool when all "
              "present; the n column is the count actually available). sd is the sample standard deviation "
@@ -339,12 +395,16 @@ def render(runs):
              md_table(ablation_table(runs)), "",
              "## 5. Analysis outputs",
              "point and ci95 (percentile bootstrap over tiles) as written by the producing script.", "",
-             md_table(analysis_table(runs)), "",
+             md_table(analysis_table(runs)), "", sign_line(runs), "",
              "## 6. Parameters and compute", "### Trainable parameters", "", md_table(param_table(runs)), "",
              "### Training (run.json)", "", md_table(train), "",
              "### Evaluation (report.json runs)",
-             "seconds is the wall time of the whole predict call including model load and image I/O; seconds "
-             "per tile = seconds / n_tiles.", "", md_table(evals), ""]
+             "median s/tile (staff) is the median over tiles of images[].seconds_with_trace_transfer in "
+             "pred_k{K}/run.json; staff timing_note: "
+             + ("; ".join(f'"{t}"' for t in timing_notes) or f"{NA} (no pred run.json read)")
+             + ". wall seconds is the whole predict call (model load, image I/O, mask writing), so "
+             "wall s/tile = wall seconds / n_tiles carries that overhead and is a secondary column.", "",
+             md_table(evals), ""]
     return "\n".join(parts)
 
 

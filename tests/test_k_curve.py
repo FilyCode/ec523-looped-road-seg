@@ -6,27 +6,35 @@ import pytest
 from scripts import k_curve
 
 
-def make_run(root, name, qs, seconds_per_tile=None, n_img=4, metric_scale=1.0):
-    """runs/<name>/eval_dev/{report.json, eval_k{K}.json}: quality qs[K], other metrics scaled from it."""
+def make_run(root, name, qs, median_s=None, step_weights=(0.2, 0.2, 0.1, 0.5), p_k6=0.1):
+    """runs/<name>/{run.json, eval_dev/report.json, eval_dev/pred_k{K}/run.json}: quality qs[K], other
+    metrics derived from it; per-image staff seconds are median_s[K] x (1, 1, 5): median differs from mean."""
     ev = root / name / "eval_dev"
     ev.mkdir(parents=True)
-    ordinary = {str(k): {"overall": {"quality": q, "road_iou": q * metric_scale, "cldice": q + 0.1,
+    ordinary = {str(k): {"overall": {"quality": q, "road_iou": q + 0.05, "cldice": q + 0.1,
                                      "boundary_iou": q / 10}} for k, q in qs.items()}
-    runs = {f"ordinary_k{k}": {"seconds": (seconds_per_tile or {}).get(k, 1.0) * n_img, "peak_cuda_bytes": 1}
-            for k in qs}
+    runs = {f"ordinary_k{k}": {"seconds": 100.0, "peak_cuda_bytes": 1} for k in qs}
     (ev / "report.json").write_text(json.dumps({"ordinary": ordinary, "runs": runs}))
+    (root / name / "run.json").write_text(json.dumps({"config": {"step_weights": list(step_weights),
+                                                                  "p_k6": p_k6}}))
     for k in qs:
-        (ev / f"eval_k{k}.json").write_text(json.dumps({"number_of_images": n_img}))
+        (ev / f"pred_k{k}").mkdir()
+        m = (median_s or {}).get(k, 1.0)
+        (ev / f"pred_k{k}" / "run.json").write_text(json.dumps({
+            "timing_note": "staff note", "images": [{"seconds_with_trace_transfer": v}
+                                                    for v in (m, m, 5 * m)]}))
 
 
 @pytest.fixture
 def runs(tmp_path):
     for sd, off in ((11, 0.0), (12, 0.1), (13, 0.2)):
         make_run(tmp_path, f"refiner_v1_s{sd}", {0: 0.2 + off, 1: 0.3 + off, 4: 0.5 + off},
-                 seconds_per_tile={0: 2.0, 1: 3.0, 4: 6.0})
+                 median_s={0: 2.0, 1: 3.0, 4: 6.0})
     make_run(tmp_path, "refiner_v1_avgpool_s11", {0: 0.1, 1: 0.2, 4: 0.3})
     make_run(tmp_path, "refiner_v1_avgpool_s12", {0: 0.3, 1: 0.4})  # no K4 for this seed
-    make_run(tmp_path, "refiner_v1_k1_s11", {0: 0.2, 1: 0.35})
+    # real A: trained at K=1, evaluated K0..K8 (collapsing past K1)
+    make_run(tmp_path, "refiner_v1_k1_s11", {0: 0.2, 1: 0.35, 2: 0.2, 4: 0.1, 6: 0.1, 8: 0.1},
+             step_weights=(1.0,), p_k6=0.0)
     return tmp_path
 
 
@@ -48,18 +56,23 @@ def test_missing_run_gives_empty_series_not_error(runs):
 
 def test_other_metrics_read_from_report(runs):
     cl = k_curve.values(runs, "refiner_v1_k1_s11", "cldice")
-    assert cl == {0: pytest.approx(0.3), 1: pytest.approx(0.45)}
+    assert list(cl) == [0, 1, 2, 4, 6, 8]
+    assert cl[0] == pytest.approx(0.3) and cl[1] == pytest.approx(0.45)
     assert k_curve.values(runs, "refiner_v1_k1_s11", "boundary_iou")[1] == pytest.approx(0.035)
 
 
 def test_seconds_per_tile(runs):
+    # staff median over tiles of [m, m, 5m] is m (the mean would be 7m/3)
     assert k_curve.seconds_per_tile(runs, "refiner_v1_s11") == {0: 2.0, 1: 3.0, 4: 6.0}
+    for k in (0, 1, 4):  # a pred run.json without the field gives no point, not a wall-time fallback
+        (runs / "refiner_v1_s12" / "eval_dev" / f"pred_k{k}" / "run.json").write_text("{}")
+    assert k_curve.seconds_per_tile(runs, "refiner_v1_s12") == {}
 
 
 def test_figures_written_and_plotted_values(runs, tmp_path):
     out = tmp_path / "figs"
     fig = k_curve.main(["--runs", str(runs), "--out-dir", str(out)])
-    for f in ("k_curve.png", "k_curve.pdf", "k_time.png"):
+    for f in ("k_curve.png", "k_curve.pdf", "k_curve_zoom.png", "k_time.png"):
         assert (out / f).stat().st_size > 1000
     assert (out / "k_curve.png").read_bytes()[:4] == b"\x89PNG"
     ax = fig.axes[0]  # quality panel
@@ -68,7 +81,14 @@ def test_figures_written_and_plotted_values(runs, tmp_path):
     main = lines["main (mean of s11-13)"]
     assert list(main.get_xdata()) == [0, 1, 4]
     assert list(main.get_ydata()) == pytest.approx([0.3, 0.4, 0.6])
-    assert list(lines["A (s11)"].get_ydata()) == pytest.approx([0.2, 0.35])
+    a_line = lines["A (s11), trained K=1"]  # label derived from the run's training config
+    assert list(a_line.get_xdata()) == [0, 1, 2, 4, 6, 8]
+    assert list(a_line.get_ydata()) == pytest.approx([0.2, 0.35, 0.2, 0.1, 0.1, 0.1])
+    # band = min/max over seeds: the main polygon spans 0.2 (K0 low) .. 0.7 (K4 high), K4 edge 0.5 .. 0.7
+    verts = ax.collections[0].get_paths()[0].vertices
+    assert verts[:, 1].min() == pytest.approx(0.2) and verts[:, 1].max() == pytest.approx(0.7)
+    at4 = verts[verts[:, 0] == 4][:, 1]
+    assert at4.min() == pytest.approx(0.5) and at4.max() == pytest.approx(0.7)
     assert "2c (s11)" not in lines  # a run with no artifact is left out of the plot, not drawn empty
     assert len(ax.collections) == 2  # one min-max band for main, one for avgpool
     assert [a.get_ylabel() for a in fig.axes] == ["quality A", "road_iou", "cldice", "boundary_iou"]
@@ -78,3 +98,14 @@ def test_figures_written_and_plotted_values(runs, tmp_path):
 def test_no_data_at_all_is_an_error(tmp_path):
     with pytest.raises(SystemExit, match="no main"):
         k_curve.main(["--runs", str(tmp_path), "--out-dir", str(tmp_path / "f")])
+
+
+def test_zoom_has_no_controls_and_time_plots_median(runs):
+    fig, _ = k_curve.plot_curves(runs, zoom=True)
+    labels = {ln.get_label() for ln in fig.axes[0].get_lines()}
+    assert labels == {"main (mean of s11-13)", "avgpool (mean of s11-13)"}
+    assert len(fig.axes[0].collections) == 2
+    tfig = k_curve.plot_time(runs)
+    (line,) = tfig.axes[0].get_lines()
+    assert list(line.get_ydata()) == pytest.approx([2.0, 3.0, 6.0])  # median, identical across the 3 seeds
+    assert "staff note" in tfig.axes[0].get_title() and "median" in tfig.axes[0].get_ylabel()

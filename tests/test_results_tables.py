@@ -16,12 +16,14 @@ from tests.test_paired_bootstrap import add_eval_dir, make_eval_dir, noisy, perf
 KS = (0, 1, 2, 4)
 
 
-def overall(q, scale=1.0):
-    return {"quality": q, "road_iou": 0.5 * scale, "cldice": 0.6 * scale, "boundary_iou": 0.07 * scale}
+def overall(q):
+    """Components differ from A and from each other, so a read at the wrong K or column shows."""
+    return {"quality": q, "road_iou": q + 0.01, "cldice": q + 0.02, "boundary_iou": q / 10}
 
 
 def make_run(root, name, qs=None, stress=0.3, score=40.0, variant="looped", seed=11, dirty=False,
-             head="a" * 40, ablation="none", capb=False, domains=None, seconds=10.0, n_img=5, extra_cfg=None):
+             head="a" * 40, ablation="none", capb=False, domains=None, seconds=10.0, n_img=5, extra_cfg=None,
+             step_weights=(0.2, 0.2, 0.1, 0.5), p_k6=0.1, latency=True):
     """runs/<name>/{run.json, eval_dev/report.json, eval_dev/eval_k{K}.json} in the layout run_eval writes."""
     qs = qs or {0: 0.2, 1: 0.3, 2: 0.4, 4: 0.5}
     ev = root / name / "eval_dev"
@@ -47,9 +49,17 @@ def make_run(root, name, qs=None, stress=0.3, score=40.0, variant="looped", seed
     (ev / "report.json").write_text(json.dumps(rep))
     for k in qs:
         (ev / f"eval_k{k}.json").write_text(json.dumps({"number_of_images": n_img}))
+    for k in qs:  # staff pred dir run.json: per-image model seconds; median != mean on purpose
+        a = 0.01 * (k + 1)
+        rec = {"timing_note": "staff note: no warmup",
+               "images": [{"id": str(i), "seconds_with_trace_transfer": a + d}
+                          for i, d in enumerate((0.0, 0.09, 0.01))] if latency else [{"id": "0"}]}
+        (ev / f"pred_k{k}").mkdir()
+        (ev / f"pred_k{k}" / "run.json").write_text(json.dumps(rec))
     (ev / "eval_stress_k4.json").write_text(json.dumps({"number_of_images": 2 * n_img}))
     (root / name / "run.json").write_text(json.dumps({
-        "config": {"name": name, "seed": seed, "cap": 4.0, **(extra_cfg or {})},
+        "config": {"name": name, "seed": seed, "cap": 4.0, "step_weights": list(step_weights),
+                   "p_k6": p_k6, **(extra_cfg or {})},
         "gpu_hours": 0.25, "peak_cuda_gib": 3.5, "peak_host_gib": 6.0}))
     return ev
 
@@ -80,8 +90,10 @@ def test_unreadable_report_is_error_not_skipped(tmp_path):
 def test_run_table_values(tmp_path):
     make_run(tmp_path, "refiner_v1_s11", qs={0: 0.2, 1: 0.3, 2: 0.4, 4: 0.5123}, stress=0.3456, score=41.25,
              head="abcdef1234567890" * 2 + "abcdefab")
-    make_run(tmp_path, "refiner_v1_k1_s11", qs={0: 0.2, 1: 0.31}, stress=None, score=None)  # no K4, no stress
-    make_run(tmp_path, "refiner_v1_capb_s11", capb=True, dirty=True)
+    # real A: trained at K=1 (step_weights [1.0]), evaluated K0..K8, collapsed outside its trained K
+    make_run(tmp_path, "refiner_v1_k1_s11", qs={0: 0.2, 1: 0.31, 2: 0.2, 4: 0.12, 6: 0.1, 8: 0.1},
+             stress=0.1, score=20.0, step_weights=(1.0,), p_k6=0.0)
+    make_run(tmp_path, "refiner_v1_capb_s11", capb=True, dirty=True, step_weights=(1.0,), p_k6=0.0)
     dirty = tmp_path / "refiner_v1_s11" / "eval_dev_dirty_123"
     dirty.mkdir()
     (dirty / "report.json").write_text(json.dumps({"ordinary": {"4": {"overall": overall(0.99)}}}))
@@ -91,16 +103,21 @@ def test_run_table_values(tmp_path):
     assert float(cell(t, "refiner_v1_s11", "score")) == pytest.approx(41.25, abs=5e-3)
     assert cell(t, "refiner_v1_s11", "git_head") == "abcdef1"
     assert cell(t, "refiner_v1_s11", "checkpoint_sha256") == "0123456789ab"
-    assert cell(t, "refiner_v1_s11", "metric K") == "4"
-    assert float(cell(t, "refiner_v1_s11", "cldice")) == pytest.approx(0.6)
-    # run without K4: metrics at its own largest K, K4 and stress and score cells not available
-    assert cell(t, "refiner_v1_k1_s11", "metric K") == "1"
-    assert cell(t, "refiner_v1_k1_s11", "A@K4") == rt.NA
-    assert cell(t, "refiner_v1_k1_s11", "stress A (K4)") == rt.NA
-    assert cell(t, "refiner_v1_k1_s11", "score") == rt.NA
-    assert float(cell(t, "refiner_v1_k1_s11", "A@K1")) == pytest.approx(0.31)
+    assert cell(t, "refiner_v1_s11", "trained K") == "4 (6 w.p. 0.1)"
+    assert float(cell(t, "refiner_v1_s11", "cldice@K4")) == pytest.approx(0.5123 + 0.02, abs=5e-5)
+    assert float(cell(t, "refiner_v1_s11", "road_iou@K1")) == pytest.approx(0.31, abs=5e-5)
+    assert "metric K" not in t[0]
+    # A: components at K1 (its trained point) and at K4 (collapsed), both rendered, never the wrong one
+    assert cell(t, "refiner_v1_k1_s11", "trained K") == "1"
+    assert float(cell(t, "refiner_v1_k1_s11", "road_iou@K1")) == pytest.approx(0.32, abs=5e-5)
+    assert float(cell(t, "refiner_v1_k1_s11", "cldice@K1")) == pytest.approx(0.33, abs=5e-5)
+    assert float(cell(t, "refiner_v1_k1_s11", "boundary_iou@K1")) == pytest.approx(0.031, abs=5e-5)
+    assert float(cell(t, "refiner_v1_k1_s11", "road_iou@K4")) == pytest.approx(0.13, abs=5e-5)
+    assert float(cell(t, "refiner_v1_k1_s11", "A@K8")) == pytest.approx(0.1)
+    assert cell(t, "refiner_v1_capb_s11", "trained K") == "1"
+    assert cell(t, "refiner_v1_s12", "trained K") == rt.NA  # no run.json
     # B's report (run_eval_capb.py): no variant key, stress under "stress", git_dirty kept as written
-    assert cell(t, "refiner_v1_capb_s11", "variant") .startswith(rt.NA)
+    assert cell(t, "refiner_v1_capb_s11", "variant").startswith(rt.NA)
     assert float(cell(t, "refiner_v1_capb_s11", "stress A (K4)")) == pytest.approx(0.3)
     assert cell(t, "refiner_v1_capb_s11", "git_dirty") == "True"
     assert cell(t, "refiner_v1_s11", "git_dirty") == "False"  # False is a value, not a missing cell
@@ -129,12 +146,17 @@ def cell_by(table, arm, metric, column):
 
 
 def test_by_domain(tmp_path):
-    make_run(tmp_path, "refiner_v1_s11", qs={0: 0.2, 4: 0.5}, domains={"urban": 0.05, "rural": -0.03})
-    make_run(tmp_path, "refiner_v1_k1_s11", qs={0: 0.2, 1: 0.3})
+    make_run(tmp_path, "refiner_v1_s11", qs={0: 0.2, 1: 0.3, 4: 0.5}, domains={"urban": 0.05, "rural": -0.03})
+    make_run(tmp_path, "refiner_v1_k1_s11", qs={0: 0.2, 1: 0.6, 2: 0.2, 4: 0.1, 8: 0.1},
+             domains={"urban": 0.05, "rural": -0.03})
     t = rt.domain_table(tmp_path)
     assert float(cell(t, "refiner_v1_s11", "urban K4")) == pytest.approx(0.55, abs=5e-5)
     assert float(cell(t, "refiner_v1_s11", "rural K0")) == pytest.approx(0.17, abs=5e-5)
-    assert cell(t, "refiner_v1_k1_s11", "urban K4") == rt.NA
+    assert float(cell(t, "refiner_v1_s11", "urban K1")) == pytest.approx(0.35, abs=5e-5)
+    # A (trained K=1) is shown at its own K1 as well as at K4
+    assert float(cell(t, "refiner_v1_k1_s11", "rural K1")) == pytest.approx(0.57, abs=5e-5)
+    assert float(cell(t, "refiner_v1_k1_s11", "urban K4")) == pytest.approx(0.15, abs=5e-5)
+    assert cell(t, "refiner_v1_capb_s11", "urban K1") == rt.NA
     assert all(r[0].endswith("_s11") for r in t[1])  # s11 runs only
 
 
@@ -143,12 +165,28 @@ def test_ablations_read_sibling_eval_json_else_not_available(tmp_path):
     for ab in ("reset-state", "no-mask-feedback"):  # the layout run_ablations.qsub leaves: masks (+ run.json)
         (ev / f"ablation_{ab}" / "masks").mkdir(parents=True)
     (ev / "eval_ablation_reset-state.json").write_text(json.dumps({
-        "ablation": "reset-state", "number_of_images": 5, "overall": overall(0.42)}))
+        "ablation": "reset-state", "number_of_images": 5, "steps": 4,
+        "checkpoint_sha256": "0123456789abcdef" * 4, "overall": overall(0.42)}))
     t = rt.ablation_table(tmp_path)
     assert float(cell(t, "reset-state", "quality")) == pytest.approx(0.42)
     assert float(cell(t, "reset-state", "quality - main K4")) == pytest.approx(-0.08, abs=5e-5)
+    assert cell(t, "reset-state", "steps") == "4"
+    assert cell(t, "reset-state", "checkpoint_sha256") == "0123456789ab"
     assert cell(t, "no-mask-feedback", "quality") == rt.NA
     assert "eval_ablation_no-mask-feedback.json" in cell(t, "no-mask-feedback", "note")
+
+
+@pytest.mark.parametrize("steps,sha,why", [(2, "0123456789abcdef" * 4, "steps=2"),
+                                           (4, "ff" * 32, "checkpoint differs")])
+def test_ablation_delta_refused_on_other_steps_or_checkpoint(tmp_path, steps, sha, why):
+    ev = make_run(tmp_path, "refiner_v1_s11", qs={4: 0.5})
+    (ev / "eval_ablation_reset-state.json").write_text(json.dumps({
+        "steps": steps, "checkpoint_sha256": sha, "number_of_images": 5, "overall": overall(0.42)}))
+    t = rt.ablation_table(tmp_path)
+    assert float(cell(t, "reset-state", "quality")) == pytest.approx(0.42)  # liveness: the file is read
+    assert cell(t, "reset-state", "quality - main K4") == rt.NA
+    assert why in cell(t, "reset-state", "note")
+    assert cell(t, "reset-state", "steps") == str(steps)
 
 
 def test_ablations_without_any_dir_still_lists_both(tmp_path):
@@ -173,6 +211,12 @@ def analysis_files(tmp_path_factory):
     con = contrast_bootstrap.contrast([(1, main, 4), (-1, other, 1)], manifest, n_boot=50,
                                       name="e3_cap16_multistep")
     (out / "e3_cap16_multistep.json").write_text(json.dumps(con))
+    dirs = {n: add_eval_dir(root / "e3" / n / "eval_dev", manifest, probs)
+            for n, probs in (("cap", {4: perfect}), ("capb", {1: noisy}), ("main", {4: noisy}),
+                             ("a", {1: perfect}))}
+    e3 = contrast_bootstrap.contrast([(1, dirs["cap"], 4), (-1, dirs["capb"], 1), (-1, dirs["main"], 4),
+                                      (1, dirs["a"], 1)], manifest, n_boot=50, name="e3_interaction")
+    (out / "e3_interaction.json").write_text(json.dumps(e3))
     (root / "sr").mkdir()
     rows = tsr.make_rows(root / "sr")
     a = root / "sr" / "a"
@@ -185,7 +229,7 @@ def analysis_files(tmp_path_factory):
     wres = width_recall.analyse(arms, m, [1, 4], n_boot=20)
     (root / "runs" / "e1_width_recall").mkdir()
     (root / "runs" / "e1_width_recall" / "result.json").write_text(json.dumps(wres))
-    return root / "runs", {"pb": res, "con": con, "sr": sres, "wr": wres}
+    return root / "runs", {"pb": res, "con": con, "e3": e3, "sr": sres, "wr": wres}
 
 
 def test_analysis_tables_render_producer_values(analysis_files):
@@ -263,17 +307,103 @@ def test_cap_row_names_config_differences(tmp_path):
 
 def test_compute_tables(tmp_path):
     make_run(tmp_path, "refiner_v1_s11", seconds=10.0, n_img=5)
-    train, evals = rt.compute_tables(tmp_path)
+    make_run(tmp_path, "refiner_v1_s12", seconds=10.0, n_img=5, latency=False)  # no field in pred run.json
+    train, evals, notes = rt.compute_tables(tmp_path)
     assert float(cell(train, "refiner_v1_s11", "train gpu_hours")) == pytest.approx(0.25)
     assert float(cell(train, "refiner_v1_s11", "peak_cuda_gib")) == pytest.approx(3.5)
-    assert cell(train, "refiner_v1_s12", "train gpu_hours") == rt.NA
-    (row,) = [r for r in evals[1] if r[0] == "refiner_v1_s11" and r[1] == "ordinary_k4"]
+    assert cell(train, "refiner_v1_avgpool_s11", "train gpu_hours") == rt.NA
     h = evals[0]
-    assert float(row[h.index("seconds")]) == pytest.approx(50.0)           # 10 * (4 + 1)
-    assert float(row[h.index("peak MiB")]) == pytest.approx(5.0)
-    assert float(row[h.index("seconds per tile")]) == pytest.approx(10.0)  # 50 s / 5 tiles
-    (srow,) = [r for r in evals[1] if r[0] == "refiner_v1_s11" and r[1] == "stress_k4"]
-    assert float(srow[h.index("seconds per tile")]) == pytest.approx(0.7)  # 7 s / 10 stress tiles
+
+    def row(run, key):
+        (r,) = [r for r in evals[1] if r[0] == run and r[1] == key]
+        return r
+    r = row("refiner_v1_s11", "ordinary_k4")
+    assert float(r[h.index("wall seconds")]) == pytest.approx(50.0)  # 10 * (4 + 1)
+    assert float(r[h.index("peak MiB")]) == pytest.approx(5.0)
+    assert float(r[h.index("wall s/tile")]) == pytest.approx(10.0)  # 50 s / 5 tiles
+    # staff median of seconds_with_trace_transfer: [0.05, 0.14, 0.06] -> 0.06 (the mean would be 0.0833)
+    assert float(r[h.index("median s/tile (staff)")]) == pytest.approx(0.06)
+    k0 = row("refiner_v1_s11", "ordinary_k0")
+    assert float(k0[h.index("median s/tile (staff)")]) == pytest.approx(0.02)
+    assert row("refiner_v1_s12", "ordinary_k4")[h.index("median s/tile (staff)")] == rt.NA
+    sr = row("refiner_v1_s11", "stress_k4")
+    assert float(sr[h.index("wall s/tile")]) == pytest.approx(0.7)  # 7 s / 10 stress tiles
+    assert sr[h.index("median s/tile (staff)")] == rt.NA  # no pred_stress_k4/run.json in the fixture
+    assert notes == ["staff note: no warmup"]
+
+
+def test_trained_k_variants(tmp_path):
+    make_run(tmp_path, "refiner_v1_s11")
+    make_run(tmp_path, "refiner_v1_untied_s11", step_weights=(0.2, 0.2, 0.1, 0.5), p_k6=0.0)
+    make_run(tmp_path, "refiner_v1_k1_s11", step_weights=(1.0,), p_k6=0.0)
+    assert rt.trained_k(tmp_path, "refiner_v1_s11") == "4 (6 w.p. 0.1)"
+    assert rt.trained_k(tmp_path, "refiner_v1_untied_s11") == "4"
+    assert rt.trained_k(tmp_path, "refiner_v1_k1_s11") == "1"
+    assert rt.trained_k(tmp_path, "refiner_v1_nofb_s11") == rt.NA
+
+
+def test_sign_line_from_result_variants(analysis_files, tmp_path):
+    runs, res = analysis_files
+    line = rt.sign_line(runs)
+    (a1, v1), (a2, v2) = res["wr"]["variants"].items()
+    assert f"arm1 = {a1} ({v1})" in line and f"arm2 = {a2} ({v2})" in line
+    assert "D_* = arm1 gain - arm2 gain" in line
+    assert rt.NA in rt.sign_line(tmp_path)
+
+
+def _write_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj))
+
+
+def test_ci_columns_follow_producer_keys_and_undefined_note(tmp_path):
+    """Hand-set lo != hi in each producer layout: lo/hi land in their own columns, None CI is flagged."""
+    an = tmp_path / rt.ANALYSIS_DIR
+    cell_ok = {"point": 0.5, "lo": 0.1, "hi": 0.9, "n_tiles": 3, "n_undefined": 0}
+    cell_undef = {"point": 0.5, "lo": None, "hi": None, "n_tiles": 3, "n_undefined": 7}
+    _write_json(an / "e2_stress_regions.json", {"contrasts": {"ok": cell_ok, "undef": cell_undef}})
+    _write_json(tmp_path / "e1_width_recall" / "result.json", {
+        "variants": {"main": "looped", "avgpool": "avgpool"},
+        "contrasts": {"all/s11/ok": cell_ok, "all/s11/undef": cell_undef}, "summary": {}})
+    _write_json(an / "e3_cap16_multistep.json", {
+        "name": "n", "metric": "quality", "point": 0.5, "ci95": [0.1, 0.9], "n_tiles": 3, "significant": True,
+        "n_undefined": 0, "terms": [{"sign": 1, "dir": "/x/A/eval_dev", "k": 4}]})
+    _write_json(an / "e3_interaction.json", {
+        "name": "i", "metric": "quality", "point": 0.5, "ci95": None, "n_tiles": 3, "significant": None,
+        "n_undefined": 7, "terms": [{"sign": -1, "dir": "/x/B/eval_dev", "k": 1}]})
+    _write_json(an / "main_vs_controls_bootstrap.json", {
+        "n_tiles": 3, "A4_minus_A0": {"point": 0.5, "ci95": [0.1, 0.9]},
+        "comparisons": [{"point": 0.5, "ci95": [0.1, 0.9], "k_main": 4, "k_other": 1,
+                         "other_eval_dir": "/x/O/eval_dev", "same_ablation": True}]})
+    h, rows = rt.analysis_table(tmp_path)
+    lo, hi, note = h.index("ci95_lo"), h.index("ci95_hi"), h.index("note")
+    by = {(r[0].rsplit("/", 1)[-1], r[1]): r for r in rows}
+    for key in (("e2_stress_regions.json", "ok"), ("result.json", "all/s11/ok"),
+                ("e3_cap16_multistep.json", "n [quality]"),
+                ("main_vs_controls_bootstrap.json", "A4_minus_A0"),
+                ("main_vs_controls_bootstrap.json", "A4(main) - A1(other)")):
+        assert (by[key][lo], by[key][hi]) == ("0.1000", "0.9000"), key
+        assert "CI undefined" not in by[key][note]
+    for key in (("e2_stress_regions.json", "undef"), ("result.json", "all/s11/undef"),
+                ("e3_interaction.json", "i [quality]")):
+        assert (by[key][lo], by[key][hi]) == (rt.NA, rt.NA) and "CI undefined" in by[key][note], key
+    # a summary row has no CI by design and must not claim one is undefined
+    _write_json(tmp_path / "e1_width_recall" / "result.json", {
+        "variants": {"main": "looped", "avgpool": "avgpool"}, "contrasts": {},
+        "summary": {"all/x": {"mean_of_seeds": 0.2, "n_seeds": 3}}})
+    (srow,) = [r for r in rt.analysis_table(tmp_path)[1] if r[1] == "summary all/x"]
+    assert "CI undefined" not in srow[note] and "n_seeds=3" in srow[note]
+
+
+def test_e3_interaction_terms_and_signs(analysis_files):
+    runs, res = analysis_files
+    h, rows = rt.analysis_table(runs)
+    (r,) = [r for r in rows if r[0].endswith("e3_interaction.json")]
+    assert r[1] == "e3_interaction [quality]"
+    assert float(r[h.index("point")]) == pytest.approx(res["e3"]["point"], abs=5e-5)
+    assert res["e3"]["point"] > 0.1  # liveness
+    # terms as in analysis.qsub: +cap16k4:K4 -B:K1 -main:K4 +A:K1, rendered with their signs
+    assert r[h.index("note")].startswith("+cap:K4 -capb:K1 -main:K4 +a:K1;")
 
 
 def test_main_writes_generated_doc(tmp_path):

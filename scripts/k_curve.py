@@ -4,8 +4,9 @@ docs/figures/k_curve.{png,pdf}, plus docs/figures/k_time.png (seconds per tile v
 
 Main and avgpool are the mean over seeds 11-13 with a min-max band (n per K is the number of seeds that
 have that K); A, 2c, B and cap16k4 are s11 lines. A run without a report.json is left out of the plot and
-named on stderr. seconds per tile = report["runs"]["ordinary_k{K}"]["seconds"] / number_of_images: a
-whole-pass wall time (model load, image I/O, mask writing included), not model-only latency.
+named on stderr. k_curve_zoom.png is the same without A and B. Time = median over tiles of the staff
+images[].seconds_with_trace_transfer in pred_k{K}/run.json (staff timing_note: no warmup, includes CPU
+trace transfer, not an official latency benchmark), main s11-13 mean with min-max band.
 Usage: k_curve.py [--runs $TEAM/runs] [--out-dir docs/figures]
 """
 import argparse
@@ -20,10 +21,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 try:
     from scripts import _bootstrap
-    from scripts.results_tables import ARMS, dig, n_images, read, report_path
+    from scripts.results_tables import ARMS, dig, read, report_path, staff_latency, trained_k
 except ImportError:
     import _bootstrap
-    from results_tables import ARMS, dig, n_images, read, report_path
+    from results_tables import ARMS, dig, read, report_path, staff_latency, trained_k
 
 _ = _bootstrap
 LINES = (("A (s11)", "refiner_v1_k1_s11"), ("2c (s11)", "refiner_v1_nofb_s11"),
@@ -43,25 +44,37 @@ def values(runs, name, metric):
     return {k: v for k, v in sorted(out.items()) if v is not None}
 
 
-def band(runs, names, metric):
-    """{K: {mean, lo, hi, n}} over the runs that have K."""
-    per = [values(runs, n, metric) for n in names]
+def _band(per):
+    """{K: {mean, lo, hi, n}} over the {K: value} dicts that have K."""
     return {k: {"mean": sum(v) / len(v), "lo": min(v), "hi": max(v), "n": len(v)}
             for k in sorted({k for p in per for k in p}) for v in [[p[k] for p in per if k in p]]}
 
 
+def band(runs, names, metric):
+    return _band([values(runs, n, metric) for n in names])
+
+
 def seconds_per_tile(runs, name):
-    """{K: seconds / number_of_images} for the ordinary passes of one run."""
+    """{K: median staff seconds_with_trace_transfer} of one run's ordinary passes; a K whose
+    pred_k{K}/run.json lacks the field is absent."""
     st, rep = read(report_path(runs, name))
     out = {}
-    for key, v in ((dig(rep, "runs") or {}).items() if st == "ok" else ()):
-        n = n_images(runs, name, key)
-        if key.startswith("ordinary_k") and n and dig(v, "seconds") is not None:
-            out[int(key[len("ordinary_k"):])] = v["seconds"] / n
+    for key in ((dig(rep, "runs") or {}) if st == "ok" else ()):
+        med, _ = staff_latency(runs, name, key)
+        if key.startswith("ordinary_k") and med is not None:
+            out[int(key[len("ordinary_k"):])] = med
     return dict(sorted(out.items()))
 
 
-def plot_curves(runs):
+def timing_note(runs, name="refiner_v1_s11"):
+    for key in ("ordinary_k4", "ordinary_k1"):
+        note = staff_latency(runs, name, key)[1]
+        if note:
+            return note
+    return "timing_note not available"
+
+
+def plot_curves(runs, zoom=False):
     fig, axes = plt.subplots(2, 2, figsize=(11, 8))
     missing = []
     for ax, (metric, label) in zip(axes.flat, PANELS, strict=True):
@@ -75,28 +88,37 @@ def plot_curves(runs):
             ax.plot(ks, [b[k]["mean"] for k in ks], "o-", color=color, label=title)
             ax.fill_between(ks, [b[k]["lo"] for k in ks], [b[k]["hi"] for k in ks], color=color, alpha=0.2)
         for (title, name), marker, color in zip(LINES, "sD^v", LINE_COLORS, strict=True):
+            if zoom:
+                continue
             v = values(runs, name, metric)
             if not v:
                 missing.append(name)
                 continue
-            ax.plot(list(v), list(v.values()), marker + "--", color=color, label=title)
+            tk = trained_k(runs, name)
+            line_label = f"{title}, trained K=1" if tk == "1" else title
+            ax.plot(list(v), list(v.values()), marker + "--", color=color, label=line_label)
         ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
         ax.set_xlabel(XLABEL, fontsize=12)
         ax.set_ylabel(label, fontsize=12)
         ax.tick_params(labelsize=11)
         ax.grid(alpha=0.3)
     axes.flat[0].legend(fontsize=9)
-    fig.suptitle("Dev quality vs K (band = min-max over seeds)", fontsize=13)
+    fig.suptitle("Dev quality vs K (band = min-max over seeds)" + (", main and avgpool only" if zoom else ""),
+                 fontsize=13)
     fig.tight_layout()
     return fig, sorted(set(missing))
 
 
-def plot_time(runs, name="refiner_v1_s11"):
-    fig, ax = plt.subplots(figsize=(6, 4.5))
-    t = seconds_per_tile(runs, name)
-    ax.plot(list(t), list(t.values()), "o-", label="main s11")
+def plot_time(runs):
+    fig, ax = plt.subplots(figsize=(6.5, 5))
+    b = _band([seconds_per_tile(runs, n) for n in ARMS["main"]])
+    ks = list(b)
+    ax.plot(ks, [b[k]["mean"] for k in ks], "o-", label="main (mean of s11-13 medians)")
+    ax.fill_between(ks, [b[k]["lo"] for k in ks], [b[k]["hi"] for k in ks], alpha=0.2)
+    ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
     ax.set_xlabel(XLABEL, fontsize=12)
-    ax.set_ylabel("seconds per tile (whole predict pass, includes I/O)", fontsize=11)
+    ax.set_ylabel("median seconds per tile (staff, with trace transfer)", fontsize=11)
+    ax.set_title(f"staff timing_note: {timing_note(runs)}", fontsize=8)
     ax.tick_params(labelsize=11)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=10)
@@ -116,6 +138,8 @@ def main(argv=None):
     fig, missing = plot_curves(a.runs)
     for ext in ("png", "pdf"):
         fig.savefig(a.out_dir / f"k_curve.{ext}", dpi=200)
+    zfig, _ = plot_curves(a.runs, zoom=True)
+    zfig.savefig(a.out_dir / "k_curve_zoom.png", dpi=200)
     tfig = plot_time(a.runs)
     tfig.savefig(a.out_dir / "k_time.png", dpi=200)
     print("K_CURVE_DONE", a.out_dir, "left out (no report.json):", missing or "none", file=sys.stderr)
