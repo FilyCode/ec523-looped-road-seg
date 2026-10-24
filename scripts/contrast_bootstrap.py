@@ -8,7 +8,8 @@ bootstrapped exactly. Reads staff masks pred_k{K}/masks/<id>.png as paired_boots
 quality (staff A, default), road_iou, cldice or boundary_iou (staff `summarize`). A draw on which any term is
 undefined (no valid pixels) counts in n_undefined and makes ci95 None. Refused: a term without
 pred_k{K}/masks, the same (DIR, K) twice, fewer than two terms, differing report.json ablations
-(unless --allow-mixed-ablation).
+(unless --allow-mixed-ablation). With --metric quality each term's pooled A is
+checked against its report.json ordinary quality (K present in the report only; refuses on mismatch).
 E3 interaction [A(4,cap16k4) - A(1,B)] - [A(4,main) - A(1,A)]:
 Usage: contrast_bootstrap.py
  --term +$TEAM/runs/refiner_v1_cap16k4_s11/eval_dev:4 --term -$TEAM/runs/refiner_v1_capb_s11/eval_dev:1
@@ -26,7 +27,7 @@ try:
     from scripts import _bootstrap
 except ImportError:
     import _bootstrap
-from common import load_manifest, write_json  # staff
+from common import load_manifest, read_json, write_json  # staff
 from metrics import Counts, summarize  # staff
 
 from roadseg.runlog import git_state  # noqa: E402
@@ -64,9 +65,10 @@ def contrast(terms, manifest, metric="quality", n_boot=2000, seed=7, name=None, 
     """terms: list of (sign, eval_dir, k). Returns the output dict (see module docstring)."""
     if metric not in METRICS:
         raise ValueError(f"metric {metric!r} not in {METRICS}")
-    terms = [(s, Path(d), int(k)) for s, d, k in terms]
+    terms = [(s, Path(d).resolve(), int(k)) for s, d, k in terms]
     if len(terms) < 2:
         raise ValueError(f"a contrast needs at least two terms, got {len(terms)}")
+    rows = sorted(load_manifest(manifest), key=lambda r: r["id"])
     seen = set()
     for _s, d, k in terms:
         if (d, k) in seen:
@@ -74,12 +76,17 @@ def contrast(terms, manifest, metric="quality", n_boot=2000, seed=7, name=None, 
         seen.add((d, k))
         if not (d / f"pred_k{k}" / "masks").is_dir():
             raise FileNotFoundError(f"{d}: missing pred_k{k}/masks for K={k}")
+    if metric == "quality":  # check_against_report compares staff quality only
+        for _s, d, k in terms:
+            report = d / "report.json"
+            if report.exists() and str(k) not in read_json(report).get("ordinary", {}):
+                continue  # K absent from the report (e.g. a K=1-only report): nothing to check against
+            pb.check_against_report(d, {k: metric_value(tile_counts(d, rows, k).sum(axis=0), metric)})
     ablations = [ablation_of(d) for _s, d, _k in terms]
     if not allow_mixed_ablation and len(set(ablations)) > 1:
         raise ValueError("terms mix ablations "
                          f"{[(str(d), k, a) for (_s, d, k), a in zip(terms, ablations, strict=True)]}; "
                          "pass --allow-mixed-ablation to compare them deliberately")
-    rows = sorted(load_manifest(manifest), key=lambda r: r["id"])
     n, f = len(rows), len(pb.FIELDS)
     counts = np.hstack([tile_counts(d, rows, k) for _s, d, k in terms])
     signs = [s for s, _d, _k in terms]
@@ -124,8 +131,10 @@ def main(argv=None):
     res = contrast(a.term, a.manifest, a.metric, a.n_boot, a.seed, a.name, a.allow_mixed_ablation)
     write_json(a.out, res)
     ci = res["ci95"]
-    print(f"{a.name or 'contrast'} [{a.metric}] point %.4f" % res["point"],
-          "CI95 [%.4f, %.4f]" % tuple(ci) if ci else f"CI95 undefined ({res['n_undefined']} undefined draws)")
+    pt = "None" if res["point"] is None else "%.4f" % res["point"]
+    undef = f"CI95 undefined ({res['n_undefined']} undefined draws)"
+    ci_txt = "CI95 [%.4f, %.4f]" % tuple(ci) if ci else undef
+    print(f"{a.name or 'contrast'} [{a.metric}] point {pt}", ci_txt)
     print("note:", LIMITATION)
     return res
 

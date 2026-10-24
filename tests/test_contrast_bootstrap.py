@@ -61,7 +61,8 @@ def test_other_metrics(tmp_path, metric):
     a, manifest = make_eval_dir(tmp_path, {4: perfect})
     b = _dir(tmp_path, manifest, "b", {4: empty})
     out = contrast_bootstrap.contrast(_terms((1, a, 4), (-1, b, 4)), manifest, metric=metric, n_boot=20)
-    assert out["metric"] == metric and out["point"] > 0.9 if metric != "boundary_iou" else out["point"] > 0
+    assert out["metric"] == metric
+    assert out["point"] > (0 if metric == "boundary_iou" else 0.9)
 
 
 def test_missing_masks_error(tmp_path):
@@ -106,3 +107,21 @@ def test_cli_writes_json_and_parses_terms(tmp_path):
         with pytest.raises(SystemExit):
             contrast_bootstrap.main(["--term", bad, "--term", f"-{a}:1", "--manifest", str(manifest),
                                      "--out", str(out_json)])
+
+
+def test_report_mismatch_refused_and_absent_k_skipped(tmp_path):
+    a, manifest = make_eval_dir(tmp_path, {0: noisy, 1: noisy, 4: perfect})
+    b = _dir(tmp_path, manifest, "b", {0: empty, 1: empty})
+    write_report(a, manifest)
+    write_report(b, manifest, ks=(0,))  # report lacks K=1: skipped, no crash
+    spec = _terms((1, a, 4), (-1, b, 1))
+    assert contrast_bootstrap.contrast(spec, manifest, n_boot=20)["point"] > 0.9
+    write_report(a, manifest, delta=0.01)
+    with pytest.raises(AssertionError, match=r"K=4.*report\.json"):
+        contrast_bootstrap.contrast(spec, manifest, n_boot=20)
+
+
+def test_duplicate_term_via_unresolved_path(tmp_path):
+    a, manifest = make_eval_dir(tmp_path, {4: perfect})
+    with pytest.raises(ValueError, match="duplicate term"):
+        contrast_bootstrap.contrast(_terms((1, a, 4), (-1, a / ".." / a.name, 4)), manifest, n_boot=20)
