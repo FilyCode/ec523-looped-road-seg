@@ -6,7 +6,7 @@ k_quality_time.png (A vs staff median seconds per tile, one point per K, main an
 Main and avgpool are the mean over seeds 11-13 with a min-max band (n per K is the number of seeds that
 have that K); A, 2c (no mask feedback), B and cap16k4 are s11 lines.
 A run without a report.json is left out of the plot and
-named on stderr. k_curve_zoom.png is the same without A and B. Time = median over tiles of the staff
+named on stderr. k_curve_zoom.png shows main and avgpool only. Time = median over tiles of the staff
 images[].seconds_with_trace_transfer in pred_k{K}/run.json (staff timing_note: no warmup, includes CPU
 trace transfer, not an official latency benchmark), main s11-13 mean with min-max band.
 Usage: k_curve.py [--runs $TEAM/runs] [--out-dir docs/figures]
