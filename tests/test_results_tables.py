@@ -668,3 +668,61 @@ def test_doc_has_new_sections(tmp_path):
     for s in ("## 1b. Baselines", "## 5b. Seed swap", "## 5c. E2 blur"):
         assert s in text
     assert text.index("## 5. Analysis") < text.index("## 5b. Seed swap") < text.index("## 6. Parameters")
+
+
+def _pin_block(q, holes=7, hist=None):
+    def m(x):
+        return {"quality": x, "road_iou": x + 0.01, "cldice": x + 0.02, "boundary_iou": x / 10,
+                "skeleton_precision": x + 0.03}
+    return {"n_tiles": 3, "holes_le16": holes,
+            "hole_px_hist16": hist or [[0] * 16 for _ in range(16)],
+            "raw": m(q), "fill16": m(q + 0.05), "fill256": m(q + 0.06)}
+
+
+def _pin_file(runs, names=("s11", "avgpool_s11")):
+    hist = [[0] * 16 for _ in range(16)]
+    hist[4][4], hist[11][10], hist[0][0] = 30, 60, 10  # 90 of 100 px in the {4,5,10,11}^2 cells
+    out = {}
+    for i, n in enumerate(names):
+        ks = {}
+        for k, q in ((1, 0.30 + i * 0.1), (4, 0.50 + i * 0.1)):
+            blk = _pin_block(q, hist=hist)
+            ks[str(k)] = {"overall": blk, "urban": blk, "rural": blk,
+                          "report_check": {"status": "ok", "abs_diff": 0.0}}
+        out[n] = {"K": ks}
+    _write_json(runs / SWAP_DIR / "pinholes.json",
+                {"hole_def": "bg 4-conn component not on the border", "n_tiles": 3, "runs": out})
+
+
+def test_pinhole_table_rows_and_delta(tmp_path):
+    _pin_file(tmp_path)
+    t = rt.pinhole_tables(tmp_path)
+    r = _row(t["main"], "s11 K4")
+    assert r["holes<=16 px"] == "7" and r["raw quality"] == "0.5000" and r["fill16 quality"] == "0.5500"
+    assert r["fill256 quality"] == "0.5600" and r["raw cldice"] == "0.5200" and r["check"] == "ok"
+    assert r["fill16 skeleton_precision"] == "0.5800"
+    d = _row(t["delta"], "s11")
+    assert d["raw d quality"] == "+0.2000" and d["fill16 d quality"] == "+0.2000"
+    assert d["raw d boundary_iou"] == "+0.0200"
+    assert _row(t["delta"], "avgpool_s11")["raw d road_iou"] == "+0.2000"
+    assert _row(t["delta"], "s12")["raw d quality"] == rt.NA  # run absent from the file
+    c = _row(t["offsets"], "s11 K4")
+    assert c["hole px"] == "100" and c["in {4,5,10,11}^2"] == "90" and c["share"] == "0.9000"
+    assert "bg 4-conn" in t["hole_def"]
+
+
+def test_pinhole_table_missing_file_is_na_row(tmp_path):
+    t = rt.pinhole_tables(tmp_path)
+    assert t["main"][1][0][0] == rt.NA and rt.NA in t["delta"][1][0] and rt.NA in t["offsets"][1][0]
+    assert rt.NA in t["hole_def"]
+
+
+def test_doc_has_pinhole_section(tmp_path):
+    make_run(tmp_path / "runs", "refiner_v1_s11")
+    _pin_file(tmp_path / "runs")
+    doc = tmp_path / "o.md"
+    rt.main(["--runs", str(tmp_path / "runs"), "--doc", str(doc)])
+    text = doc.read_text()
+    assert "## 5d. Pinhole artefact (raw vs hole-filled masks)" in text
+    assert text.index("## 5c. E2 blur") < text.index("## 5d. Pinhole") < text.index("## 6. Parameters")
+    assert "fill16 = interior background components" in text
