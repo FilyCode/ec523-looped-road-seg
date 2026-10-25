@@ -1,10 +1,12 @@
 # Project state
 
-**Last updated**: 2026-10-18
-**Phase**: Week 2 (Oct 12–18). Refiner v1 is built and checked. The main run and controls A, 2c and C are
-trained; none is evaluated. Evaluation waits on the team's pre-registration
-`experiments/E0_refiner_v1_midway.md` (not yet written; it gates evaluation, not training: `DECISIONS.md`
-D009). Control B is being built by rrquiroz in her own clone. G1 is done; G2 waits on tblst800.
+**Last updated**: 2026-10-25
+**Phase**: Week 4, before the midway (Nov 2). All runs are trained and evaluated on dev with clean evaluations: main
+s11–13, avgpool s11–13 (E1), controls A, B, 2c, C and the E3 cell cap16k4. Generated results: `docs/RESULTS_TABLES.md`
+and `docs/figures/`; facts for the report: `docs/REPORT_FACTS.md`. E0 is a retrospective record (D009 amendment);
+B, E1, E2 and E3 are the registered tests. The 2026-10-25 review found that contrasts excluding zero hold for
+main s11 only (seed-swap rows in RESULTS_TABLES §5b) and a pinhole artefact in the masks (KL-094); plan
+`docs/superpowers/plans/2026-10-25-report-readiness.md`. Holdout is unopened. G1 is done; G2 waits on tblst800.
 
 ## What exists
 
@@ -12,8 +14,10 @@ D009). Control B is being built by rrquiroz in her own clone. G1 is done; G2 wai
 - Refiner v1 in `cli/submission/refiner.py` (core 1.34 M params, total 1.59 M); `cli/submission/model.py`
   is the entry point.
 - Team code: `roadseg/` package, `scripts/` (+ `scripts/qsub/`), `configs/refiner_v1.json` (main) and
-  `configs/refiner_v1_k1.json` (control A), `configs/refiner_v1_nofb.json` (control 2c), `configs/refiner_v1_untied.json` + `roadseg/unrolled.py` (control C, 4 untied cores, offline eval via `scripts/run_eval.py --variant untied`), tests in `tests/`, committed dev/holdout split in `splits/`
-  (see `DECISIONS.md` D003). Comparison tooling: `scripts/paired_bootstrap.py --compare`, `scripts/strata.py`.
+  `configs/refiner_v1_k1.json` (control A), `configs/refiner_v1_nofb.json` (control 2c), `configs/refiner_v1_untied.json` + `roadseg/unrolled.py` (control C, 4 untied cores, offline eval via `scripts/run_eval.py --variant untied`), `configs/refiner_v1_avgpool.json` (E1), `configs/refiner_v1_capb.json` and `configs/refiner_v1_cap16k4.json` with Rocio's `*_capb` scripts (B, E3), tests in `tests/`, committed dev/holdout split in `splits/`
+  (see `DECISIONS.md` D003). Analysis tooling: `scripts/paired_bootstrap.py --compare`, `scripts/contrast_bootstrap.py`,
+  `scripts/stress_regions.py`, `scripts/width_recall.py`, `scripts/strata.py`, `scripts/gallery.py`, `scripts/pinholes.py`;
+  report tables and figures: `scripts/results_tables.py`, `scripts/k_curve.py`, `scripts/method_diagram.py`.
 - Handout (`handout/project_a.tex/.pdf`) and team outline (`handout/EC523_ProjectA_Outline.*`).
 - Docs: `CLAUDE.md`, `DECISIONS.md`, `docs/GETTING_STARTED.md` (§6: first day / G2), `docs/KNOWN_LIMITATIONS.md`,
   generated `docs/DATA_AUDIT.md` and `docs/MEMORY_TABLE.md`, plan and spec under `docs/superpowers/`.
@@ -31,9 +35,12 @@ D009). Control B is being built by rrquiroz in her own clone. G1 is done; G2 wai
 | G2 smoke (owner) | pytest 99 passed, staff 27 OK, `G2_OK` (untrained refiner on 8 dev tiles; score is not a result) | job 8140986, `$TEAM/runs/g2/phitro_20261016-114944/`, `$TEAM/runs/logs/rs_g2.8140986.log` |
 | GPU checks | all PASS (prefix bit-exact, cache = live, memory 21.69 GiB at batch 8 / 6 steps, overfit8) | job 8135452, `$TEAM/runs/gpu_checks/result.json` |
 | Tokeniser ceiling (spec §9) | best rank-r linear decode of ±4 ground-truth 16×16 blocks (PCA fit on 300 Train tiles), staff metric on 300 dev tiles (156 rural, 144 urban): A 0.902 at r=4, 0.953 r=8, 0.978 r=16, 0.991 r=32, 0.9987 r=64, 1.000 at r=192 (refiner d). Upper bound for the readout, not what training reaches; input side (tanh(y/4) tokenisation) not measured | job 8140548, `$TEAM/runs/tokeniser_ceiling/result.json`, `scripts/tokeniser_ceiling.py` (git f91a1a0) |
-| Refiner training runs (not evaluated) | main `refiner_v1_s11` (job 8149369, 0.624 GPU-h, peak 21.39 GiB); control A `refiner_v1_k1_s11` (8149370, 0.185 GPU-h, 3.82 GiB) — both from a dirty tree at 51c1d34 (KL-076); 2c `refiner_v1_nofb_s11` (8171438, git cd138cf clean, 0.62 GPU-h, 21.23 GiB); control C `refiner_v1_untied_s11` (8171751, git dc6d8ea clean, 0.599 GPU-h, 14.43 GiB; overfit smoke 8171451) | `$TEAM/runs/<run>/run.json` |
+| Refiner training runs (first four; all runs, compute and memory: `docs/RESULTS_TABLES.md` §6) | main `refiner_v1_s11` (job 8149369, 0.624 GPU-h, peak 21.39 GiB); control A `refiner_v1_k1_s11` (8149370, 0.185 GPU-h, 3.82 GiB) — both from a dirty tree at 51c1d34 (KL-076); 2c `refiner_v1_nofb_s11` (8171438, git cd138cf clean, 0.62 GPU-h, 21.23 GiB); control C `refiner_v1_untied_s11` (8171751, git dc6d8ea clean, 0.599 GPU-h, 14.43 GiB; overfit smoke 8171451) | `$TEAM/runs/<run>/run.json` |
 
-No dev evaluation, ablation or holdout number exists yet (trained before E0 by owner choice; E0 gates evaluation, D009, KL-077).
+Later runs: main s12/s13 and avgpool s12/s13 (clean, fcda9c0), avgpool s11 (clean, d0d7f08), B (clean, db806d6),
+cap16k4 (dirty, d564661, KL-089). Dev evaluations, staff ablations (main s11) and all analyses exist: see
+`docs/REPORT_FACTS.md` §8 for where each number is. No holdout number exists. The main run was evaluated before E0
+was committed (D009 amendment, KL-077).
 
 ## Not yet available from staff
 
@@ -49,7 +56,7 @@ the midterm — D002.) The data package is in use
 |------|------|-----------|--------|
 | G1 | Oct 11 | Data audit + memory table in repo | **Audit done 2026-10-16 (late)**: job 8140985, `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, commit `aae1d06` (D007); crop size = full tile (D008). 512 and 1024 px memory profile done (job 8149459). **G1 done 2026-10-16.** |
 | G2 | Oct 18 | End-to-end run passes for all 3 members | Owner done (job 8140986, `G2_OK`). rrquiroz [x] (job 8152342: 113 passed, staff OK, `G2_OK`). Pending: tblst800 [ ] — each runs `qsub scripts/qsub/g2_smoke.qsub` from their own clone (`docs/GETTING_STARTED.md` §6) and ticks here |
-| — | Nov 2 | Proposal + midway report | Training done (main, A, 2c, C); pre-registration (E0) and dev evaluation pending |
+| — | Nov 2 | Proposal + midway report | Training and dev evaluation done; E0 retrospective; registered tests analysed; team writes the text |
 | G3 | Nov 8 | Training recipe frozen | Not started |
 | G4 | Nov 29 | Checkpoint frozen | Not started |
 | Final | Dec 14–18 | Presentation, report, code, weights | Not started |
@@ -61,7 +68,7 @@ the midterm — D002.) The data package is in use
   that test whether the refiner and weight sharing work. Options as recorded before the decision:
   **A** matched one-step control — same model, trained with K=1 only (config only, < 1 GPU-h, staff-runner
   compatible; cap confound remains: K=1 cannot flip pixels with |y0| > 4); **B** one-step control with cap 16
-  (same reach as 4 looped steps; needs a persistent cap in `cli/submission/refiner.py` + GPU-check rerun);
+  (same reach as 4 looped steps; built instead with Rocio's own `*_capb` scripts, D010);
   **C** non-recurrent unrolled control (4 untied cores; tests weight sharing; ~4× core params, not runnable
   by the staff runner, so evaluated offline). **Added 2026-10-16 (owner, D006): 2c** retrained
   no-feedback — same model trained with y0 fed every step (`configs/refiner_v1_nofb.json`), evaluated with
@@ -69,10 +76,9 @@ the midterm — D002.) The data package is in use
   B, C and 2c follow. Train: `qsub -v CFG=configs/refiner_v1_nofb.json,NAME=refiner_v1_nofb_s11
   scripts/qsub/train_refiner.qsub`; eval: `scripts/qsub/run_eval.qsub` with `ABLATION=no-mask-feedback`
   (plan "Next: controls B and C", Task 15).
-- O2: structure of the E0 pre-registration the team writes. **Open, and it blocks every evaluation:**
-  `experiments/E0_refiner_v1_midway.md` must be committed before any dev or holdout evaluation (D009,
-  2026-10-18: it gates evaluation, not training; main, A, 2c and C were trained first). B needs its
-  prediction before B is evaluated. Team to-do: `docs/TEAM_TODO.md`.
+- O2: done — superseded by the D009 amendment (2026-10-24): E0 is a retrospective record; B, E1, E2 and E3 are the
+  registered tests. B's pre-registration commit is later than its first evaluation (KL-077; team adjudicates).
+  Team to-do: `docs/TEAM_TODO.md`.
 - O3: done — decided 2026-10-16 (D007): no role assignment; G1 done by scripts (job 8140985); G2 run by
   every member on their own account (owner done, teammates pending; see Gates).
 - O4: owner and date for the clean env rebuild + re-freeze (proposed 2026-11-03, see D005).
