@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Quality, road_iou, cldice and boundary_iou vs K from the eval report.json files ->
-docs/figures/k_curve.{png,pdf}, plus docs/figures/k_time.png (seconds per tile vs K, main s11).
+docs/figures/k_curve.{png,pdf}, plus docs/figures/k_time.png (seconds per tile vs K, main s11) and
+k_quality_time.png (A vs staff median seconds per tile, one point per K, main and avgpool).
 
 Main and avgpool are the mean over seeds 11-13 with a min-max band (n per K is the number of seeds that
 have that K); A, 2c (no mask feedback), B and cap16k4 are s11 lines.
@@ -12,6 +13,7 @@ Usage: k_curve.py [--runs $TEAM/runs] [--out-dir docs/figures]
 """
 import argparse
 import sys
+import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -127,6 +129,36 @@ def plot_time(runs):
     return fig
 
 
+def plot_quality_time(runs):
+    """A (y) vs staff median seconds per tile (x), one labelled point per K, main and avgpool as the mean over
+    seeds (vertical min-max A band). Returns (fig, [(arm, K, "quality"|"seconds")]): K on one side only."""
+    fig, ax = plt.subplots(figsize=(6.5, 5))
+    missing = []
+    for color, arm in (("tab:blue", "main"), ("tab:orange", "avgpool")):
+        q = band(runs, ARMS[arm], "quality")
+        t = _band([seconds_per_tile(runs, n) for n in ARMS[arm]])
+        missing += [(arm, k, "seconds") for k in sorted(set(q) - set(t))]
+        missing += [(arm, k, "quality") for k in sorted(set(t) - set(q))]
+        ks = sorted(set(q) & set(t))
+        if not ks:
+            continue
+        xs = [t[k]["mean"] for k in ks]
+        ax.plot(xs, [q[k]["mean"] for k in ks], "o-", color=color, label=f"{arm} (mean of s11-13)")
+        ax.vlines(xs, [q[k]["lo"] for k in ks], [q[k]["hi"] for k in ks], color=color, alpha=0.4, lw=3)
+        for k, x in zip(ks, xs, strict=True):
+            ax.annotate(f"K{k}", (x, q[k]["mean"]), textcoords="offset points", xytext=(5, -11), fontsize=9,
+                        color=color)
+    ax.set_xlabel("median seconds per tile (staff, with trace transfer)", fontsize=11)
+    ax.set_ylabel("quality A", fontsize=12)
+    note = textwrap.fill(f"A vs time (bar = min-max over seeds); staff timing_note: {timing_note(runs)}", 90)
+    ax.set_title(note, fontsize=8)
+    ax.tick_params(labelsize=11)
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=10)
+    fig.tight_layout()
+    return fig, missing
+
+
 def main(argv=None):
     from roadseg import paths
     p = argparse.ArgumentParser(description=__doc__)
@@ -143,6 +175,10 @@ def main(argv=None):
     zfig.savefig(a.out_dir / "k_curve_zoom.png", dpi=200)
     tfig = plot_time(a.runs)
     tfig.savefig(a.out_dir / "k_time.png", dpi=200)
+    qfig, qt_missing = plot_quality_time(a.runs)
+    qfig.savefig(a.out_dir / "k_quality_time.png", dpi=200)
+    for arm, k, side in qt_missing:
+        print(f"k_quality_time: {arm} K={k} has no {side}: point left out", file=sys.stderr)
     print("K_CURVE_DONE", a.out_dir, "left out (no report.json):", missing or "none", file=sys.stderr)
     return fig
 

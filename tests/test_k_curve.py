@@ -114,3 +114,36 @@ def test_zoom_has_no_controls_and_time_plots_median(runs):
 def test_2c_line_is_labelled_as_the_no_feedback_control():
     assert ("2c no feedback (s11)", "refiner_v1_nofb_s11") in k_curve.LINES
     assert not any(label == "2c (s11)" for label, _ in k_curve.LINES)
+
+
+def test_quality_time_figure_points_labelled_and_missing_k_named(runs, tmp_path, capsys):
+    make_run(runs, "refiner_v1_avgpool_s13", {0: 0.1, 1: 0.2, 4: 0.3}, median_s={0: 1.0, 1: 1.5, 4: 2.5})
+    fig, missing = k_curve.plot_quality_time(runs)
+    ax = fig.axes[0]
+    assert "seconds per tile" in ax.get_xlabel() and ax.get_ylabel() == "quality A"
+    lines = {ln.get_label(): ln for ln in ax.get_lines()}
+    main = lines["main (mean of s11-13)"]
+    assert list(main.get_xdata()) == pytest.approx([2.0, 3.0, 6.0])  # x = staff median s/tile
+    assert list(main.get_ydata()) == pytest.approx([0.3, 0.4, 0.6])
+    assert sorted(t.get_text() for t in ax.texts if t.get_text().startswith("K")) == [
+        "K0", "K0", "K1", "K1", "K4", "K4"]  # one K label per point, both arms
+    assert len(ax.collections) >= 1  # min-max band
+    # avgpool s11 has default 1.0 s for every K and s13 has 1.0/1.5/2.5; K4 exists for those but not s12
+    assert "avgpool (mean of s11-13)" in lines
+    out = tmp_path / "f"
+    k_curve.main(["--runs", str(runs), "--out-dir", str(out)])
+    assert (out / "k_quality_time.png").stat().st_size > 1000
+
+
+def test_quality_time_names_k_missing_from_either_side(tmp_path):
+    for sd in (11, 12, 13):
+        make_run(tmp_path, f"refiner_v1_s{sd}", {0: 0.2, 1: 0.3, 4: 0.5}, median_s={0: 1.0, 1: 2.0, 4: 3.0})
+    make_run(tmp_path, "refiner_v1_avgpool_s11", {0: 0.1, 1: 0.2, 2: 0.25})
+    (tmp_path / "refiner_v1_avgpool_s11" / "eval_dev" / "pred_k1" / "run.json").write_text("{}")  # no seconds
+    fig, missing = k_curve.plot_quality_time(tmp_path)
+    assert ("avgpool", 1, "seconds") in missing  # quality exists at K1, staff seconds do not
+    assert ("avgpool", 4, "quality") not in missing  # K4 absent from both sides is not 'missing from one'
+    assert ("main", 2, "quality") not in missing
+    assert not any(a == "main" for a, _, _ in missing)
+    lines = {ln.get_label(): ln for ln in fig.axes[0].get_lines()}
+    assert len(lines["avgpool (mean of s11-13)"].get_xdata()) == 2  # K0 and K2 only

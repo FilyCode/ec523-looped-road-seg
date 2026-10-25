@@ -490,3 +490,181 @@ def test_doc_has_strata_section_with_definition(tmp_path):
     text = doc.read_text()
     assert "## 3b. Strata" in text and "scripts/strata.py" in text
     assert text.index("## 3. By domain") < text.index("## 3b. Strata") < text.index("## 4. Staff ablations")
+
+
+# ---- T3: seed swap, no bare significance flag, H0' row, blur rows, NA for a missing bootstrap key ----
+SWAP_DIR = "analysis_2026-10-25"
+ONE_RUN = "CI excludes 0 (one training run per arm)"
+
+
+def _pb(a40, a41, cmp_pt, ci=0.01, ci41=None):
+    """main_vs_controls_bootstrap layout: top-level A4_minus_A0/A4_minus_A1 plus one control comparison."""
+    j = lambda p: {"point": p, "ci95": [p - ci, p + ci]}  # noqa: E731
+    j1 = lambda p: {"point": p, "ci95": [p - (ci41 or ci), p + (ci41 or ci)]}  # noqa: E731
+    return {"n_tiles": 9, "A4_minus_A0": j(a40), "A4_minus_A1": j1(a41),
+            "comparisons": [{**j(cmp_pt), "k_main": 4, "k_other": 1, "same_ablation": True,
+                             "other_eval_dir": "/x/refiner_v1_capb_s11/eval_dev"}]}
+
+
+def _e3(p, ci=0.002):
+    return {"name": "e3_interaction", "metric": "quality", "point": p, "ci95": [p - ci, p + ci],
+            "n_tiles": 9, "significant": True, "n_undefined": 0, "terms": []}
+
+
+def _e2(pt, lo, hi):
+    c = {"point": pt, "lo": lo, "hi": hi, "n_tiles": 56, "n_undefined": 0}
+    return {"contrasts": {f"main/{fam}/{stat}_K4_minus_{k}": c
+                          for fam in ("occlusion", "shadow") for stat in ("box_iou_gain", "locality_did")
+                          for k in ("K0", "K1")}}
+
+
+def _seed_files(runs, seeds):
+    """seeds: {seed: (pb, e3, e2)}; s11 under the 10-24 dir, s12/s13 under the 10-25 dir with _sNN."""
+    for sd, (pb, e3, e2) in seeds.items():
+        d, suf = (rt.ANALYSIS_DIR, "") if sd == 11 else (SWAP_DIR, f"_s{sd}")
+        _write_json(runs / d / f"main_vs_controls_bootstrap{suf}.json", pb)
+        _write_json(runs / d / f"e3_interaction{suf}.json", e3)
+        _write_json(runs / d / f"e2_stress_regions{suf}.json", e2)
+
+
+def _row(table, name):
+    (r,) = [r for r in table[1] if r[0] == name]
+    return dict(zip(table[0], r, strict=True))
+
+
+def test_seed_swap_table_counts_sign_and_ci_across_seeds(tmp_path):
+    # A4-A0: positive and CI excludes 0 on all three; A4-A1: s11 -0.004 (excl.), s12 flips, s13 CI spans 0;
+    # E3 points are the reviewers' -0.0079 / -0.0041 / -0.0018 with a CI that excludes 0 only for s11, s12
+    _seed_files(tmp_path, {11: (_pb(0.034, -0.004, -0.001, ci41=0.001), _e3(-0.0079), _e2(0.1, 0.05, 0.14)),
+                           12: (_pb(0.030, 0.003, 0.002), _e3(-0.0041), _e2(0.09, -0.01, 0.2)),
+                           13: (_pb(0.020, -0.0015, -0.002, ci=0.01), _e3(-0.0018, ci=0.0025),
+                                _e2(-0.05, -0.09, -0.01))})
+    t = rt.seed_swap_table(tmp_path)
+    assert t[0][:7] == ["contrast", "s11 point", "s11 CI95", "s12 point", "s12 CI95", "s13 point", "s13 CI95"]
+    r = _row(t, "A4_minus_A0")
+    assert float(r["s12 point"]) == pytest.approx(0.030) and r["s13 CI95"] == "[0.0100, 0.0300]"
+    assert r["sign holds on k/3 main seeds"] == "3/3" and r["CI excludes 0 on k/3"] == "3/3"
+    r = _row(t, "A4_minus_A1")
+    assert r["sign holds on k/3 main seeds"] == "2/3"  # s12 flipped (reference = s11's sign)
+    assert r["CI excludes 0 on k/3"] == "1/3"  # s11 only: the s12 and s13 CIs span 0
+    r = _row(t, "e3_interaction [quality]")
+    assert [r[f"s{s} point"] for s in (11, 12, 13)] == ["-0.0079", "-0.0041", "-0.0018"]
+    assert r["sign holds on k/3 main seeds"] == "3/3" and r["CI excludes 0 on k/3"] == "2/3"  # s13 spans 0
+    (c,) = [r for r in t[1] if r[0].startswith("A4(main) - A1(other: ")]
+    assert "refiner_v1_capb_s11" in c[0]  # control named from other_eval_dir
+
+
+def test_seed_swap_missing_artifacts_are_not_available(tmp_path):
+    _seed_files(tmp_path, {11: (_pb(0.034, -0.004, -0.001), _e3(-0.0079), _e2(0.1, 0.05, 0.14))})
+    (tmp_path / SWAP_DIR / "e3_interaction_s13.json").parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / SWAP_DIR / "e3_interaction_s13.json").write_text("{bad")
+    t = rt.seed_swap_table(tmp_path)
+    r = _row(t, "A4_minus_A0")
+    assert r["s11 point"] != rt.NA  # liveness
+    assert r["s12 point"] == rt.NA and r["s13 point"] == rt.NA and r["s12 CI95"] == rt.NA
+    assert r["sign holds on k/3 main seeds"] == "1/3" and r["CI excludes 0 on k/3"] == "1/3"
+    assert "s12: artifact missing" in r["seed artifacts"]
+    assert _row(t, "e3_interaction [quality]")["seed artifacts"].count("error") == 1  # s13 unreadable
+    # none of the files exist at all: the contrasts are still listed, as not available
+    t0 = rt.seed_swap_table(tmp_path / "nowhere")
+    assert t0[1] and all(r[1] == rt.NA for r in t0[1])
+
+
+def test_e2_seed_table_k_of_3(tmp_path):
+    _seed_files(tmp_path, {11: (_pb(1, 1, 1), _e3(1), _e2(0.1, 0.05, 0.14)),
+                           12: (_pb(1, 1, 1), _e3(1), _e2(0.09, -0.01, 0.2)),
+                           13: (_pb(1, 1, 1), _e3(1), _e2(-0.05, -0.09, -0.01))})
+    t = rt.e2_seed_table(tmp_path)
+    r = _row(t, "main/occlusion/box_iou_gain_K4_minus_K0")
+    assert r["s12 CI95"] == "[-0.0100, 0.2000]"
+    assert r["sign holds on k/3 main seeds"] == "2/3" and r["CI excludes 0 on k/3"] == "2/3"
+    assert len(t[1]) == 8  # occlusion + shadow x (box_iou_gain, locality_did) x (K4-K0, K4-K1)
+    assert _row(t, "main/shadow/locality_did_K4_minus_K1")["s11 point"] == "0.1000"
+
+
+def test_no_bare_significant_flag_and_single_run_note(tmp_path):
+    an = tmp_path / rt.ANALYSIS_DIR
+    for sig, text in ((True, ONE_RUN), (False, "CI includes 0 (one training run per arm)")):
+        _write_json(an / "e3_interaction.json", {**_e3(0.5), "significant": sig})
+        (r,) = [r for r in rt.analysis_table(tmp_path)[1] if r[0].endswith("e3_interaction.json")]
+        assert text in r[-1] and "significant=" not in r[-1]
+    _write_json(an / "e3_interaction.json", {**_e3(0.5), "ci95": None, "significant": None})
+    (r,) = [r for r in rt.analysis_table(tmp_path)[1] if r[0].endswith("e3_interaction.json")]
+    assert "CI excludes 0" not in r[-1] and "CI undefined" in r[-1]  # unknown stays unknown
+    doc = tmp_path / "o.md"
+    make_run(tmp_path / "r", "refiner_v1_s11")
+    rt.main(["--runs", str(tmp_path / "r"), "--doc", str(doc)])
+    assert ("Tile-bootstrap CIs are conditional on one training run per arm; see the seed-swap section."
+            in doc.read_text())
+
+
+def test_bootstrap_rows_missing_key_is_na_row_not_skipped(tmp_path):
+    rows = rt.bootstrap_rows("p.json", {"n_tiles": 3, "A4_minus_A0": {"point": 0.5, "ci95": [0.1, 0.9]},
+                                        "comparisons": []})
+    by = {r[1]: r for r in rows}
+    assert by["A4_minus_A0"][2] == "0.5000"  # liveness
+    assert by["A4_minus_A1"][2:5] == [rt.NA] * 3 and "missing" in by["A4_minus_A1"][-1]
+
+
+def _h0_run(root, with_mix=True):
+    ov = lambda q: {"road_iou": q + 0.1, "cldice": q + 0.2, "boundary_iou": q / 10,  # noqa: E731
+                    "skeleton_precision": q + 0.3, "skeleton_recall": q + 0.4, "quality": q}
+    m = {"dev_h0": {"overall": ov(0.4646)}}
+    if with_mix:
+        m["dev_h0_mix"] = {"overall": ov(0.4798)}
+    _write_json(root / "h0_v1_dinov2_b14_896" / "run.json", {"metrics": m})
+
+
+def test_baseline_table_h0_and_h0_prime(tmp_path):
+    _h0_run(tmp_path)
+    h, rows = rt.baseline_table(tmp_path)
+    by = {r[0]: dict(zip(h, r, strict=True)) for r in rows}
+    p = next(k for k in by if k.startswith("H0′"))
+    assert ("head retrained with refiner loss; cached-feature path, not scored through the staff evaluator"
+            in p)
+    assert by[p]["quality"] == "0.4798" and by[p]["skeleton_recall"] == "0.8798"
+    h0 = next(k for k in by if k.startswith("H0 ") or k == "H0")
+    assert by[h0]["quality"] == "0.4646" and by[h0]["road_iou"] == "0.5646"
+    assert "run.json" in by[p]["artifact"]
+    # no artifact: both rows stay, as not available
+    _, rows = rt.baseline_table(tmp_path / "nowhere")
+    assert len(rows) == 2 and all(r[1] == rt.NA for r in rows)
+    _h0_run(tmp_path / "b", with_mix=False)
+    _, rows = rt.baseline_table(tmp_path / "b")
+    assert sorted(r[1] != rt.NA for r in rows) == [False, True]
+
+
+def _blur(iou, n=370):
+    return {"n_tiles": n, "iou": iou, "cldice": iou + 0.1}
+
+
+def test_blur_table_point_estimates(tmp_path):
+    m = {}
+    vals = {"main": (0.50, 0.56, 0.52, 0.55), "A": (0.50, 0.40, 0.52, 0.45)}
+    for model, (sk0, sk, ck0, ck) in vals.items():
+        kk = 4 if model == "main" else 1
+        for cond, k0, kv in (("stress", sk0, sk), ("clean", ck0, ck)):
+            m[f"{model}/{cond}/K0/blur/tile/all"] = _blur(k0)
+            m[f"{model}/{cond}/K{kk}/blur/tile/all"] = _blur(kv)
+    _write_json(tmp_path / rt.ANALYSIS_DIR / "e2_stress_regions.json",
+                {"control_ks": {"main": 4, "A": 1}, "metrics": m})
+    t = rt.blur_table(tmp_path)
+    r = _row(t, "main")
+    assert r["K"] == "4" and r["stress IoU K0"] == "0.5000" and r["stress IoU K"] == "0.5600"
+    assert r["stress K-K0"] == "+0.0600" and r["clean K-K0"] == "+0.0300"
+    assert r["diff of diffs (stress - clean)"] == "+0.0300" and r["n_tiles"] == "370"
+    a = _row(t, "A")
+    assert a["K"] == "1" and a["stress K-K0"] == "-0.1000"
+    assert a["diff of diffs (stress - clean)"] == "-0.0300"
+    assert "point estimates, no CI" in "\n".join(rt.BLUR_NOTE.splitlines())
+    assert rt.NA in rt.blur_table(tmp_path / "nowhere")[1][0]
+
+
+def test_doc_has_new_sections(tmp_path):
+    make_run(tmp_path / "runs", "refiner_v1_s11")
+    doc = tmp_path / "o.md"
+    rt.main(["--runs", str(tmp_path / "runs"), "--doc", str(doc)])
+    text = doc.read_text()
+    for s in ("## 1b. Baselines", "## 5b. Seed swap", "## 5c. E2 blur"):
+        assert s in text
+    assert text.index("## 5. Analysis") < text.index("## 5b. Seed swap") < text.index("## 6. Parameters")

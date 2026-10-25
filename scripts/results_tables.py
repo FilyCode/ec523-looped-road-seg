@@ -25,6 +25,12 @@ from roadseg import active_encoder, paths, runlog, unrolled  # noqa: E402
 _ = _bootstrap
 NA = "not available"
 ANALYSIS_DIR = "analysis_2026-10-24"
+SWAP_DIR = "analysis_2026-10-25"  # s12/s13 seed-swap artifacts (s11's are in ANALYSIS_DIR, unsuffixed)
+SEEDS = (11, 12, 13)
+H0_RUN = "h0_v1_dinov2_b14_896"
+ONE_RUN = "(one training run per arm)"
+SINGLE_RUN_NOTE = ("Tile-bootstrap CIs are conditional on one training run per arm; see the seed-swap "
+                   "section.")
 RUNS = (("refiner_v1_s11", "main"), ("refiner_v1_s12", "main"), ("refiner_v1_s13", "main"),
         ("refiner_v1_avgpool_s11", "avgpool"), ("refiner_v1_avgpool_s12", "avgpool"),
         ("refiner_v1_avgpool_s13", "avgpool"), ("refiner_v1_k1_s11", "A"), ("refiner_v1_nofb_s11", "2c"),
@@ -236,12 +242,25 @@ def _run_of(path):
 
 def bootstrap_rows(path, res):
     n = res.get("n_tiles")
-    out = [an_row(path, key, res[key]["point"], *res[key]["ci95"], n, "A(4) - A(K) on the main dir")
-           for key in ("A4_minus_A0", "A4_minus_A1") if key in res]
+    out = []
+    for key in ("A4_minus_A0", "A4_minus_A1"):
+        if key in res:
+            out.append(an_row(path, key, res[key]["point"], *res[key]["ci95"], n,
+                              "A(4) - A(K) on the main dir"))
+        else:  # never a skipped row
+            out.append(an_row(path, key, None, None, None, n, f"{key} missing in artifact"))
     for c in res.get("comparisons", []):
         out.append(an_row(path, f"A{c['k_main']}(main) - A{c['k_other']}(other)", c["point"], *c["ci95"], n,
                           f"other={_run_of(c['other_eval_dir'])}; same_ablation={c['same_ablation']}"))
     return out
+
+
+def ci_flag(significant):
+    """The producer's significance flag as a statement about the CI, never a bare significant=True: the
+    tile bootstrap is conditional on one training run per arm. None (CI undefined) stays unknown."""
+    if significant is None:
+        return f"CI undefined {ONE_RUN}"
+    return f"CI {'excludes' if significant else 'includes'} 0 {ONE_RUN}"
 
 
 def contrast_rows(path, res):
@@ -249,7 +268,7 @@ def contrast_rows(path, res):
     terms = " ".join(f"{'+' if t['sign'] > 0 else '-'}{_run_of(t['dir'])}:K{t['k']}" for t in res["terms"])
     return [an_row(path, f"{res.get('name') or Path(path).stem} [{res['metric']}]", res["point"], *ci,
                    res["n_tiles"],
-                   f"{terms}; significant={res['significant']}; n_undefined={res['n_undefined']}")]
+                   f"{terms}; {ci_flag(res['significant'])}; n_undefined={res['n_undefined']}")]
 
 
 def cells_rows(path, res):
@@ -300,6 +319,127 @@ def analysis_table(runs):
         except (KeyError, TypeError, ValueError) as err:  # layout differs from the producer's documented keys
             rows.append([str(path), NA, NA, NA, NA, NA, f"error: {type(err).__name__}: {err}"])
     return AN_HEADERS, rows
+
+
+def _sign(x):
+    return (x > 0) - (x < 0)
+
+
+def _seed_path(runs, seed, stem):
+    d, suf = (ANALYSIS_DIR, "") if seed == 11 else (SWAP_DIR, f"_s{seed}")
+    return Path(runs) / d / f"{stem}{suf}.json"
+
+
+def _bootstrap_cells(res):
+    out = {key: (res[key]["point"], *res[key]["ci95"])
+           for key in ("A4_minus_A0", "A4_minus_A1") if key in res}
+    for c in res.get("comparisons", []):
+        out[f"A{c['k_main']}(main) - A{c['k_other']}(other: {_run_of(c['other_eval_dir'])})"] = (
+            c["point"], *c["ci95"])
+    return out
+
+
+def _e3_cells(res):
+    lo, hi = res.get("ci95") or (None, None)
+    return {f"e3_interaction [{res['metric']}]": (res["point"], lo, hi)}
+
+
+def _e2_cells(res):
+    return {k: (c["point"], c["lo"], c["hi"]) for k, c in res["contrasts"].items() if k in E2_SEED_KEYS}
+
+
+E2_SEED_KEYS = tuple(f"main/{fam}/{stat}_K4_minus_{k}" for fam in ("occlusion", "shadow")
+                     for stat in ("box_iou_gain", "locality_did") for k in ("K0", "K1"))
+SEED_HEADERS = (["contrast"] + [f"s{s} {c}" for s in SEEDS for c in ("point", "CI95")]
+                + ["sign holds on k/3 main seeds", "CI excludes 0 on k/3", "seeds available",
+                   "seed artifacts"])
+
+
+def _seed_swap(runs, stem, cells_of, fixed=None):
+    """One row per contrast; per seed point and CI95 (not available if that seed's file is missing or
+    unreadable), the number of seeds with the s11 point's sign and with a CI excluding 0 (missing: no)."""
+    per, status = {}, []
+    for s in SEEDS:
+        path = _seed_path(runs, s, stem)
+        st, res = read(path)
+        try:
+            per[s] = cells_of(res) if st == "ok" else {}
+        except (KeyError, TypeError, ValueError) as err:
+            st, per[s] = "error", {}
+            res = f"{type(err).__name__}: {err}"
+        status.append(f"s{s}: " + {"ok": "ok", "missing": "artifact missing", "error": f"error {res}"}[st]
+                      + f" ({path})" * (st != "ok"))
+    names = list(fixed or ()) or list(dict.fromkeys(k for s in SEEDS for k in per[s]))
+    avail = sum(bool(per[s]) for s in SEEDS)
+    rows = []
+    for name in names:
+        trip = [per[s].get(name, (None, None, None)) for s in SEEDS]
+        cells = []
+        for pt, lo, hi in trip:
+            cells += [fmt(pt), NA if lo is None or hi is None else f"[{lo:.4f}, {hi:.4f}]"]
+        ref = trip[0][0]
+        holds = NA if ref is None else sum(p is not None and _sign(p) == _sign(ref) != 0 for p, _, _ in trip)
+        excl = sum(lo is not None and hi is not None and (lo > 0 or hi < 0) for _, lo, hi in trip)
+        rows.append([name] + cells + [NA if holds == NA else f"{holds}/3", f"{excl}/3", f"{avail}/3",
+                                      "; ".join(status)])
+    return SEED_HEADERS, rows
+
+
+def seed_swap_table(runs):
+    """A4-A0, A4-A1, main4 vs each control and the E3 interaction at main s11 / s12 / s13."""
+    h, top = _seed_swap(runs, "main_vs_controls_bootstrap", _bootstrap_cells, ("A4_minus_A0", "A4_minus_A1"))
+    _, every = _seed_swap(runs, "main_vs_controls_bootstrap", _bootstrap_cells)
+    _, e3 = _seed_swap(runs, "e3_interaction", _e3_cells, ("e3_interaction [quality]",))
+    return h, top + [r for r in every if r[0] not in ("A4_minus_A0", "A4_minus_A1")] + e3
+
+
+def e2_seed_table(runs):
+    """E2 box-IoU gain and locality DiD (K4-K0, K4-K1; occlusion, shadow) of main at s11 / s12 / s13."""
+    return _seed_swap(runs, "e2_stress_regions", _e2_cells, E2_SEED_KEYS)
+
+
+BLUR_NOTE = ("Whole-tile IoU on the blur family (n_tiles per model from the file), stress vs clean, at K0 "
+             "and "
+             "the model's compared K (control_ks of the file); diff of diffs = (stress K-K0) - (clean K-K0). "
+             "Source: metrics main|A|2c|B/{stress,clean}/K*/blur/tile/all of e2_stress_regions.json (s11). "
+             "Label: point estimates, no CI.")
+
+
+def blur_table(runs):
+    path = Path(runs) / ANALYSIS_DIR / "e2_stress_regions.json"
+    headers = ["model", "K", "stress IoU K0", "stress IoU K", "stress K-K0", "clean IoU K0", "clean IoU K",
+               "clean K-K0", "diff of diffs (stress - clean)", "n_tiles", "artifact"]
+    st, res = read(path)
+    if st != "ok":
+        return headers, [[NA] + [NA if st == "missing" else f"error: {res}"[:80]] + [NA] * 8 + [str(path)]]
+    rows = []
+    for model, k in (dig(res, "control_ks") or {}).items():
+        def iou(cond, kk, field="iou", model=model):
+            return dig(res, "metrics", f"{model}/{cond}/K{kk}/blur/tile/all", field)
+        d = lambda cond, k=k: (None if None in (iou(cond, k), iou(cond, 0))  # noqa: E731
+                               else iou(cond, k) - iou(cond, 0))
+        sd, cd = d("stress"), d("clean")
+        signed = lambda v: NA if v is None else f"{v:+.4f}"  # noqa: E731
+        rows.append([model, str(k), fmt(iou("stress", 0)), fmt(iou("stress", k)), signed(sd),
+                     fmt(iou("clean", 0)), fmt(iou("clean", k)), signed(cd),
+                     NA if sd is None or cd is None else signed(sd - cd),
+                     fmt(iou("stress", k, "n_tiles")), str(path)])
+    return headers, rows or [[NA] * (len(headers) - 1) + [str(path)]]
+
+
+H0_ROWS = (("H0 (dev_h0)", "dev_h0"),
+           ("H0\u2032 (head retrained with refiner loss; cached-feature path, not scored through the staff "
+            "evaluator)", "dev_h0_mix"))
+H0_METRICS = ("quality", "road_iou", "cldice", "boundary_iou", "skeleton_precision", "skeleton_recall")
+
+
+def baseline_table(runs):
+    """H0 and H0' (dev_h0, dev_h0_mix of <runs>/h0_v1_dinov2_b14_896/run.json metrics), point estimates."""
+    path = Path(runs) / H0_RUN / "run.json"
+    st, rec = read(path)
+    return (["baseline", *H0_METRICS, "artifact"],
+            [[label] + [cell_of(st, rec, "metrics", key, "overall", m) for m in H0_METRICS] + [str(path)]
+             for label, key in H0_ROWS])
 
 
 def params(model):
@@ -412,6 +552,9 @@ def render(runs):
              "not evaluated at is a not available cell. Score and stress A are at K4 (score is staff "
              "score.combine: null for ablated runs and runs without K 1, 2, 4 and stress K 4).", "",
              md_table(run_table(runs)), "",
+             "## 1b. Baselines (H0, H0\u2032)",
+             "Point estimates only, from " + H0_RUN + "/run.json metrics.", "",
+             md_table(baseline_table(runs)), "",
              "## 2. Seeds: main vs avgpool",
              f"Seeds 11-13 per arm (n = {n['main']} seeds main, n = {n['avgpool']} seeds avgpool when all "
              "present; the n column is the count actually available). sd is the sample standard deviation "
@@ -428,7 +571,17 @@ def render(runs):
              md_table(ablation_table(runs)), "",
              "## 5. Analysis outputs",
              "point and ci95 (percentile bootstrap over tiles) as written by the producing script.", "",
-             md_table(analysis_table(runs)), "", sign_line(runs), "",
+             md_table(analysis_table(runs)), "", SINGLE_RUN_NOTE, "", sign_line(runs), "",
+             "## 5b. Seed swap (main s11 / s12 / s13)",
+             "Each row repeats a between-model contrast with main seed s12 or s13 in place of s11; the "
+             "controls (A, B, 2c, untied, cap16k4) stay at s11. s11 files are in " + ANALYSIS_DIR + ", "
+             "s12/s13 files in " + SWAP_DIR + " (…_s12.json, …_s13.json). sign holds = seeds whose point has "
+             "the sign of the s11 point (reference); CI excludes 0 = seeds whose tile-bootstrap CI95 does "
+             "not contain 0; both out of 3, a missing artifact counts as not holding "
+             "(seeds available lists which exist). " + SINGLE_RUN_NOTE, "",
+             md_table(seed_swap_table(runs)), "",
+             "### E2 stress regions per main seed", "", md_table(e2_seed_table(runs)), "",
+             "## 5c. E2 blur (whole-tile IoU)", BLUR_NOTE, "", md_table(blur_table(runs)), "",
              "## 6. Parameters and compute", "### Trainable parameters", "", md_table(param_table(runs)), "",
              "### Training (run.json)", "", md_table(train), "",
              "### Evaluation (report.json runs)",
