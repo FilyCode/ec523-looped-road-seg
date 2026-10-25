@@ -89,7 +89,7 @@ def test_figures_written_and_plotted_values(runs, tmp_path):
     assert verts[:, 1].min() == pytest.approx(0.2) and verts[:, 1].max() == pytest.approx(0.7)
     at4 = verts[verts[:, 0] == 4][:, 1]
     assert at4.min() == pytest.approx(0.5) and at4.max() == pytest.approx(0.7)
-    assert "2c (s11)" not in lines  # a run with no artifact is left out of the plot, not drawn empty
+    assert "2c no feedback (s11)" not in lines  # no artifact: left out of the plot, not drawn empty
     assert len(ax.collections) == 2  # one min-max band for main, one for avgpool
     assert [a.get_ylabel() for a in fig.axes] == ["quality A", "road_iou", "cldice", "boundary_iou"]
     assert ax.get_legend() is not None
@@ -109,3 +109,8 @@ def test_zoom_has_no_controls_and_time_plots_median(runs):
     (line,) = tfig.axes[0].get_lines()
     assert list(line.get_ydata()) == pytest.approx([2.0, 3.0, 6.0])  # median, identical across the 3 seeds
     assert "staff note" in tfig.axes[0].get_title() and "median" in tfig.axes[0].get_ylabel()
+
+
+def test_2c_line_is_labelled_as_the_no_feedback_control():
+    assert ("2c no feedback (s11)", "refiner_v1_nofb_s11") in k_curve.LINES
+    assert not any(label == "2c (s11)" for label, _ in k_curve.LINES)

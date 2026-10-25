@@ -274,7 +274,27 @@ def test_analysis_missing_files_are_not_available_rows(tmp_path):
               "e2_stress_regions.json", "result.json"):
         (r,) = [r for r in t[1] if r[0].endswith(f)]
         assert rt.NA in r and "missing" in r[t[0].index("note")]
-    assert len(arts) == 5
+    assert len(arts) == 6
+    (r,) = [r for r in t[1] if r[0].endswith("e2_stress_regions_B_k1.json")]
+    assert rt.NA in r and r[t[0].index("note")] == "artifact missing"
+
+
+def test_e2_addendum_read_with_cells_rows_when_present(analysis_files, tmp_path):
+    runs, res = analysis_files
+    key = "a/occlusion/box_iou_gain_K4_minus_K0"
+    t = rt.analysis_table(runs)  # addendum absent from the fixture: the missing row
+    (r,) = [r for r in t[1] if r[0].endswith("e2_stress_regions_B_k1.json")]
+    assert r[t[0].index("note")] == "artifact missing"
+    add = {"contrasts": {key: {**res["sr"]["contrasts"][key], "point": 0.123456}}}
+    runs2 = tmp_path / "runs"
+    (runs2 / rt.ANALYSIS_DIR).mkdir(parents=True)
+    (runs2 / rt.ANALYSIS_DIR / "e2_stress_regions_B_k1.json").write_text(json.dumps(add))
+    t = rt.analysis_table(runs2)
+    arts = [r[0] for r in t[1]]
+    i, j = (next(n for n, a in enumerate(arts) if a.endswith(f)) for f in
+            ("e2_stress_regions.json", "e2_stress_regions_B_k1.json"))
+    assert i < j and arts[j - 1].endswith("e2_stress_regions.json")  # right after e2_stress_regions
+    assert t[1][j][1] == key and t[1][j][t[0].index("point")] == "0.1235"
 
 
 def test_param_counts_avgpool_delta_is_the_ytok_difference(tmp_path):
@@ -417,3 +437,56 @@ def test_main_writes_generated_doc(tmp_path):
     assert "do not edit by hand" in text and "git " in text.splitlines()[0]
     assert "n = 3 seeds" in text
     assert "refiner_v1_s12/eval_dev/report.json" in text
+
+
+def strata_json(ks, ks_a=None, head="b" * 40, dirty=False):
+    cells = [("urban", True, 3), ("urban", False, 4), ("rural", True, 5), ("rural", False, 6)]
+    a = lambda base: {str(k): base + 0.01 * k for k in (ks_a or ks)}  # noqa: E731
+    return {"git_head": head, "git_dirty": dirty, "checkpoint_sha256": "fedcba9876543210" * 4,
+            "ks": list(ks), "overall": {"n": 18, "A": a(0.5), "counts": {}},
+            "strata": [{"domain": d, "empty_first_guess": e, "n": n, "A": a(0.1 * n), "counts": {}}
+                       for d, e, n in cells],
+            "empty_first_guess": {"t0": True}}
+
+
+def test_strata_table(tmp_path):
+    make_run(tmp_path, "refiner_v1_k1_s11")
+    p = tmp_path / "refiner_v1_k1_s11" / "eval_dev" / "strata.json"
+    p.write_text(json.dumps(strata_json((0, 1, 2, 4, 6, 8))))
+    make_run(tmp_path, "refiner_v1_untied_s11")
+    st = strata_json((0, 1, 2, 4))
+    st["strata"][1]["A"] = {k: None for k in st["strata"][1]["A"]}  # an empty stratum
+    (tmp_path / "refiner_v1_untied_s11" / "eval_dev" / "strata.json").write_text(json.dumps(st))
+    make_run(tmp_path, "refiner_v1_s11")  # no strata.json
+    h, rows = rt.strata_table(tmp_path)
+    mine = [r for r in rows if r[0] == "refiner_v1_k1_s11"]
+    assert [(r[1], r[2], r[3]) for r in mine] == [
+        ("overall", "all", "18"), ("urban", "True", "3"), ("urban", "False", "4"),
+        ("rural", "True", "5"), ("rural", "False", "6")]
+    assert float(mine[3][h.index("A@K6")]) == pytest.approx(0.5 + 0.06, abs=5e-5)
+    assert mine[0][h.index("git_head")] == "b" * 7 and mine[0][h.index("git_dirty")] == "False"
+    assert mine[0][h.index("checkpoint_sha256")] == "fedcba987654"
+    assert mine[0][h.index("artifact")] == str(p)
+    un = [r for r in rows if r[0] == "refiner_v1_untied_s11"]
+    assert un[0][h.index("A@K6")] == rt.NA and un[0][h.index("A@K8")] == rt.NA
+    assert un[2][h.index("A@K0")] == rt.NA and un[1][h.index("A@K0")] != rt.NA
+    (miss,) = [r for r in rows if r[0] == "refiner_v1_s11"]
+    assert rt.NA in miss and "artifact missing" in miss and miss[h.index("artifact")].endswith("strata.json")
+    assert {r[0] for r in rows} == {n for n, _ in rt.RUNS}
+
+
+def test_strata_table_unreadable_is_error(tmp_path):
+    make_run(tmp_path, "refiner_v1_s11")
+    (tmp_path / "refiner_v1_s11" / "eval_dev" / "strata.json").write_text("{nope")
+    h, rows = rt.strata_table(tmp_path)
+    (r,) = [r for r in rows if r[0] == "refiner_v1_s11"]
+    assert any(str(c).startswith("error:") for c in r)
+
+
+def test_doc_has_strata_section_with_definition(tmp_path):
+    make_run(tmp_path / "runs", "refiner_v1_s11")
+    doc = tmp_path / "o.md"
+    rt.main(["--runs", str(tmp_path / "runs"), "--doc", str(doc)])
+    text = doc.read_text()
+    assert "## 3b. Strata" in text and "scripts/strata.py" in text
+    assert text.index("## 3. By domain") < text.index("## 3b. Strata") < text.index("## 4. Staff ablations")

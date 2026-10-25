@@ -160,6 +160,33 @@ def domain_table(runs):
     return headers, rows
 
 
+STRATA_KS = (0, 1, 2, 4, 6, 8)
+
+
+def strata_table(runs):
+    """One row per (run, stratum) of <run>/eval_dev/strata.json (scripts/strata.py) incl. "overall"; a K the
+    file lacks (or an empty stratum's A) is a not available cell; a missing file is one NA row."""
+    headers = ["run", "domain", "empty first guess", "n", *[f"A@K{k}" for k in STRATA_KS], "git_head",
+               "git_dirty", "checkpoint_sha256", "artifact"]
+    rows = []
+    for name, _ in RUNS:
+        path = Path(runs) / name / "eval_dev" / "strata.json"
+        st, rec = read(path)
+        if st != "ok":
+            note = "artifact missing" if st == "missing" else f"error: {rec}"[:80]
+            rows.append([name, note] + [NA] * (len(headers) - 3) + [str(path)])
+            continue
+        sha, head = dig(rec, "checkpoint_sha256"), dig(rec, "git_head")
+        tail = [NA if head is None else str(head)[:7], cell_of(st, rec, "git_dirty"),
+                NA if sha is None else str(sha)[:12], str(path)]
+        cells = [("overall", "all", rec.get("overall"))] + [
+            (s.get("domain"), s.get("empty_first_guess"), s) for s in (rec.get("strata") or [])]
+        for domain, empty, c in cells:
+            rows.append([name, fmt(domain), fmt(empty), cell_of("ok", c, "n")]
+                        + [cell_of("ok", c, "A", str(k)) for k in STRATA_KS] + tail)
+    return headers, rows
+
+
 def ablation_table(runs):
     """Staff ablations on main s11: metrics are eval_dev/eval_ablation_<name>.json (staff evaluate output of
     scripts/qsub/run_ablations.qsub); the ablation_<name>/ dirs hold masks and run.json, not metrics."""
@@ -260,6 +287,7 @@ def analysis_table(runs):
                (base / ANALYSIS_DIR / "e3_interaction.json", contrast_rows),
                (base / ANALYSIS_DIR / "e3_cap16_multistep.json", contrast_rows),
                (base / ANALYSIS_DIR / "e2_stress_regions.json", cells_rows),
+               (base / ANALYSIS_DIR / "e2_stress_regions_B_k1.json", cells_rows),
                (base / "e1_width_recall" / "result.json", width_rows))
     rows = []
     for path, reader in sources:
@@ -389,6 +417,11 @@ def render(runs):
              "present; the n column is the count actually available). sd is the sample standard deviation "
              "(ddof = 1).", "", md_table(seed_table(runs)), "",
              "## 3. By domain (s11 runs)", "", md_table(domain_table(runs)), "",
+             "## 3b. Strata (domain x empty first guess)",
+             "empty first guess = the K=0 mask has no road pixel in the tile (pred_k0, label-free; as "
+             "defined by scripts/strata.py). overall = all tiles. A@K is staff quality pooled over the "
+             "stratum's tiles; an empty stratum or a K not evaluated is a not available cell.", "",
+             md_table(strata_table(runs)), "",
              "## 4. Staff ablations on main s11",
              "Metrics come from eval_dev/eval_ablation_<name>.json (scripts/qsub/run_ablations.qsub); the "
              "ablation_<name>/ directories hold masks and run.json only.", "",

@@ -3,7 +3,8 @@
 docs/figures/k_curve.{png,pdf}, plus docs/figures/k_time.png (seconds per tile vs K, main s11).
 
 Main and avgpool are the mean over seeds 11-13 with a min-max band (n per K is the number of seeds that
-have that K); A, 2c, B and cap16k4 are s11 lines. A run without a report.json is left out of the plot and
+have that K); A, 2c (no mask feedback), B and cap16k4 are s11 lines.
+A run without a report.json is left out of the plot and
 named on stderr. k_curve_zoom.png is the same without A and B. Time = median over tiles of the staff
 images[].seconds_with_trace_transfer in pred_k{K}/run.json (staff timing_note: no warmup, includes CPU
 trace transfer, not an official latency benchmark), main s11-13 mean with min-max band.
@@ -27,7 +28,7 @@ except ImportError:
     from results_tables import ARMS, dig, read, report_path, staff_latency, trained_k
 
 _ = _bootstrap
-LINES = (("A (s11)", "refiner_v1_k1_s11"), ("2c (s11)", "refiner_v1_nofb_s11"),
+LINES = (("A (s11)", "refiner_v1_k1_s11"), ("2c no feedback (s11)", "refiner_v1_nofb_s11"),
          ("B (s11)", "refiner_v1_capb_s11"), ("cap16k4 (s11)", "refiner_v1_cap16k4_s11"))
 PANELS = (("quality", "quality A"), ("road_iou", "road_iou"), ("cldice", "cldice"),
           ("boundary_iou", "boundary_iou"))
