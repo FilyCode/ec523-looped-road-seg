@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 from baseline import DemoBaseline  # staff
 from common import load_manifest  # staff
@@ -64,3 +66,76 @@ def test_difference_panel_colours():
     assert tuple(d[0, 3]) == gallery.GREEN
     assert tuple(d[0, 0]) == gallery.GREY        # same at both
     assert tuple(d[0, 4]) == (0, 0, 0)           # ignore label
+
+
+# ---- unselected (random) gallery and pinhole crop -------------------------------------------------
+
+def test_sample_ids_is_deterministic_and_order_independent():
+    ids = [f"t{i}" for i in range(50)]
+    a = gallery.sample_ids(ids, 6, 7)
+    assert a == gallery.sample_ids(list(reversed(ids)), 6, 7)  # sorted first: input order is irrelevant
+    assert len(set(a)) == 6 and set(a) <= set(ids)
+    assert a != gallery.sample_ids(ids, 6, 8)
+    assert len(gallery.sample_ids(ids, 100, 7)) == 50  # N larger than the pool: take all
+
+
+def test_shown_ks_reports_missing(tmp_path):
+    for k in (0, 4):
+        (tmp_path / f"pred_k{k}" / "masks").mkdir(parents=True)
+    shown, missing = gallery.shown_ks(tmp_path, (0, 1, 4, 8))
+    assert shown == [0, 4] and missing == [1, 8]
+
+
+def _holey(h=300, w=300):
+    m = np.ones((h, w), bool)
+    m[:, :] = True
+    return m
+
+
+def test_densest_hole_window_finds_the_dense_cluster():
+    m = _holey()
+    for y in range(200, 240, 8):          # 5x5 pinholes of 3x3 around (200..232, 100..132)
+        for x in range(100, 140, 8):
+            m[y:y + 3, x:x + 3] = False
+    m[10:13, 10:13] = False               # a lone hole elsewhere
+    m[50:150, 250:299] = False            # large background region: not a hole (> 16 px)
+    y0, x0, n = gallery.densest_hole_window(m, size=128, max_hole=16)
+    assert n == 25
+    assert y0 <= 200 and y0 + 128 > 232 and x0 <= 100 and x0 + 128 > 132
+
+
+def test_holes_touching_border_or_large_are_not_counted():
+    m = _holey(64, 64)
+    m[0:3, 0:3] = False                   # touches border
+    m[20:40, 20:40] = False               # 20x20: larger than 16 px
+    m[50:52, 50:52] = False               # real pinhole
+    _, _, n = gallery.densest_hole_window(m, size=32, max_hole=16)
+    assert n == 1
+    assert gallery.pinholes(m).sum() == 1
+
+
+def test_pinholes_on_empty_and_full_masks():
+    assert gallery.pinholes(np.zeros((20, 20), bool)).sum() == 0  # all background touches the border
+    assert gallery.pinholes(np.ones((20, 20), bool)).sum() == 0   # no background at all
+    assert gallery.densest_hole_window(np.zeros((20, 20), bool), size=8)[2] == 0
+
+
+def test_random_mode_writes_outputs_and_ignores_missing_k(tmp_path, capsys):
+    demo = generate(tmp_path / "demo")
+    ev = tmp_path / "out"
+    run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",
+                          ev, stress_seed=1002, device="cpu", ks=(0, 4), loader=demo_loader, keep_probs=())
+    man = str(demo / "manifest.json")
+    out = tmp_path / "g"
+    written = gallery.main(["--eval-dir", str(ev), "--manifest", man, "--random", "2", "--seed", "7",
+                            "--tile", "32", "--pinhole-crop", "--out-dir", str(out)])
+    err = capsys.readouterr().err
+    assert "K=1" in err and "K=8" in err  # missing K named on stderr
+    names = {p.name for p in written}
+    assert {"random_seed7.png", "pinhole_seed7.png"} <= names
+    side = json.loads((out / "random_seed7.json").read_text())
+    assert side["seed"] == 7 and len(side["ids"]) == 2 and side["ks"] == [0, 4] and side["git_head"]
+    txt = (out / "random_seed7.txt").read_text().splitlines()
+    assert [ln.split("\t")[0] for ln in txt] == side["ids"]
+    with Image.open(out / "random_seed7.png") as im:
+        assert im.size == ((2 + 2) * 32, 2 * 32)  # RGB | GT | K0 | K4 per tile
