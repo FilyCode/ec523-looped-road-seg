@@ -254,25 +254,26 @@ Legend: [x] done, [ ] open. Owner in brackets. Dates: midway Nov 2; G3 recipe fr
 final Dec 14–18.
 
 ### R1. Finish the registered tests (before Nov 2) [Claude]
-- [ ] A and 2c evals (jobs 8272254/5), then analysis job 8272312 → `$TEAM/runs/analysis_2026-10-24/` (B, A, 2c, C, cap16k4 vs
-      main; E3 interaction; E2 stress regions). Check provenance of every output.
-- [ ] One script that turns the result JSONs into the tables for E1, E2, E3, B (no hand-typed numbers), committed.
+- [x] A and 2c evals (jobs 8272254/5, clean `569d0da`), then analysis (8272312; E3 split to 8273211, E2 to 8273212) → `$TEAM/runs/analysis_2026-10-24/` (B, A, 2c, C, cap16k4 vs
+      main; E3 interaction; E2 stress regions). Provenance checked. Addendum: E2 with B at its trained K=1 (job 8277475,
+      `e2_stress_regions_B_k1.json`, KL-093); the first E2 output had B at K4.
+- [x] One script that turns the result JSONs into the tables for E1, E2, E3, B (no hand-typed numbers), committed.
 - [ ] Fill the "Result" sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from those tables — the team writes the text.
 
 ### R2. Handout required comparisons still missing (before Nov 2 where possible) [Claude: scripts + jobs]
 - [x] Same checkpoint at K = 0,1,2,4,6,8 (main, 3 seeds; clean eval `a544025`).
-- [ ] **Figure: each quality component vs K and vs measured time** (main, 3 seeds; time from `report.json` `runs`). New
+- [x] **Figure: each quality component vs K and vs measured time** (main, 3 seeds; time from `report.json` `runs`). New
       plotting script.
-- [ ] **Staff state/feedback interventions on the main model** (`run_ablations.qsub`: reset-state and no-mask-feedback at
+- [x] **Staff state/feedback interventions on the main model** (`run_ablations.qsub`: reset-state and no-mask-feedback at
       K=4) for main s11 (s12/s13 if cheap); reset-state at K 1,4 already exists for all 3 seeds.
 - [x] Retrained no-feedback control (2c) — eval running.
 - [x] Non-recurrent controls: one-step matched params (A, B), untied stack (C, exploratory). Report parameter and compute
-      mismatch: **parameter/compute table** still open.
+      mismatch: parameter/compute table done (`RESULTS_TABLES.md`).
 - [x] Hypothesis-driven design ablations: E1 (done), E2, E3 (analysis queued).
-- [ ] **Failures and uncertainty:** gallery of unselected successes/failures incl. false connections, disappearing roads,
+- [x] **Failures and uncertainty:** gallery of unselected successes/failures incl. false connections, disappearing roads,
       later-step degradation (`scripts/gallery.py`); urban/rural strata (`scripts/strata.py`) for every eval dir;
       stress-family behaviour (E2 output). Three seeds for the main claim: done for main and avgpool.
-- [ ] **Latency/memory per K** table (eval `runs` seconds + `docs/MEMORY_TABLE.md`).
+- [x] **Latency/memory per K** table (eval `runs` seconds + `docs/MEMORY_TABLE.md`).
 
 ### R3. Midway deliverable, Nov 2 [team]
 - [ ] Proposal + midway update (question, method diagram, initial results, resource plan, ablations, risks, each member's
@@ -293,7 +294,16 @@ final Dec 14–18.
 - [ ] Report and slides in course templates (team), with limitations, contributions and AI/code-use disclosure.
 
 ### R6. Housekeeping [Claude unless noted]
-- [ ] KL rows: cap16k4 trained from a dirty tree (`d564661`), E1 primary result null.
+- [x] KL rows: cap16k4 trained from a dirty tree (KL-089); results_tables limits (KL-090–092); E2 B at K4 (KL-093).
 - [ ] Refresh `PROJECT_STATE.md` and `docs/TEAM_TODO.md` (governance files: owner approval).
 - [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`; Rocio decides on her
       `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
+
+### Status 2026-10-25 (afternoon)
+- Scripts `scripts/results_tables.py`, `scripts/k_curve.py` on `feat/results-tables` (6b6c772, 32cade8; review APPROVED);
+  strata section, E2 addendum rows and 2c legend in progress. Generated `docs/RESULTS_TABLES.md` and `docs/figures/` to be
+  committed after the re-render.
+- Report overview `docs/REPORT_FACTS.md` (facts and pointers only; the team writes the prose).
+- Gallery and strata for all 11 eval dirs (jobs 8272397, 8273210).
+- Open for the team: R1 result sections; which E2 B row to report (KL-093); R3 midway items; R4 encoder decision Nov 2.
+- Open for Claude after approval: push and PR for this branch and `feat/results-tables`; R6 worktree cleanup.
