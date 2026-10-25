@@ -1,0 +1,31 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_pinholes
+#$ -l h_rt=06:00:00
+#$ -pe omp 4
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/pinholes.qsub
+# writes $TEAM/runs/analysis_2026-10-25/pinholes.json: per run and K, staff pooled metrics on raw masks and on
+# masks with interior holes <=16 / <=256 px filled, hole counts, (row,col) mod 16 histogram, overall + per domain.
+# k1_s11 and capb_s11 are one-step arms: K=0,1 only. Exits non-zero if raw pooled counts differ from report.json.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+R=$TEAM/runs
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) cores=${NSLOTS:-?}"
+args=()
+for r in refiner_v1_s11 refiner_v1_s12 refiner_v1_s13 refiner_v1_avgpool_s11 refiner_v1_avgpool_s12 \
+         refiner_v1_avgpool_s13 refiner_v1_nofb_s11 refiner_v1_cap16k4_s11; do
+  args+=(--eval-dir "${r#refiner_v1_}=$R/$r/eval_dev")
+done
+for r in refiner_v1_k1_s11 refiner_v1_capb_s11; do
+  args+=(--eval-dir "${r#refiner_v1_}=$R/$r/eval_dev@0,1")
+done
+$PY scripts/pinholes.py "${args[@]}" --manifest splits/manifests/dev.json --ks 0,1,2,4,8 --fill-max 16,256 \
+  --workers "${NSLOTS:-4}" --out $R/analysis_2026-10-25/pinholes.json
+echo "=== finished: $(date -Is)"
