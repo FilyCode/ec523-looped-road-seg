@@ -56,6 +56,18 @@ B is trained and evaluated with Rocio's own scripts at pinned worktree `db806d6`
 
 ## Status
 
+**Status 2026-10-25 — this plan's code tasks (2–8) are DONE and merged (PR #5, PR #6).** What is left is in
+"Remaining work" at the end of this file.
+
+| Hypothesis | Runs | Evaluation | Analysis |
+|---|---|---|---|
+| E1 (avgpool tokeniser) | 3 seeds × 2 arms, done | done (incl. reset-state) | done: primary not supported (D ≈ 0, signs mixed); `$TEAM/runs/e1_width_recall/result.json` |
+| E2 (stress local repair) | existing main, A, 2c, B | main, B done; A, 2c running | queued (job 8272312) |
+| E3 (cap × steps, Rocio) | A, main, B, cap16k4 done | all but A done; A running | queued (job 8272312) |
+| Control B (E0b, Rocio) | done | done (Rocio, clean `1b2f2c1`) | queued (job 8272312) |
+| Control C | done | done (exploratory) | queued (job 8272312) |
+| Main K-curve (E0, retrospective) | 3 seeds | clean re-eval `a544025` | needs figures (below) |
+
 - Task 1 done 2026-10-22: review APPROVED (findings `.superpowers/sdd/2026-10-22-hypotheses/findings/b_review.md`, 1 Important: cap not
   checked → checked, `cap` = 16.0 in `refiner_ema.safetensors`); suite job 8250384 (139 passed, staff OK, ruff clean, db806d6 clean);
   smoke 8250385 (loss 1.0921 → 0.4303); **B trained, job 8250419** (`$TEAM/runs/refiner_v1_capb_s11`, git db806d6 clean, 0.188 GPU-h,
@@ -234,3 +246,64 @@ Ungated (training is not gated, D009):
 4. E2: drop blur in-box; keep or drop "occlusion > shadow/blur" (unpaired, 56 vs 141 road-bearing boxes); locality as
    raw in-box gain or clean-referenced DiD; keep region clDice?
 5. E2: control 2c can never move a pixel more than 4 logits from y0 — name that confound when interpreting 2c?
+
+
+## Remaining work (2026-10-25) — checked against handout §10 "Required comparisons" and §12 "Before the final submission"
+
+Legend: [x] done, [ ] open. Owner in brackets. Dates: midway Nov 2; G3 recipe frozen Nov 8; G4 checkpoint frozen Nov 29;
+final Dec 14–18.
+
+### R1. Finish the registered tests (before Nov 2) [Claude]
+- [x] A and 2c evals (jobs 8272254/5, clean `569d0da`), then analysis (8272312; E3 split to 8273211, E2 to 8273212) → `$TEAM/runs/analysis_2026-10-24/` (B, A, 2c, C, cap16k4 vs
+      main; E3 interaction; E2 stress regions). Provenance checked. Addendum: E2 with B at its trained K=1 (job 8277475,
+      `e2_stress_regions_B_k1.json`, KL-093); the first E2 output had B at K4.
+- [x] One script that turns the result JSONs into the tables for E1, E2, E3, B (no hand-typed numbers), committed.
+- [ ] Fill the "Result" sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from those tables — the team writes the text.
+
+### R2. Handout required comparisons still missing (before Nov 2 where possible) [Claude: scripts + jobs]
+- [x] Same checkpoint at K = 0,1,2,4,6,8 (main, 3 seeds; clean eval `a544025`).
+- [x] **Figure: each quality component vs K and vs measured time** (main, 3 seeds; time from `report.json` `runs`). New
+      plotting script.
+- [x] **Staff state/feedback interventions on the main model** (`run_ablations.qsub`: reset-state and no-mask-feedback at
+      K=4) for main s11 (s12/s13 if cheap); reset-state at K 1,4 already exists for all 3 seeds.
+- [x] Retrained no-feedback control (2c) — eval running.
+- [x] Non-recurrent controls: one-step matched params (A, B), untied stack (C, exploratory). Report parameter and compute
+      mismatch: parameter/compute table done (`RESULTS_TABLES.md`).
+- [x] Hypothesis-driven design ablations: E1 (done), E2, E3 (analysis queued).
+- [x] **Failures and uncertainty:** gallery of unselected successes/failures incl. false connections, disappearing roads,
+      later-step degradation (`scripts/gallery.py`); urban/rural strata (`scripts/strata.py`) for every eval dir;
+      stress-family behaviour (E2 output). Three seeds for the main claim: done for main and avgpool.
+- [x] **Latency/memory per K** table (eval `runs` seconds + `docs/MEMORY_TABLE.md`).
+
+### R3. Midway deliverable, Nov 2 [team]
+- [ ] Proposal + midway update (question, method diagram, initial results, resource plan, ablations, risks, each member's
+      contribution) — team writes; Claude supplies figures and tables only (course AI policy).
+- [ ] Decide whether a holdout number is reported at midway; if yes open holdout once for the main run only (D003).
+- [ ] G2 for Tzu-tong (`qsub scripts/qsub/g2_smoke.qsub`).
+
+### R4. Final model and leaderboard (Nov 2 → Nov 29) [team decision, then Claude]
+- [ ] Staff baseline/encoder arrives Nov 2: check feature stride and decide whether to switch (plan 2026-10-14 "Switching
+      encoders"); re-measure the width bin (D011) and margin (D012) if the stride changes.
+- [ ] Decide the v2 change(s) for the leaderboard (e.g. clamp-before-update, plan 2026-10-14 deferred table), pre-register,
+      train, and freeze the recipe by G3 (Nov 8); freeze the checkpoint by G4 (Nov 29).
+- [ ] Leaderboard submissions (policy from staff), nominate one checkpoint.
+
+### R5. Final submission package (before Dec 14) [Claude: build + checks; team: report/slides]
+- [ ] Clean env rebuild + re-freeze (D005, O4) and a fresh offline run of the exact staff command, same weights at all K.
+- [ ] Run manifest linking every reported number to seed, checkpoint and job; parameter table; method diagram.
+- [ ] Report and slides in course templates (team), with limitations, contributions and AI/code-use disclosure.
+
+### R6. Housekeeping [Claude unless noted]
+- [x] KL rows: cap16k4 trained from a dirty tree (KL-089); results_tables limits (KL-090–092); E2 B at K4 (KL-093).
+- [ ] Refresh `PROJECT_STATE.md` and `docs/TEAM_TODO.md` (governance files: owner approval).
+- [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`; Rocio decides on her
+      `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
+
+### Status 2026-10-25 (afternoon)
+- Scripts `scripts/results_tables.py`, `scripts/k_curve.py` on `feat/results-tables` (6b6c772, 32cade8; review APPROVED);
+  strata section, E2 addendum rows and 2c legend in progress. Generated `docs/RESULTS_TABLES.md` and `docs/figures/` to be
+  committed after the re-render.
+- Report overview `docs/REPORT_FACTS.md` (facts and pointers only; the team writes the prose).
+- Gallery and strata for all 11 eval dirs (jobs 8272397, 8273210).
+- Open for the team: R1 result sections; which E2 B row to report (KL-093); R3 midway items; R4 encoder decision Nov 2.
+- Open for Claude after approval: push and PR for this branch and `feat/results-tables`; R6 worktree cleanup.

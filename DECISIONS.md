@@ -90,6 +90,8 @@ the refiner and weight sharing work.
   GPU-check rerun (the refiner is frozen through the midway run, D004). B is being built by rrquiroz in
   her own clone (GPU checks job 8171153), not yet in this repo. C has about 4× the core parameters and
   cannot run in the staff runner as a submission, so it is evaluated offline (designed 2026-10-18, below).
+  **Amended 2026-10-22 by D010:** B is implemented with Rocio's own `*_capb` scripts, not in
+  `cli/submission/refiner.py`; trained in job 8250419.
 - **Added 2026-10-16 (owner): control 2c, retrained no-feedback** (team outline control 2c). What: the
   same model and recipe as the main run (`configs/refiner_v1_nofb.json` differs from
   `configs/refiner_v1.json` only in `name` and `"feedback": "initial"`), trained with y0 fed to every
@@ -147,6 +149,8 @@ decision unless a later control (B, C) no longer fits at 1024 px; then revisit w
 
 ## D009 — The pre-registration gates evaluation, not training (2026-10-18)
 
+(Superseded in part by the amendment below.)
+
 **Decision**: `experiments/E0_refiner_v1_midway.md` (predictions for the main run, controls A, 2c and C,
 and the two staff ablations) is committed before **any dev or holdout evaluation** of these checkpoints,
 staff ablations included. Training may come first. Control B's prediction is committed before B is
@@ -170,6 +174,10 @@ not a prediction (E0 rewritten as a retrospective record, 2026-10-25). Registere
 Controls A and 2c are evaluated and interpreted under E2/E3; control C is exploratory. A clean main-run re-evaluation
 exists (`$TEAM/runs/refiner_v1_s11/eval_dev`, git `a544025`, `git_dirty: false`) and is the one used for comparisons.
 
+**Amendment (2026-10-25)**: Control B's pre-registration (`experiments/E0_refiner_v1_rocio.md`, first commit `2138b35`,
+2026-10-23 19:03) is later in git than B's first evaluations (2026-10-23); the text states it was written on 2026-10-20,
+but git is the only proof. The team adjudicates how the report words B's order (KL-077).
+
 ## D010 — New refiner arms are LoopRefiner subclasses; control B keeps its own scripts (2026-10-22)
 
 **Decision**: The E1 average-pooling arm is `roadseg/variants.py:AvgPoolRefiner`, a `LoopRefiner` subclass
@@ -177,7 +185,8 @@ that changes only the answer tokeniser (`avg_pool2d(tanh(y/4), 16)` → `Linear(
 parameters). It is selected by config `"variant": "avgpool"` (`roadseg/unrolled.py:builder`) and by
 `scripts/run_eval.py --variant avgpool`, and runs through the unchanged staff runner by replacing
 `predict.build_refiner` (the control C pattern). Control B is trained and evaluated with Rocio's own scripts
-(`train_refiner_capb.py`, `run_eval_capb.py`, `run_predict_capb.py`) at the pinned commit `db806d6`, with an
+(`train_refiner_capb.py`, `run_eval_capb.py`, `run_predict_capb.py`; B trained at `db806d6`, B's clean evaluation at
+`1b2f2c1`, cap16k4's at `db806d6`, same `submission_capb_source_sha256`), with an
 assert that the checkpoint holds `cap` = 16.0 and her `source_hash()` recorded.
 
 **Why**: One train/eval path for every arm keeps report fields uniform for `paired_bootstrap`, `strata`,
@@ -247,3 +256,66 @@ plus a sign rule show seed spread directly.
 (deferred, KL-004/KL-080).
 
 **Consequences / open points**: Revisit if a reviewer or the E1 text requires a single pooled interval.
+
+## D014 — Seed allocation and the seed-swap rule (2026-10-25)
+
+**Decision**: Main and avgpool have 3 seeds (s11–13); controls A, B, 2c, C and cap16k4 have one seed (s11). Every
+main-vs-control contrast and the E3 interaction are also computed with main s12 and s13 in place of s11 (controls
+unchanged), and `docs/RESULTS_TABLES.md` §5b prints "sign holds on k/3 main seeds" and "CI excludes 0 on k/3". A
+between-model difference is cited as a finding only if its sign holds on all three main seeds; a single-run CI is
+printed as "CI excludes 0 (one training run per arm)", never as a bare significance flag.
+
+**Why**: The 2026-10-25 review found that s11 is the best main seed and that every between-model CI excluding zero
+used s11 (E3 interaction s11 −0.0079 [−0.0126, −0.0034]; s12 −0.0041 [−0.0086, 0.0002]; s13 −0.0018 [−0.0061, 0.0027];
+`analysis_2026-10-24/e3_interaction.json`, `analysis_2026-10-25/e3_interaction_s1{2,3}.json`). Training-seed variance
+is larger than the tile CI width for these contrasts.
+
+**Alternatives**: more seeds for every control (≈0.2–0.6 GPU-h each; deferred until the staff encoder, KL-003);
+hierarchical bootstrap (KL-079).
+
+**Best practice**: report seed variance alongside test-set resampling intervals (Bouthillier et al., "Accounting for
+Variance in Machine Learning Benchmarks", MLSys 2021).
+
+**Revisit**: at G3 (Nov 8), when deciding which controls get 3 seeds on the new y0.
+
+## D015 — E3 interaction computed with `contrast_bootstrap.py` (2026-10-25)
+
+**Decision**: The E3 four-term interaction [A(4, cap16k4) − A(1, B)] − [A(4, main) − A(1, A)] and its secondary
+contrast are computed by `scripts/contrast_bootstrap.py` (terms with signs, shared tile draws, D013 settings), not by
+`scripts/paired_bootstrap.py --compare` as the E3 text names.
+
+**Why**: `paired_bootstrap.py --compare` pairs one other run against the main eval directory; a four-cell interaction
+needs all four cells resampled with the same draws in one statistic.
+
+**Alternatives**: combining two `--compare` outputs (wrong: independent draws, CI too wide or too narrow).
+
+**Revisit**: if the E3 text is revised (team).
+
+## D016 — Latency definition (2026-10-25)
+
+**Decision**: Time per tile is the median over dev tiles of the staff per-image `seconds_with_trace_transfer` in
+`pred_k{K}/run.json` (staff `timing_note`: includes CPU trace transfer, no warm-up, not an official latency
+benchmark). Wall seconds of the whole predict call are a secondary column.
+
+**Why**: Wall time per tile is dominated by model loading, image I/O and mask writing (review of 2026-10-24, F2).
+
+**Alternatives**: a warmed-up GPU timing loop (not the staff path; deferred).
+
+**Revisit**: if staff publish an official latency protocol.
+
+## D017 — Deferred to the staff encoder: H0′ staff scoring and a pinhole-free readout (2026-10-25)
+
+**Decision**: H0′ (head retrained with the refiner loss) stays a labelled point estimate (`RESULTS_TABLES.md` §1b) and
+is not scored through the staff path on the stand-in y0. The pinhole artefact (KL-094) is measured and reported
+(`analysis_2026-10-25/pinholes.json`, all 1112 dev tiles) but not fixed before the midway; a readout change is decided at
+G3 and folded into the retrain on the staff encoder. Hole filling inside the submission is rejected.
+
+**Why**: The staff encoder (Nov 2) replaces y0 and forces a retrain of every arm; work on the stand-in y0 would be
+discarded. The artefact moves pooled A by about 0.002–0.003, while it reverses the sign of the K1→K4 clDice and BIoU
+changes, so it changes which component claims may be made, not the headline A.
+
+**Alternatives**: fix the readout now and retrain all arms on the stand-in y0 (≈6 GPU-h, discarded on Nov 2);
+post-hoc hole filling (a change to the submitted predictor, not an honest model property).
+
+**Revisit**: G3 (Nov 8).
+
