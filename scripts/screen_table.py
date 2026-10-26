@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""v2 screen results table (DECISIONS D018 + amendment) -> docs/SCREEN_RESULTS.md; numbers from JSON.
+
+Subcommands:
+  render [--runs DIR] [--doc PATH]   read <runs>/v2s_<arm>_s<seed>/eval_dev/{report,fill16,bootstrap,
+                                     strata}.json and pred_k4/run.json for every arm and the base; write
+                                     the table. Only reads JSON: nothing is computed from masks here.
+  fill16 --eval-dir D [--manifest M] [--workers N] [--limit N]
+                                     CPU job body: staff metrics on raw and hole-filled (<= 16 px interior
+                                     background components, scripts/pinholes.py) masks of ordinary K1, K2, K4
+                                     and stress K4, the fill16 score (staff weights), skeleton precision, the
+                                     predicted/true skeleton ratio and D9 predicted road pixels on road-free
+                                     tiles -> D/fill16.json. Exits 1 if raw counts differ from report.json.
+  task --manifest M --index N        print "RUN SEED ARM" of CPU array task N: manifest rows first (checked as
+                                     screen.py task-line does), then base seeds 11, 12, 13.
+
+Verdicts (typed, `Verdict`): see `verdict`. A value that cannot be read is `UNKNOWN` (never a number, never
+"excludes 0"): one unknown seed makes a verdict `incomplete`; an unknown CI is not counted as excluding 0.
+"""
+import argparse
+import datetime
+import enum
+import statistics
+import sys
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+try:
+    from scripts import _bootstrap, pinholes, screen
+    from scripts.results_tables import dig, fmt, read
+except ImportError:
+    import _bootstrap
+    import pinholes
+    import screen
+    from results_tables import dig, fmt, read
+from common import load_manifest, write_json  # staff
+from metrics import leaderboard_score  # staff
+
+from roadseg import runlog  # noqa: E402
+
+_ = _bootstrap
+SEEDS = screen.SEEDS
+BASE = screen.BASE
+FILL = 16
+SETS = (("ordinary_k1", "pred_k1", "ordinary", "1"), ("ordinary_k2", "pred_k2", "ordinary", "2"),
+        ("ordinary_k4", "pred_k4", "ordinary", "4"), ("stress_k4", "pred_stress_k4", "stress", "4"))
+SET_NAMES = tuple(s[0] for s in SETS)
+READOUT, ADDITION, SIMPLIFY = "readout", "addition", "simplify"
+STAGES = (READOUT, ADDITION)  # kinds judged by the "not excluded" rule
+
+
+class Unk(enum.Enum):
+    """A value that could not be read (file missing, key missing, stale artifact). Never a number."""
+    UNKNOWN = "unknown"
+
+
+UNKNOWN = Unk.UNKNOWN
+
+
+def known(v):
+    return not isinstance(v, Unk)
+
+
+class Verdict(enum.Enum):
+    NOT_EXCLUDED = "not excluded"  # an addition's pass: d_s > 0 on 3/3 seeds
+    CONFIRMED = "confirmed"        # ... and the A4 tile-bootstrap CI excludes 0 (above) on 3/3
+    REMOVABLE = "removable"        # a simplification that costs nothing within the margin
+    FAILS = "fails"
+    INCOMPLETE = "incomplete"      # fewer than 3 seeds (or an unreadable d_s)
+    DIAGNOSTIC = "diagnostic"
+    COMBO = "combo"
+    PLACEBO = "placebo"
+
+
+FIXED = {"diagnostic": Verdict.DIAGNOSTIC, "combo": Verdict.COMBO, "placebo": Verdict.PLACEBO}
+
+
+def verdict(kind, d, ci_lo, margin):
+    """D018 + amendment. d: d_s per seed, ci_lo: lower end of the A4 paired-bootstrap CI vs base per seed
+    (each float or UNKNOWN). Fewer than 3 known d_s -> INCOMPLETE for every kind."""
+    if len(d) != len(SEEDS) or not all(known(x) for x in d):
+        return Verdict.INCOMPLETE
+    if kind in FIXED:
+        return FIXED[kind]
+    if kind == SIMPLIFY:
+        ok = statistics.fmean(d) >= -margin and not any(x < -2 * margin for x in d)
+        return Verdict.REMOVABLE if ok else Verdict.FAILS
+    if kind in STAGES:
+        if not all(x > 0 for x in d):
+            return Verdict.FAILS
+        # an unknown CI is not "excludes 0"
+        return Verdict.CONFIRMED if all(known(c) and c > 0 for c in ci_lo) else Verdict.NOT_EXCLUDED
+    raise ValueError(f"unknown kind {kind!r}")
+
+
+# --- the fill16 job -------------------------------------------------------------------------------
+
+def _roadfree(mask_path, label_path):
+    """(is the tile road-free, predicted road pixels on valid pixels)."""
+    with Image.open(mask_path) as im:
+        mask = np.asarray(im) > 0
+    with Image.open(label_path) as im:
+        labels = np.asarray(im)
+    return not (labels == 3).any(), int(np.count_nonzero(mask & (labels != 0)))
+
+
+def _work(args):
+    name, mask_path, label, want_roadfree = args
+    res = pinholes.tile_result(mask_path, label, (FILL,))
+    rf = _roadfree(mask_path, label) if want_roadfree else None
+    return name, res, rf
+
+
+def _block_check(report, which, k, raw):
+    """Raw pooled counts (exact) and A (pinholes.REPORT_TOL) against the report.json block."""
+    block = dig(report, "ordinary", k, "overall") if which == "ordinary" else dig(report, "stress_by_k", k,
+                                                                                    "overall")
+    if block is None:
+        return {"status": "no_report"}
+    same = raw["counts"] == block["counts"]
+    diff = abs(raw["quality"] - block["quality"])
+    return {"status": "ok" if same and diff <= pinholes.REPORT_TOL else "MISMATCH", "A": raw["quality"],
+            "report_A": block["quality"], "abs_diff": diff, "counts_equal": same}
+
+
+def fill16_run(eval_dir, manifest, workers=1, limit=None):
+    eval_dir = Path(eval_dir)
+    rows = sorted(load_manifest(manifest), key=lambda r: r["id"])
+    if limit:
+        rows = rows[:limit]
+    state, report = read(eval_dir / "report.json")
+    if state != "ok":
+        raise FileNotFoundError(f"{eval_dir}/report.json: {state}")
+    jobs = [(name, eval_dir / d / "masks" / f"{r['id']}.png", r["label"], name == "ordinary_k4")
+            for name, d, _which, _k in SETS for r in rows]
+    t0 = time.time()
+    if workers > 1:
+        with Pool(workers) as pool:
+            done = list(pool.imap_unordered(_work, jobs, chunksize=4))
+    else:
+        done = [_work(j) for j in jobs]
+    tiles = {n: [] for n in SET_NAMES}
+    rf = []
+    for name, res, f in done:
+        tiles[name].append(res)
+        if f is not None:
+            rf.append(f)
+    sets, bad = {}, []
+    for name, _d, which, k in SETS:
+        agg = pinholes.aggregate(tiles[name], [f"fill{FILL}"])
+        check = ({"status": "skipped_limit"} if limit else _block_check(report, which, k, agg["raw"]))
+        if check["status"] == "MISMATCH":
+            bad.append(name)
+        sets[name] = {"raw": agg["raw"], f"fill{FILL}": agg[f"fill{FILL}"], "holes_le16": agg["holes_le16"],
+                      "report_check": check}
+
+    def score(variant):
+        return leaderboard_score(*(sets[n][variant]["quality"] for n in SET_NAMES))
+
+    free = [px for is_free, px in rf if is_free]
+    out = {**runlog.git_state(), "checkpoint_sha256": report["checkpoint_sha256"], "manifest": str(manifest),
+           "eval_dir": str(eval_dir), "n_tiles": len(rows), "limit": limit, "fill_max": FILL,
+           "hole_def": "background 4-connected component not touching the border",
+           "score_raw": score("raw"), "score_fill16": score(f"fill{FILL}"), "score_report": report["score"],
+           "sets": sets,
+           "road_free_k4": {"n_tiles": len(free), "predicted_px_total": sum(free),
+                            "predicted_px_per_tile": (sum(free) / len(free)) if free else None},
+           "seconds": round(time.time() - t0, 1)}
+    return out, bad
+
+
+# --- reading --------------------------------------------------------------------------------------
+
+def run_name(arm, seed):
+    return f"v2s_{arm}_s{seed}"
+
+
+def _num(v):
+    return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else UNKNOWN
+
+
+def _sha_ok(report, other):
+    a, b = dig(report, "checkpoint_sha256"), dig(other, "checkpoint_sha256")
+    return a is not None and a == b
+
+
+def load_run(runs, arm, seed):
+    """Everything the table needs from one run, each field a float or UNKNOWN; `present` = scored report."""
+    ev = Path(runs) / run_name(arm, seed) / "eval_dev"
+    rs, report = read(ev / "report.json")
+    fs, f16 = read(ev / "fill16.json")
+    bs, boot = read(ev / "bootstrap.json")
+    ss, strata = read(ev / "strata.json")
+    ps, p4 = read(ev / "pred_k4" / "run.json")
+    ok = rs == "ok"
+    f_ok = fs == "ok" and ok and _sha_ok(report, f16)  # a stale artifact (other checkpoint) is unknown
+    b_ok = bs == "ok" and ok and _sha_ok(report, boot)
+    s_ok = ss == "ok" and ok and _sha_ok(report, strata)
+    score = _num(dig(report, "score")) if ok else UNKNOWN
+    q = {k: _num(dig(report, "ordinary", k, "overall", "quality")) if ok else UNKNOWN for k in ("1", "4")}
+    stress = _num(dig(report, "stress_by_k", "4", "overall", "quality")) if ok else UNKNOWN
+    k4 = dig(report, "ordinary", "4", "overall") if ok else None
+
+    def pick(src, *keys):
+        return _num(dig(src, *keys)) if f_ok else UNKNOWN
+
+    recall = UNKNOWN
+    if s_ok:  # pooled over domains: skeleton recall on road-bearing tiles whose K0 mask is empty
+        cells = [c for c in strata.get("strata", []) if c.get("empty_first_guess") is True]
+        cnt = [dig(c, "counts", "4") for c in cells]
+        true = sum(c["true_skeleton"] for c in cnt if c)
+        recall = sum(c["skeleton_recall_hits"] for c in cnt if c) / true if true else UNKNOWN
+    comp = UNKNOWN
+    if b_ok:
+        base_dir = Path(runs) / run_name(BASE, seed) / "eval_dev"
+        for c in boot.get("comparisons", []):
+            if (c.get("k_main"), c.get("k_other")) == (4, 4) and _same_dir(c.get("other_eval_dir"), base_dir):
+                comp = c
+    return {"present": ok and score != UNKNOWN, "report_state": rs, "score": score,
+            "fill16": pick(f16, "score_fill16"),
+            "a4_minus_a1": q["4"] - q["1"] if known(q["4"]) and known(q["1"]) else UNKNOWN,
+            "biou4": _num(dig(k4, "boundary_iou")), "cldice4": _num(dig(k4, "cldice")),
+            "stress4": stress,
+            "skel_prec4": pick(f16, "sets", "ordinary_k4", "raw", "skeleton_precision"),
+            "skel_ratio4": pick(f16, "sets", "ordinary_k4", "raw", "pred_over_true_skeleton"),
+            "recall_empty": recall,
+            "road_free_px": pick(f16, "road_free_k4", "predicted_px_per_tile"),
+            "ci_lo": _num(comp["ci95"][0]) if isinstance(comp, dict) else UNKNOWN,
+            "params": _num(dig(p4, "core_parameters")) if ps == "ok" else UNKNOWN}
+
+
+def _same_dir(a, b):
+    return a is not None and Path(a).resolve() == Path(b).resolve()
+
+
+def _diff(a, b):
+    return a - b if known(a) and known(b) else UNKNOWN
+
+
+def _mean(vals):
+    vals = [v for v in vals if known(v)]
+    return statistics.fmean(vals) if vals else UNKNOWN
+
+
+def arm_row(arm, kind, runs_by_seed, base_by_seed, margin):
+    """One table row (a dict of typed values) for an arm against the base runs of the same seeds."""
+    d_staff = [_diff(runs_by_seed[s]["score"], base_by_seed[s]["score"]) for s in SEEDS]
+    d_fill = [_diff(runs_by_seed[s]["fill16"], base_by_seed[s]["fill16"]) for s in SEEDS]
+    d_rule = d_fill if kind == READOUT else d_staff  # readout arms: the fill16 score decides
+    ci = [runs_by_seed[s]["ci_lo"] for s in SEEDS]
+    v = verdict(kind, d_rule, ci, margin)
+    mean = {k: _mean([runs_by_seed[s][k] for s in SEEDS if runs_by_seed[s]["present"]])
+            for k in ("a4_minus_a1", "biou4", "cldice4", "stress4", "skel_prec4", "skel_ratio4",
+                      "recall_empty", "road_free_px", "params", "fill16")}
+    return {"arm": arm, "kind": kind, "seeds": [s for s in SEEDS if runs_by_seed[s]["present"]],
+            "d_staff": d_staff, "d_fill": d_fill, "d_rule": d_rule, "ci_lo": ci, "verdict": v, "mean": mean}
+
+
+def build_rows(runs, margin=None):
+    margin = screen.margin() if margin is None else margin
+    base = {s: load_run(runs, BASE, s) for s in SEEDS}
+    rows = [arm_row(a, screen.KINDS[a], {s: load_run(runs, a, s) for s in SEEDS}, base, margin)
+            for a in screen.ARMS]
+    return base, rows
+
+
+# --- rendering ------------------------------------------------------------------------------------
+
+def cell(v, nd=3, sign=False):
+    if not known(v):
+        return UNKNOWN.value
+    return f"{v:+.{nd}f}" if sign else fmt(float(v), nd)
+
+
+def per_seed(vals, nd=3, sign=True):
+    return " / ".join(cell(v, nd, sign) for v in vals)
+
+
+def k_of(vals, test):
+    """'k/3' of the seeds passing `test`, with the number of unknown seeds when there are any."""
+    k = sum(1 for v in vals if known(v) and test(v))
+    u = sum(1 for v in vals if not known(v))
+    return f"{k}/{len(vals)}" + (f" ({u} unknown)" if u else "")
+
+
+def md_table(headers, rows):
+    esc = lambda c: str(c).replace("|", "\\|")  # noqa: E731
+    return "\n".join(["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+                     + ["| " + " | ".join(esc(c) for c in r) + " |" for r in rows])
+
+
+def render(runs, margin=None, today=None):
+    margin = screen.margin() if margin is None else margin
+    base, rows = build_rows(runs, margin)
+    gs = runlog.git_state()
+    today = today or datetime.date.today().isoformat()
+    n_three = sum(1 for r in rows if r["kind"] in STAGES and len(r["seeds"]) == len(SEEDS))
+    placebos = [r for r in rows if r["kind"] == "placebo"]
+    sha = gs["git_head"][:7]
+    parts = [f"Generated by scripts/screen_table.py from git {sha} (dirty={gs['git_dirty']}) on "
+             f"{today}; do not edit by hand", "", f"Runs directory: {runs}", "",
+             "# v2 screen results (D018 and its amendment)", "",
+             "d_s = score(arm, s) - score(base, s) on the dev manifest, seeds 11 / 12 / 13 in that "
+             "order, score "
+             "points. `unknown` = the value could not be read (run, artifact or bootstrap "
+             "comparison missing, or "
+             "an artifact whose checkpoint hash differs from report.json); it is never a number and never "
+             "counts as \"CI excludes 0\".", "",
+             f"Margin {cell(margin, 2)} score points (`scripts.screen.margin`). Verdicts: **not "
+             f"excluded** = d_s > 0 "
+             "on 3/3 seeds (the arm is not excluded; a pass is not a proven gain); **confirmed** = "
+             "also the paired "
+             "tile-bootstrap CI of A4 vs base (same seed, K4 vs K4) lies above 0 on 3/3 seeds; "
+             "**removable** = "
+             f"mean d_s >= -{cell(margin, 2)} and no seed below -{cell(2 * margin, 2)}; **fails**; "
+             f"**incomplete** "
+             "= fewer than 3 seeds or an unreadable d_s; diagnostic / combo / placebo kinds carry "
+             "no pass/fail "
+             "once complete. Readout arms (smooth, icnr, convex, twostage) take their verdict from "
+             "the fill16 "
+             "d_s (staff score on masks with interior background holes <= 16 px filled); the staff "
+             "d_s is shown "
+             "beside it. CIs are plain tile bootstraps, conditional on one training run per seed.", "",
+             f"**Expected false passes** (a null arm passes with probability 1/8): {n_three} "
+             f"addition and readout "
+             f"arms with 3 seeds / 8 = {cell(n_three / 8, 2)}.", ""]
+    if placebos:
+        parts += ["**Placebo d_s per seed (the measured null spread), staff / fill16:** " + "; ".join(
+            f"{r['arm']}: {per_seed(r['d_staff'])} / {per_seed(r['d_fill'])}" for r in placebos), ""]
+    parts += ["## 1. Verdicts", "",
+              md_table(["arm", "kind", "seeds", "d_s staff (11/12/13)", "d_s fill16 (11/12/13)", "sign k/3",
+                        "A4 CI excl. 0 k/3", "verdict", "A4-A1", "BoundaryIoU@4", "clDice@4", "stress A4",
+                        "params"],
+                       [[r["arm"], r["kind"], ",".join(map(str, r["seeds"])) or "none",
+                         per_seed(r["d_staff"]),
+                         per_seed(r["d_fill"]), k_of(r["d_rule"], lambda x: x > 0),
+                         k_of(r["ci_lo"], lambda x: x > 0), r["verdict"].value,
+                         cell(r["mean"]["a4_minus_a1"], 4, True), cell(r["mean"]["biou4"], 4),
+                         cell(r["mean"]["cldice4"], 4), cell(r["mean"]["stress4"], 4),
+                         cell(r["mean"]["params"], 0)] for r in rows]),
+              "", "Sign k/3 counts the d_s that decides the verdict (fill16 for readout arms, staff "
+              "otherwise). "
+              "A4-A1, BoundaryIoU, clDice and stress A4 are means over the seeds with a scored "
+              "report; params = "
+              "core parameters from pred_k4/run.json.", "",
+              "## 2. D6 and D9 diagnostics (K4 ordinary; means over seeds with a scored report; "
+              "report-only)", "",
+              md_table(["arm", "fill16 score", "skeleton precision", "pred/true skeleton", "skeleton recall, "
+                        "empty-first-guess road tiles", "predicted road px per road-free tile"],
+                       [[r["arm"], cell(r["mean"]["fill16"], 3), cell(r["mean"]["skel_prec4"], 4),
+                         cell(r["mean"]["skel_ratio4"], 3), cell(r["mean"]["recall_empty"], 4),
+                         cell(r["mean"]["road_free_px"], 1)] for r in rows]),
+              "", "Base (reference), per seed 11 / 12 / 13:", "",
+              md_table(["quantity", "base"],
+                       [["score", per_seed([base[s]["score"] for s in SEEDS], 3, False)],
+                        ["fill16 score", per_seed([base[s]["fill16"] for s in SEEDS], 3, False)],
+                        ["A4-A1", per_seed([base[s]["a4_minus_a1"] for s in SEEDS], 4, True)],
+                        ["BoundaryIoU@4", per_seed([base[s]["biou4"] for s in SEEDS], 4, False)],
+                        ["clDice@4", per_seed([base[s]["cldice4"] for s in SEEDS], 4, False)],
+                        ["stress A4", per_seed([base[s]["stress4"] for s in SEEDS], 4, False)],
+                        ["skeleton precision", per_seed([base[s]["skel_prec4"] for s in SEEDS], 4, False)],
+                        ["pred/true skeleton", per_seed([base[s]["skel_ratio4"] for s in SEEDS], 3, False)],
+                        ["skeleton recall, empty-first-guess road tiles",
+                         per_seed([base[s]["recall_empty"] for s in SEEDS], 4, False)],
+                        ["predicted road px per road-free tile",
+                         per_seed([base[s]["road_free_px"] for s in SEEDS], 1, False)],
+                        ["params", per_seed([base[s]["params"] for s in SEEDS], 0, False)]]),
+              "", "Artifacts per run (`<run>/eval_dev/`): report.json (scripts/run_eval.py), bootstrap.json "
+              "(scripts/paired_bootstrap.py --compare <base eval_dev>:4:4), fill16.json "
+              "(`scripts/screen_table.py fill16`), strata.json (scripts/strata.py), "
+              "pred_k4/run.json; all written by "
+              "`scripts/qsub/screen_boot.qsub`.", ""]
+    return "\n".join(parts)
+
+
+# --- CLI ------------------------------------------------------------------------------------------
+
+def task_of(manifest, index):
+    """('RUN SEED ARM') for array task `index`: manifest rows, then base seeds."""
+    n = sum(1 for ln in Path(manifest).read_text().splitlines() if ln.strip() and not ln.startswith("#"))
+    if index <= n:
+        row = screen.task_line(manifest, index)
+        return row["run"], row["seed"], row["arm"]
+    j = index - n
+    if not 1 <= j <= len(SEEDS):
+        raise IndexError(f"task {index} out of range: {n} manifest rows + {len(SEEDS)} base seeds")
+    return run_name(BASE, SEEDS[j - 1]), SEEDS[j - 1], BASE
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("render")
+    r.add_argument("--runs", type=Path, default=screen.RUNS)
+    r.add_argument("--doc", type=Path, default=_bootstrap.REPO / "docs" / "SCREEN_RESULTS.md")
+    f = sub.add_parser("fill16")
+    f.add_argument("--eval-dir", type=Path, required=True)
+    f.add_argument("--manifest", type=Path, default=_bootstrap.REPO / "splits" / "manifests" / "dev.json")
+    f.add_argument("--workers", type=int, default=1)
+    f.add_argument("--limit", type=int, default=None)
+    t = sub.add_parser("task")
+    t.add_argument("--manifest", type=Path, required=True)
+    t.add_argument("--index", type=int, required=True)
+    a = p.parse_args(argv)
+    if a.cmd == "render":
+        text = render(a.runs)
+        a.doc.parent.mkdir(parents=True, exist_ok=True)
+        a.doc.write_text(text)
+        print("SCREEN_TABLE_DONE", a.doc, {"unknown": text.count(UNKNOWN.value)})
+    elif a.cmd == "fill16":
+        res, bad = fill16_run(a.eval_dir, a.manifest, a.workers, a.limit)
+        write_json(a.eval_dir / "fill16.json", res)
+        print(f"FILL16_DONE {a.eval_dir} score_raw={res['score_raw']:.4f} "
+              f"score_fill16={res['score_fill16']:.4f} "
+              f"report={res['score_report']}")
+        if bad:
+            print("REPORT MISMATCH:", ", ".join(bad), file=sys.stderr)
+            sys.exit(1)
+    else:
+        run, seed, arm = task_of(a.manifest, a.index)
+        print(run, seed, arm)
+
+
+if __name__ == "__main__":
+    main()

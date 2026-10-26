@@ -1,0 +1,41 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_screenboot
+#$ -l h_rt=04:00:00
+#$ -pe omp 4
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
+#$ -cwd
+# v2 screen CPU array task (D018 amendment): task $SGE_TASK_ID = data row N of $MANIFEST (scripts/screen.py
+# manifest), and tasks N+1..N+3 = the base runs v2s_base_s11..s13 (scripts/screen_table.py task). For the run's
+# eval_dev it writes bootstrap.json (paired_bootstrap.py, --compare <base same seed>/eval_dev:4:4; none for the
+# base itself), strata.json (strata.py) and fill16.json (screen_table.py fill16). An existing artifact is kept
+# (delete it to recompute); a run without eval_dev/report.json fails with exit 4 (not evaluated yet).
+# Submit from the repo worktree the manifest was made in (task-line refuses another git HEAD):
+#   N=$(grep -vc '^#' $MANIFEST)
+#   qsub -t 1-$((N+3)) -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_<tag>.tsv scripts/qsub/screen_boot.qsub
+# Then: python scripts/screen_table.py render   (writes docs/SCREEN_RESULTS.md)
+# Artifacts: $TEAM/runs/<run>/eval_dev/{bootstrap,strata,fill16}.json; log line BOOT_DONE <run>.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+MAN=splits/manifests/dev.json
+: "${MANIFEST:?set MANIFEST}" "${SGE_TASK_ID:?submit as an array job (-t 1-N)}"
+read -r RUN SEED ARM <<< "$($PY scripts/screen_table.py task --manifest "$MANIFEST" --index "$SGE_TASK_ID")"
+EV=$TEAM/runs/$RUN/eval_dev
+echo "commit $(git rev-parse --short HEAD) task $SGE_TASK_ID run $RUN arm $ARM seed $SEED cores ${NSLOTS:-?}"
+[ -s "$EV/report.json" ] || { echo "BOOT_FAIL $RUN: no eval_dev/report.json (not evaluated yet)" >&2; exit 4; }
+if [ ! -s "$EV/bootstrap.json" ]; then
+  CMP=()
+  [ "$ARM" = base ] || CMP=(--compare "$TEAM/runs/v2s_base_s$SEED/eval_dev:4:4")
+  $PY scripts/paired_bootstrap.py --eval-dir "$EV" --manifest $MAN ${CMP[@]+"${CMP[@]}"}
+fi
+[ -s "$EV/strata.json" ] || $PY scripts/strata.py --eval-dir "$EV" --manifest $MAN
+[ -s "$EV/fill16.json" ] || $PY scripts/screen_table.py fill16 --eval-dir "$EV" --manifest $MAN \
+  --workers "${NSLOTS:-4}"
+for f in bootstrap strata fill16; do
+  [ -s "$EV/$f.json" ] || { echo "BOOT_FAIL $RUN: no $f.json" >&2; exit 5; }
+done
+echo "BOOT_DONE $RUN"
