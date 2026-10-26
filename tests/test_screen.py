@@ -33,7 +33,7 @@ def test_arm_counts_and_kinds():
 
 
 @pytest.mark.parametrize("arm,path,value", [
-    ("edgeloss", ("edge_w",), 10), ("kitchen", ("edge_w",), 10),  # controller ruling (D7), not 1.0
+    ("edgeloss", ("edge_w",), 30), ("kitchen", ("edge_w",), 30),  # owner ruling 2026-10-26
     ("cap16", ("v2", "cap"), 16), ("d256", ("model", "heads"), 8), ("randk", ("p_k6",), 0),
     ("randk", ("random_k", "kmax"), 6), ("nostate", ("v2", "state"), "none"),
     ("big", ("v2", "readout"), "convex"), ("big", ("model", "n_global"), 16),
@@ -45,6 +45,11 @@ def test_arm_values(arm, path, value):
     for p in path:
         cfg = cfg[p]
     assert cfg == value
+
+
+@pytest.mark.parametrize("arm", ["edgeloss", "kitchen"])
+def test_edge_weight_is_30(arm):
+    assert float(screen.make_config(arm)["edge_w"]) == 30.0
 
 
 def test_every_arm_differs_from_v1_and_variant_rule():

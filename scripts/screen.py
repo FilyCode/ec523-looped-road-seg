@@ -82,7 +82,7 @@ ARMS: dict[str, dict] = {
     # training additions
     "y0noise": {"y0_noise": {"p": 0.5}},
     "progress": {"progress": {"m": 6, "alpha": 0.5}},
-    "edgeloss": {"edge_w": 10.0},  # amendment D7 / controller ruling (not the plan's 1.0)
+    "edgeloss": {"edge_w": 30.0},  # owner ruling 2026-10-26 (10 measured 9.9% loss share; plan wanted 20-30%)
     "detach": {"detach_y": True},
     "latew": {"step_weights": [0.1, 0.2, 0.3, 0.4]},
     "randk": {"random_k": {"kmax": 6}, "p_k6": 0.0},
@@ -99,7 +99,7 @@ ARMS: dict[str, dict] = {
     "cldice03": {"loss_weights": [1.0, 1.0, 0.3]},
     # combinations (reported, no verdict)
     "kitchen": {"v2": {"smooth": True, "gate": True, "ffn": "mixffn", "local": "dw7"},
-                "y0_noise": {"p": 0.5}, "progress": {"m": 6, "alpha": 0.5}, "edge_w": 10.0,
+                "y0_noise": {"p": 0.5}, "progress": {"m": 6, "alpha": 0.5}, "edge_w": 30.0,
                 "aux": {"orient_w": 0.5, "conn_w": 0.0}},
     "big": {"model": {"d": 256, "heads": 8, "depth": 6, "n_global": 16}, "v2": {"readout": "convex"}},
     # placebos (their d_s is the seed-paired null spread)
