@@ -515,7 +515,9 @@ def _e2(pt, lo, hi):
     c = {"point": pt, "lo": lo, "hi": hi, "n_tiles": 56, "n_undefined": 0}
     return {"contrasts": {f"main/{fam}/{stat}_K4_minus_{k}": c
                           for fam in ("occlusion", "shadow") for stat in ("box_iou_gain", "locality_did")
-                          for k in ("K0", "K1")}}
+                          for k in ("K0", "K1")}
+                          | {f"main_K4_minus_K0__vs__{o}/{fam}/box_iou": c
+                             for o in ("A_K1_minus_K0", "2c_K4_minus_K0") for fam in ("occlusion", "shadow")}}
 
 
 def _seed_files(runs, seeds):
@@ -578,7 +580,8 @@ def test_e2_seed_table_k_of_3(tmp_path):
     r = _row(t, "main/occlusion/box_iou_gain_K4_minus_K0")
     assert r["s12 CI95"] == "[-0.0100, 0.2000]"
     assert r["sign holds on k/3 main seeds"] == "2/3" and r["CI excludes 0 on k/3"] == "2/3"
-    assert len(t[1]) == 8  # occlusion + shadow x (box_iou_gain, locality_did) x (K4-K0, K4-K1)
+    assert len(t[1]) == 12  # occlusion + shadow x (box_iou_gain, locality_did) x (K4-K0, K4-K1) + vs A, 2c
+    assert _row(t, "main_K4_minus_K0__vs__A_K1_minus_K0/occlusion/box_iou")["CI excludes 0 on k/3"] == "2/3"
     assert _row(t, "main/shadow/locality_did_K4_minus_K1")["s11 point"] == "0.1000"
 
 
