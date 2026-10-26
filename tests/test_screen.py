@@ -202,7 +202,7 @@ def test_promote_cli_names(tmp_path, capsys):
         _report(tmp_path, f"v2s_base_s{s}", 49.0)
     _report(tmp_path, "v2s_gate_s11", 49.0)
     _report(tmp_path, "v2s_conn_s11", 40.0)
-    screen.main(["promote", "--runs", str(tmp_path), "--arms", "gate,conn,dw7", "--names"])
+    assert screen.main(["promote", "--runs", str(tmp_path), "--arms", "gate,conn", "--names"]) == 0
     assert capsys.readouterr().out.strip() == "gate"
 
 
@@ -249,3 +249,75 @@ def test_smoke_check(tmp_path):
     (run / "eval_smoke" / "report.json").write_text(json.dumps({"score": 12.0}))
     r = screen.smoke_check(run, probe)
     assert r["ok"] is True and r["peak_cuda_gib"] == 3.5 and r["probe_peak_cuda_gib"] == 3.5
+
+
+# --- fix round 1 ------------------------------------------------------------------------------------------
+
+def _base(runs, score=49.0):
+    for s in (11, 12, 13):
+        _report(runs, f"v2s_base_s{s}", score)
+
+
+def test_promote_by_rule_for_placebo_and_readout(tmp_path):
+    """Controller ruling (ii): placebo and readout arms always get s12/s13; the score status stays visible."""
+    _base(tmp_path)  # threshold 48.75
+    _report(tmp_path, "v2s_placebo_draw_s11", 40.0)
+    _report(tmp_path, "v2s_gate_s11", 40.0)
+    res = screen.promote(tmp_path, ["placebo_draw", "icnr", "gate"])
+    assert res["placebo_draw"].status is screen.Promotion.PROMOTED_BY_RULE
+    assert res["placebo_draw"].score_status is screen.Promotion.DROPPED
+    assert res["icnr"].status is screen.Promotion.PROMOTED_BY_RULE  # s11 report missing
+    assert res["icnr"].score_status is screen.Promotion.MISSING
+    assert res["gate"].status is screen.Promotion.DROPPED
+
+
+def test_promote_names_includes_rule_arms(tmp_path, capsys):
+    _base(tmp_path)
+    _report(tmp_path, "v2s_placebo_draw_s11", 40.0)
+    _report(tmp_path, "v2s_gate_s11", 49.0)
+    rc = screen.main(["promote", "--runs", str(tmp_path), "--arms", "gate,placebo_draw,icnr", "--names"])
+    assert rc == 0 and capsys.readouterr().out.strip() == "gate,placebo_draw,icnr"
+
+
+def test_promote_names_fails_on_missing_or_empty(tmp_path, capsys):
+    _base(tmp_path)
+    _report(tmp_path, "v2s_gate_s11", 40.0)
+    assert screen.main(["promote", "--runs", str(tmp_path), "--arms", "gate,conn", "--names"]) != 0  # conn
+    assert capsys.readouterr().out.strip() == ""  # nothing a $(...) could expand into a manifest
+    assert screen.main(["promote", "--runs", str(tmp_path), "--arms", "gate", "--names"]) != 0  # empty
+    assert capsys.readouterr().out.strip() == ""
+
+
+@pytest.mark.parametrize("cmd", [["manifest", "--seeds", "11", "--tag", "x"], ["promote"], ["list-arms"]])
+def test_explicit_empty_arms_refused(cmd):
+    with pytest.raises(SystemExit) as e:
+        screen.main([*cmd, "--arms", ""])
+    assert e.value.code != 0
+
+
+def test_duplicates_refused(tmp_path):
+    screen.make_configs(tmp_path)
+    with pytest.raises(ValueError, match="duplicate"):
+        screen.manifest_rows(tmp_path, seeds=[11], arms=["gate", "gate"])
+    with pytest.raises(ValueError, match="duplicate"):
+        screen.manifest_rows(tmp_path, seeds=[11, 11], arms=["gate"])
+
+
+def test_m5_gates_on_weights_too(tmp_path):
+    _loss_log(tmp_path / "a", [1.0, 0.5])
+    _loss_log(tmp_path / "b", [1.0, 0.5])
+    (tmp_path / "b" / "refiner_ema.safetensors").write_bytes(b"other")
+    r = screen.compare_logs(tmp_path / "a", tmp_path / "b")
+    assert r["equal"] is True and r["weights_equal"] is False and r["ok"] is False
+    assert screen.main(["compare-logs", str(tmp_path / "a"), str(tmp_path / "b")]) == 1
+
+
+def test_task_line_refuses_other_head(tmp_path):
+    screen.make_configs(tmp_path / "cfg")
+    rows = screen.manifest_rows(tmp_path / "cfg", seeds=[11], arms=["gate"])
+    m = screen.write_manifest(tmp_path / "m.tsv", rows, head="a" * 40)
+    assert screen.task_line(m, 1, head="a" * 40)["arm"] == "gate"
+    with pytest.raises(ValueError, match="HEAD"):
+        screen.task_line(m, 1, head="b" * 40)
+    assert screen.write_manifest(tmp_path / "n.tsv", rows).read_text().startswith(
+        f"#git_head={screen.git_head()}\n")

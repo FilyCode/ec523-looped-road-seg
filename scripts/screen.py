@@ -32,6 +32,7 @@ import enum
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -186,7 +187,13 @@ def make_configs(out_dir, arms=None):
 
 
 def _select(arms=None, exclude=()):
-    names = list(ARMS) if not arms else list(arms)
+    """arms None = every arm; an empty list is refused (an empty --arms must never mean all)."""
+    if arms is not None and not list(arms):
+        raise ValueError("empty arm list (omit --arms for all arms)")
+    names = list(ARMS) if arms is None else list(arms)
+    dup = sorted({a for a in names if names.count(a) > 1})
+    if dup:
+        raise ValueError(f"duplicate arms {dup}")
     for a in [*names, *exclude]:
         if a not in ARMS:
             raise ValueError(f"unknown arm {a!r}" + (" (base is never in a manifest)" if a == BASE else ""))
@@ -196,6 +203,8 @@ def _select(arms=None, exclude=()):
 def manifest_rows(cfg_dir, seeds, arms=None, exclude=()):
     """One row per (seed, arm), seed-major; each config file must equal what make_config produces now."""
     cfg_dir = Path(cfg_dir)
+    if not list(seeds) or len(set(seeds)) != len(list(seeds)):
+        raise ValueError(f"seeds must be non-empty without duplicates, got {list(seeds)}")
     for s in seeds:
         paths.assert_not_staff_seed(s)
         if s not in SEEDS:
@@ -214,16 +223,28 @@ def manifest_rows(cfg_dir, seeds, arms=None, exclude=()):
     return rows
 
 
-def write_manifest(path, rows):
-    text = "#" + "\t".join(MANIFEST_COLS) + "\n" + "".join(
+def git_head():
+    return subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def write_manifest(path, rows, head=None):
+    """Line 1 records the commit the manifest was made at (task_line refuses any other HEAD)."""
+    text = f"#git_head={head or git_head()}\n#" + "\t".join(MANIFEST_COLS) + "\n" + "".join(
         "\t".join(str(r[c]) for c in MANIFEST_COLS) + "\n" for r in rows)
     return _write_new_or_same(path, text)
 
 
-def task_line(manifest, index):
-    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config changed since."""
-    rows = [ln.rstrip("\n").split("\t") for ln in Path(manifest).read_text().splitlines()
-            if ln.strip() and not ln.startswith("#")]
+def task_line(manifest, index, head=None):
+    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config changed since or the
+    current git HEAD is not the one the manifest was made at."""
+    lines = Path(manifest).read_text().splitlines()
+    rec = lines[0].removeprefix("#git_head=") if lines and lines[0].startswith("#git_head=") else None
+    now = head or git_head()
+    if rec != now:
+        raise ValueError(f"manifest {manifest} was made at HEAD {rec}, this checkout is at HEAD {now}: "
+                         "run the array job from the worktree the manifest was made in")
+    rows = [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
     if not 1 <= index <= len(rows):
         raise IndexError(f"task {index} out of range: {manifest} has {len(rows)} rows")
     row = dict(zip(MANIFEST_COLS, rows[index - 1], strict=True))
@@ -275,6 +296,13 @@ class Promotion(enum.Enum):
     PROMOTED = "promoted"
     DROPPED = "dropped"
     MISSING = "missing"  # no report.json, or a report with a null score: never promoted or dropped
+    PROMOTED_BY_RULE = "promoted_by_rule"  # kinds in RULE_KINDS: s12/s13 whatever the s11 score
+
+
+# Controller ruling (ii): placebos measure the null (need 3 seeds); readout arms are judged on fill16, which
+# the staff-score gate would bias by ~0.3.
+RULE_KINDS = frozenset({"placebo", "readout"})
+GO = (Promotion.PROMOTED, Promotion.PROMOTED_BY_RULE)
 
 
 @dataclass(frozen=True)
@@ -282,6 +310,7 @@ class PromotionResult:
     status: Promotion
     score: float | None
     threshold: float
+    score_status: Promotion  # the score-based status (PROMOTED / DROPPED / MISSING), shown for every arm
 
 
 def _score(runs, run):
@@ -306,7 +335,7 @@ def promote(runs, arms=None, seed=11):
     for a in _select(arms):
         sc = _score(runs, f"v2s_{a}_s{seed}")
         st = Promotion.MISSING if sc is None else (Promotion.PROMOTED if sc >= thr else Promotion.DROPPED)
-        out[a] = PromotionResult(st, sc, thr)
+        out[a] = PromotionResult(Promotion.PROMOTED_BY_RULE if KINDS[a] in RULE_KINDS else st, sc, thr, st)
     return out
 
 
@@ -357,12 +386,21 @@ def compare_logs(run_a, run_b):
     la, lb = (_read_json(Path(r) / "loss_log.json") for r in (run_a, run_b))
     diffs = [abs(a["loss"] - b["loss"]) for a, b in zip(la, lb, strict=False)]
     wa, wb = (Path(r) / "refiner_ema.safetensors" for r in (run_a, run_b))
+    weq = wa.exists() and wb.exists() and sha256_file(wa) == sha256_file(wb)
     return {"equal": la == lb, "n": (len(la), len(lb)), "max_abs_diff": max(diffs, default=None),
-            "weights_equal": wa.exists() and wb.exists() and sha256_file(wa) == sha256_file(wb)}
+            "weights_equal": weq, "ok": la == lb and weq}
 
 
 def _list(text):
     return [x for x in (text or "").split(",") if x.strip()]
+
+
+def _arms_arg(text):
+    """--arms: omitted = all arms (None); an explicitly empty value is an error, never "all"."""
+    out = _list(text)
+    if not out:
+        raise argparse.ArgumentTypeError("empty --arms (omit the option for all arms)")
+    return out
 
 
 def main(argv=None):
@@ -373,7 +411,7 @@ def main(argv=None):
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
-    c.add_argument("--arms", default="")
+    c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--exclude", default="")
     c.add_argument("--cfg", type=Path, default=SCREEN / "cfg")
     c.add_argument("--out-dir", type=Path, default=SCREEN)
@@ -384,14 +422,14 @@ def main(argv=None):
         sub.add_parser(name).add_argument("run_dir", type=Path)
     c = sub.add_parser("promote")
     c.add_argument("--runs", type=Path, default=RUNS)
-    c.add_argument("--arms", default="")
+    c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--names", action="store_true", help="print only the promoted arms, comma-separated")
     c = sub.add_parser("list-arms")
-    c.add_argument("--arms", default="")
+    c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--exclude", default="")
     c = sub.add_parser("smoke-prep")
     c.add_argument("--out", type=Path, required=True)
-    c.add_argument("--arms", default="")
+    c.add_argument("--arms", type=_arms_arg, default=None)
     c = sub.add_parser("smoke-check")
     c.add_argument("run_dir", type=Path)
     c.add_argument("probe_dir", type=Path)
@@ -405,7 +443,7 @@ def main(argv=None):
         for path in make_configs(a.out):
             print(path)
     elif a.cmd == "manifest":
-        rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)], _list(a.arms), _list(a.exclude))
+        rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)], a.arms, _list(a.exclude))
         out = write_manifest(a.out_dir / f"manifest_{a.tag}.tsv", rows)
         print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6)")
     elif a.cmd == "task-line":
@@ -416,22 +454,28 @@ def main(argv=None):
     elif a.cmd == "prep-eval":
         print(prep_eval(a.run_dir).value)
     elif a.cmd == "promote":
-        res = promote(a.runs, _list(a.arms))
-        if a.names:
-            print(",".join(arm for arm, r in res.items() if r.status is Promotion.PROMOTED))
-        else:
-            thr = next(iter(res.values())).threshold if res else float("nan")
-            print(f"# threshold = mean(base s11-s13) - margin() = {thr:.4f} (margin {margin()})")
-            for arm, r in res.items():
-                sc = "NA" if r.score is None else f"{r.score:.4f}"
-                print(f"{arm}\t{KINDS[arm]}\t{r.status.value}\t{sc}")
+        res = promote(a.runs, a.arms)
         missing = [arm for arm, r in res.items() if r.status is Promotion.MISSING]
         if missing:
             print(f"missing ({len(missing)}): {','.join(missing)}", file=sys.stderr)
+        if a.names:  # stdout stays empty on failure, so "$(promote --names)" can never become a manifest
+            names = [arm for arm, r in res.items() if r.status in GO]
+            if missing or not names:
+                print("promote --names: " + ("score-gated arms lack an s11 report" if missing
+                                             else "no arm promoted"), file=sys.stderr)
+                return 1
+            print(",".join(names))
+        else:
+            thr = next(iter(res.values())).threshold if res else float("nan")
+            print(f"# threshold = mean(base s11-s13) - margin() = {thr:.4f} (margin {margin()})")
+            print("# arm\tkind\tstatus\tscore_status\ts11_score")
+            for arm, r in res.items():
+                sc = "NA" if r.score is None else f"{r.score:.4f}"
+                print(f"{arm}\t{KINDS[arm]}\t{r.status.value}\t{r.score_status.value}\t{sc}")
     elif a.cmd == "list-arms":
-        print(" ".join(_select(_list(a.arms), _list(a.exclude))))
+        print(" ".join(_select(a.arms, _list(a.exclude))))
     elif a.cmd == "smoke-prep":
-        for arm in _select(_list(a.arms)):
+        for arm in _select(a.arms):
             path = a.out / f"{arm}_probe.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(_dump(probe_config(arm)))
@@ -445,9 +489,9 @@ def main(argv=None):
         return 0 if r["ok"] else 1
     elif a.cmd == "compare-logs":
         r = compare_logs(a.run_a, a.run_b)
-        print(f"{'M5_OK' if r['equal'] else 'M5_FAIL'} loss_log_equal={r['equal']} n={r['n']} "
+        print(f"{'M5_OK' if r['ok'] else 'M5_FAIL'} loss_log_equal={r['equal']} n={r['n']} "
               f"max_abs_diff={r['max_abs_diff']} ema_weights_equal={r['weights_equal']}")
-        return 0 if r["equal"] else 1
+        return 0 if r["ok"] else 1
     return 0
 
 
