@@ -345,3 +345,26 @@ is optional, so screen results on the stand-in y0 are not discarded by default.
 as in D014).
 
 **Revisit**: when base s11–s13 are evaluated (margin), and before wave 2.
+
+**D018 amendment (2026-10-25, owner-approved before any screen-arm evaluation; base evals 8280473–5 only)**
+— after the plan-critique wave (config repo `.superpowers/findings/2026-10-25/ec523-v2plan-*.md`):
+- Arms: 38 = 36 arms with one change each + 2 combinations (`kitchen`, `big`: kind *combo*, reported, no verdict),
+  plus 2 placebo arms (`placebo_draw`: one extra unused draw from the training generator per batch; `placebo_param`:
+  one unused parameter, which shifts the init stream). Their d_s measures the real seed-paired null spread; arm
+  definitions live in the plan (`docs/superpowers/plans/2026-10-25-v2-screen.md`, Task 6).
+- `nostate` is diagnostic only: the handout requires the state to carry the previous computation, so it is never
+  removed in wave 2.
+- Promotion to seeds 12/13: s11 score ≥ mean(base s11–s13 score) − 0.25 (not base s11, the best seed).
+- Margin fixed at 0.25: training is bit-deterministic (base s11/s12 loss logs equal main's, max |diff| 0.0 over 183
+  points; base dev scores 49.713/49.384/49.164 equal main's), so a recomputed base range adds nothing; the placebos
+  give the real spread.
+- "Passes" means "not excluded": at 3/3 signs a null arm passes with probability 1/8, about 4 of 32 additions. Wave 2
+  admits every passing addition, then drops each part once (leave-one-out) and keeps it only if the drop costs score.
+- Readout arms (`smooth`, `icnr`, `convex`, `twostage`): the verdict uses the hole-filled (fill16) score, because the
+  staff score rewards the pinhole lattice by about 0.3 points (`pinholes.json`, main s11: A 0.4986 raw vs 0.4961
+  fill16 at K4); what ships is decided on the staff score.
+- The wave-2 dev gain is selection-biased (best of many arms) and is never quoted as the improvement; the winner and v1
+  are compared once on holdout (D003).
+- If no addition passes, v1 ships (the readout fix question stays with D017).
+- Verdicts for y0 and readout arms hold for the stand-in encoder; if the team switches encoders (D002), they are
+  re-screened.
