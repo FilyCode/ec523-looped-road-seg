@@ -27,7 +27,7 @@ NA = "not available"
 ANALYSIS_DIR = "analysis_2026-10-24"
 SWAP_DIR = "analysis_2026-10-25"  # s12/s13 seed-swap artifacts (s11's are in ANALYSIS_DIR, unsuffixed)
 SEEDS = (11, 12, 13)
-H0_RUN = "h0_v1_dinov2_b14_896"
+H0_RUN = f"h0_v1_{active_encoder.NAME}"  # as scripts/train_h0.py names it
 ONE_RUN = "(one training run per arm)"
 SINGLE_RUN_NOTE = ("Tile-bootstrap CIs are conditional on one training run per arm; see the seed-swap "
                    "section.")
@@ -496,7 +496,7 @@ H0_METRICS = ("quality", "road_iou", "cldice", "boundary_iou", "skeleton_precisi
 
 
 def baseline_table(runs):
-    """H0 and H0' (dev_h0, dev_h0_mix of <runs>/h0_v1_dinov2_b14_896/run.json metrics), point estimates."""
+    """H0 and H0' (dev_h0, dev_h0_mix of <runs>/H0_RUN/run.json metrics), point estimates."""
     path = Path(runs) / H0_RUN / "run.json"
     st, rec = read(path)
     return (["baseline", *H0_METRICS, "artifact"],
