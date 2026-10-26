@@ -138,6 +138,36 @@ Shared statistics (D013):
 | Qualitative, selected by outcome | `<run>/eval_dev/gallery/` (largest K4 − K0 drops and gains, with the delta in a `.txt`) | `scripts/gallery.py` (jobs 8272397, 8273210) |
 | Data audit, memory, tokeniser ceiling | `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, `PROJECT_STATE.md` | `$TEAM/runs/data_audit`, `memory_profile`, `tokeniser_ceiling` |
 
+## 8b. What the midway may quote (seed rule D014)
+
+Rule: a between-model or between-K difference is quotable only if its sign holds on all 3 main seeds (§5b) and
+its CI excludes 0 on each seed; a contrast that excludes 0 on one seed only is not quoted. Every control
+(A, B, 2c, C, cap16k4) is still one training run, so a main-vs-control result rests on main seeds only.
+
+May quote:
+- A, score and IoU per run and K (§1, §2), with the seed spread for main and avgpool.
+- A4 − A0 for main, beside H0′ (§1b): H0′ reproduces part of the gain, so state both.
+- Control B is at least as good as main (§5b: main − B is ≤ 0 on all 3 seeds).
+- E2 occlusion, main K4 − K0 vs A K1 − K0 in-box IoU (§5b "E2 stress regions per main seed",
+  row `main_K4_minus_K0__vs__A_K1_minus_K0/occlusion/box_iou`): CI excludes 0 on all 3 main seeds.
+- E2 shadow, main in-box IoU gain K4 − K0 and its locality difference-in-differences (same table): CI excludes 0
+  on all 3 main seeds.
+- Quality vs time (`figures/k_quality_time.png`), parameters and memory (§6).
+
+Must not quote:
+- "Main beats a control" on overall A (§5b: main − A, − C, − cap16k4 and − 2c change sign across seeds).
+- The E3 interaction (§5b: excludes 0 on s11 only).
+- A4 − A1 as a looping gain (§5b: about 0 or negative on every seed).
+- E2 occlusion box gain K4 − K1, or locality K4 − K1, as "later steps repair" (§5b: sign fails on s12).
+- E2 occlusion box gain or locality K4 − K0 of main alone as significant (§5b: CI includes 0 on s12 or s13).
+- Main vs B on E2 in-box IoU (B at its trained K=1): occlusion excludes 0 on s11 only, shadow on s12 and s13
+  only. Contrast `main_K4_minus_K0__vs__B_K1_minus_K0/<family>/box_iou` in `analysis_2026-10-24/e2_stress_regions_B_k1.json`
+  (s11) and `analysis_2026-10-25/e2_stress_regions_s12.json`, `_s13.json`; not in §5b, because the s11 file
+  has B at K4 (KL-093).
+- Main vs 2c as "feedback is needed": 2c is also a reach-4 control (KL-096).
+- K1 → K4 changes in clDice, BIoU or skeleton precision as a mechanism: the pinholes drive them (§5d, KL-094).
+- Any "CI excludes 0" from §4, §5 or §5c without its §5b row.
+
 ## 9. Limitations to state (register: `docs/KNOWN_LIMITATIONS.md`)
 
 | KL | In one line |
@@ -158,7 +188,7 @@ Shared statistics (D013):
 | KL-092 | Per-run table shows control A stress only at K4; the E2 table has the K1 comparison |
 | KL-093 | E2's first output compares B at K4 (outside its trained regime); the addendum compares B at K1 |
 | KL-094 | Pinhole artefact in every refiner's masks from K1 on |
-| KL-095 | E2 and the staff interventions rest on main s11, the best main seed |
+| KL-095 | The staff interventions rest on main s11, the best main seed; E2 now has all 3 main seeds (§5b) |
 | KL-096 | 2c is also a reach-4 control |
 | KL-097 | E1's narrow-road denominator includes tiles with an empty first guess |
 | KL-099 | Stress robustness is trained on the same corruption families |

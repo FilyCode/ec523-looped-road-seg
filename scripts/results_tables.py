@@ -27,7 +27,7 @@ NA = "not available"
 ANALYSIS_DIR = "analysis_2026-10-24"
 SWAP_DIR = "analysis_2026-10-25"  # s12/s13 seed-swap artifacts (s11's are in ANALYSIS_DIR, unsuffixed)
 SEEDS = (11, 12, 13)
-H0_RUN = "h0_v1_dinov2_b14_896"
+H0_RUN = f"h0_v1_{active_encoder.NAME}"  # as scripts/train_h0.py names it
 ONE_RUN = "(one training run per arm)"
 SINGLE_RUN_NOTE = ("Tile-bootstrap CIs are conditional on one training run per arm; see the seed-swap "
                    "section.")
@@ -349,7 +349,9 @@ def _e2_cells(res):
 
 
 E2_SEED_KEYS = tuple(f"main/{fam}/{stat}_K4_minus_{k}" for fam in ("occlusion", "shadow")
-                     for stat in ("box_iou_gain", "locality_did") for k in ("K0", "K1"))
+                     for stat in ("box_iou_gain", "locality_did") for k in ("K0", "K1")) + tuple(
+    f"main_K4_minus_K0__vs__{other}/{fam}/box_iou" for other in ("A_K1_minus_K0", "2c_K4_minus_K0")
+    for fam in ("occlusion", "shadow"))  # B is left out: the s11 file has B at K4 (KL-093)
 SEED_HEADERS = (["contrast"] + [f"s{s} {c}" for s in SEEDS for c in ("point", "CI95")]
                 + ["sign holds on k/3 main seeds", "CI excludes 0 on k/3", "seeds available",
                    "seed artifacts"])
@@ -394,7 +396,8 @@ def seed_swap_table(runs):
 
 
 def e2_seed_table(runs):
-    """E2 box-IoU gain and locality DiD (K4-K0, K4-K1; occlusion, shadow) of main at s11 / s12 / s13."""
+    """E2 box-IoU gain and locality DiD (K4-K0, K4-K1; occlusion, shadow) of main, and main K4-K0 vs A K1-K0
+    and 2c K4-K0 in-box IoU, at main s11 / s12 / s13."""
     return _seed_swap(runs, "e2_stress_regions", _e2_cells, E2_SEED_KEYS)
 
 
@@ -496,7 +499,7 @@ H0_METRICS = ("quality", "road_iou", "cldice", "boundary_iou", "skeleton_precisi
 
 
 def baseline_table(runs):
-    """H0 and H0' (dev_h0, dev_h0_mix of <runs>/h0_v1_dinov2_b14_896/run.json metrics), point estimates."""
+    """H0 and H0' (dev_h0, dev_h0_mix of <runs>/H0_RUN/run.json metrics), point estimates."""
     path = Path(runs) / H0_RUN / "run.json"
     st, rec = read(path)
     return (["baseline", *H0_METRICS, "artifact"],

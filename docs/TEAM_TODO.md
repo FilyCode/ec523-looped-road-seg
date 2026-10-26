@@ -23,10 +23,10 @@ Each run's evaluation is `<run>/eval_dev/` (`report.json`, `strata.json`, `galle
 `$TEAM/runs/eval_refiner_v1_s11_dev` is the first, dirty evaluation of main (81e1e46): do not quote it.
 Analyses: `$TEAM/runs/analysis_2026-10-24/`, `analysis_2026-10-25/`, `e1_width_recall/`.
 
-Review of 2026-10-25 (findings in the report-readiness plan): numbers re-derive exactly; but contrasts that
-exclude zero hold for main s11 only (seed-swap rows coming), and the masks contain a pinhole artefact that
-inflates clDice and lowers boundary IoU after K1 (KL-094). Until the seed-swap and pinhole results are in, quote
-A, score, IoU and A4 − A0 (with H0′ beside it), not K1→K4 clDice/BIoU changes or single-seed "significant" contrasts.
+Review of 2026-10-25 (findings in the report-readiness plan): numbers re-derive exactly; most between-model
+contrasts that excluded zero on main s11 do not hold on s12/s13 (seed swap, `RESULTS_TABLES.md` §5b), and the
+masks contain a pinhole artefact that inflates clDice and lowers boundary IoU after K1 (KL-094, §5d). What the
+midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
 
 ## 1. Before the midway (Nov 2)
 
@@ -41,7 +41,7 @@ A, score, IoU and A4 − A0 (with H0′ beside it), not K1→K4 clDice/BIoU chan
 - [ ] Team: contribution log (who did what), required at midway.
 - [ ] Team: midway text (question, method diagram, initial results, resource plan, ablations, risks,
   contributions). Claude supplies figures and tables only (course AI policy).
-- [ ] Merge PR #7 (results tables) before PR #8 (report facts), so the pointers resolve.
+- [x] Merge PR #7 (results tables) before PR #8 (report facts), so the pointers resolve. (Claude, 25 Oct)
 
 ## 2. After Nov 2
 
