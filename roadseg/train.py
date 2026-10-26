@@ -1,4 +1,5 @@
 """Refiner training on cached features. H0 frozen. One EMA checkpoint serves every K."""
+import inspect
 import json
 import math
 import os
@@ -28,6 +29,35 @@ CONFIG_KEYS = frozenset({
 SIG_SEED_OFFSET = 1_000_003
 
 
+def _kwargs_of(fn):
+    return frozenset(n for n, q in inspect.signature(fn).parameters.items() if q.default is not q.empty)
+
+
+# Allowed sub-keys of each dict-valued signal key (the signal functions' keyword arguments).
+SIGNAL_SUBKEYS = {
+    "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset),
+    "feat_mask": _kwargs_of(signals.mask_tokens), "random_k": frozenset({"kmax"}),
+    "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p"}),
+}
+REQUIRED_SUBKEYS = {"random_k": {"kmax"}}
+
+
+def check_signals(config):
+    """ValueError on a dict-valued signal key that is not a dict, has an unknown sub-key or lacks a
+    required one (a typo must not silently fall back to a default)."""
+    for key, allowed in SIGNAL_SUBKEYS.items():
+        v = config.get(key)
+        if v is None:
+            continue
+        if not isinstance(v, dict):
+            raise ValueError(f"config {key} must be a dict, got {v!r}")
+        if set(v) - allowed:
+            raise ValueError(f"config {key}: unknown sub-keys {sorted(set(v) - allowed)}; "
+                             f"allowed {sorted(allowed)}")
+        if REQUIRED_SUBKEYS.get(key, set()) - set(v):
+            raise ValueError(f"config {key}: missing {sorted(REQUIRED_SUBKEYS[key] - set(v))}")
+
+
 class TileSet(torch.utils.data.Dataset):
     def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0):
         self.tiles, self.key, self.root = tiles, key, Path(feature_root)
@@ -53,12 +83,13 @@ class TileSet(torch.utils.data.Dataset):
 def pick_weights(gen, config, sig_gen=None):
     """v1: K=6 weights with prob p_k6, else the K=4 weights. With config["random_k"] = {"kmax": n}:
     K ~ U{1..n}, weights 1/K each, drawn from sig_gen; the main generator still makes its one draw, so
-    the data order is unchanged."""
+    the data order is unchanged. random_k without sig_gen raises (never falls back to gen)."""
     u = float(torch.rand(1, generator=gen))
     rk = config.get("random_k")
     if rk is not None:
-        src = sig_gen if sig_gen is not None else gen
-        k = int(torch.randint(1, int(rk["kmax"]) + 1, (1,), generator=src))
+        if sig_gen is None:
+            raise ValueError("random_k draws from sig_gen; pick_weights got sig_gen=None")
+        k = int(torch.randint(1, int(rk["kmax"]) + 1, (1,), generator=sig_gen))
         return [1.0 / k] * k
     if u < config["p_k6"]:
         return list(config["step_weights_k6"])
@@ -83,11 +114,22 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     `config` (optional) switches on the training signals; with None or v1 keys only, this is the v1 loss:
     detach_y (feed y.detach()), answer_subset (feed y with random blocks reset to y0), edge_w and
     skel_recall_w (per weighted step, times that step's weight), fixed_point_w (GT fed as the answer must
-    stay GT) and progress (Bansal 2022 Alg. 1). `parts`, if a dict, receives each term's detached sum."""
+    stay GT) and progress (Bansal 2022 Alg. 1). `parts`, if a dict, receives each term's detached share of
+    the returned total.
+
+    With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
+    skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
+    (no edge / skel-recall term; controller ruling, Task 3 fix round 1). fit does not use this combined
+    form: forward_backward backpropagates the two parts separately (same gradient, lower peak memory)."""
     if feedback not in FEEDBACK:
         raise ValueError(f"feedback must be one of {FEEDBACK}, got {feedback!r}")
     cfg = config or {}
     detach_y, subset = bool(cfg.get("detach_y", False)), cfg.get("answer_subset")
+    prog = cfg.get("progress")
+    if (subset is not None or prog is not None) and sig_gen is None:
+        raise ValueError("answer_subset / progress draw from sig_gen; unroll_loss got sig_gen=None")
+    if prog is not None:  # unroll terms go to a local dict, scaled by (1 - alpha) at the end
+        outer, parts = parts, ({} if parts is not None else None)
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
     state, y, total = model.initialize(f, y0), y0, 0.0
     for i, w in enumerate(weights):
@@ -115,13 +157,20 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         fp = fp_w * step_loss(y_fp, gt, valid, iters, loss_w)
         _add(parts, "fixed_point", fp)
         total = total + fp
-    prog = cfg.get("progress")
     if prog is not None:
         alpha = float(prog.get("alpha", 0.5))
-        lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback)
-        _add(parts, "progress", alpha * lp)
+        lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback,
+                           prog.get("force"))
+        _merge(outer, parts, 1 - alpha)
+        _add(outer, "progress", alpha * lp)
         total = (1 - alpha) * total + alpha * lp
     return total
+
+
+def _merge(parts, local, scale):
+    if parts is not None:
+        for name, v in local.items():
+            parts[name] = parts.get(name, 0.0) + scale * v
 
 
 def _add(parts, name, value):
@@ -129,11 +178,19 @@ def _add(parts, name, value):
         parts[name] = parts.get(name, 0.0) + float(value.detach())
 
 
-def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous"):
+def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
-    from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only."""
-    n = int(torch.randint(0, m, (1,), generator=gen))
-    k = int(torch.randint(1, m - n + 1, (1,), generator=gen))
+    from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only.
+    force = [n, k] skips the draw (smoke runs force the largest graph, [0, m])."""
+    if force is not None:
+        if (not isinstance(force, (list, tuple)) or len(force) != 2
+                or not (0 <= int(force[0]) < m and 1 <= int(force[1]) <= m - int(force[0]))):
+            raise ValueError(f"progress force must be [n, k] with 0 <= n < m={m}, 1 <= k <= m - n; "
+                             f"got {force!r}")
+        n, k = int(force[0]), int(force[1])
+    else:
+        n = int(torch.randint(0, m, (1,), generator=gen))
+        k = int(torch.randint(1, m - n + 1, (1,), generator=gen))
     with torch.set_grad_enabled(torch.is_grad_enabled() and n == 0):
         state, y = model.initialize(f, y0), y0
         for _ in range(n):
@@ -145,7 +202,13 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
 
 def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None):
     """One loader batch: input signals, y0, loss and backward (in grad_accum micro-batches).
-    Returns (detached loss, K). Order: grid_flip -> feat_mask -> oof_y0 -> y0_noise -> pick_weights."""
+    Returns (detached loss, K). Order: grid_flip -> feat_mask -> oof_y0 -> y0_noise -> pick_weights.
+
+    With progress or grad_accum > 1, each micro-batch backpropagates (1 - alpha) * L_unroll / ga before the
+    progress graph is built, then alpha * L_prog / ga: the gradient of the combined loss by linearity, with
+    only one graph alive at a time. Under grad_accum the batch-level normalisation of BCE / clDice makes the
+    loss value differ from the full-batch loss (not the same gradient as ga = 1)."""
+    check_signals(config)
     gf = config.get("grid_flip")
     if gf is not None and float(torch.rand(1, generator=sig_gen)) < float(gf.get("p", 0.5)):
         t = int(torch.randint(1, len(signals.FLIPS), (1,), generator=sig_gen))
@@ -160,20 +223,31 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     if config.get("placebo_draw", False):
         torch.rand(1, generator=gen)  # placebo: shifts the main stream (K draws, next epoch's order)
     ga = int(config.get("grad_accum", 1))
-    if ga == 1:
+    prog = config.get("progress")
+    if ga == 1 and prog is None:  # the v1 path, unchanged
         loss = unroll_loss(model, f, y0, gt, valid, weights, config["cldice_iters"], config["loss_weights"],
                            feedback, config, sig_gen, parts)
         loss.backward()
         return loss.detach(), len(weights)
     if ga < 1 or f.shape[0] % ga:
         raise ValueError(f"grad_accum={ga} must be >= 1 and divide the batch size {f.shape[0]}")
-    total = 0.0
+    alpha = float(prog.get("alpha", 0.5)) if prog is not None else 0.0
+    cfg_unroll = {k: v for k, v in config.items() if k != "progress"}
+    iters, loss_w, total = config["cldice_iters"], config["loss_weights"], 0.0
     for c in range(ga):
         sl = slice(c * f.shape[0] // ga, (c + 1) * f.shape[0] // ga)
-        loss = unroll_loss(model, f[sl], y0[sl], gt[sl], valid[sl], weights, config["cldice_iters"],
-                           config["loss_weights"], feedback, config, sig_gen, parts) / ga
-        loss.backward()
-        total = total + loss.detach()
+        local = {} if parts is not None else None
+        lu = unroll_loss(model, f[sl], y0[sl], gt[sl], valid[sl], weights, iters, loss_w, feedback,
+                         cfg_unroll, sig_gen, local) * ((1 - alpha) / ga)
+        lu.backward()  # frees the unroll graph before the progress graph exists
+        _merge(parts, local or {}, (1 - alpha) / ga)
+        total = total + lu.detach()
+        if prog is not None:
+            lp = progress_loss(model, f[sl], y0[sl], gt[sl], valid[sl], iters, loss_w, int(prog.get("m", 6)),
+                               sig_gen, feedback, prog.get("force")) * (alpha / ga)
+            lp.backward()
+            _add(parts, "progress", lp)
+            total = total + lp.detach()
     return total, len(weights)
 
 
@@ -216,6 +290,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
         raise ValueError(f"config feedback must be one of {FEEDBACK}, got {feedback!r}")
+    check_signals(config)
     torch.manual_seed(config["seed"])
     gen = torch.Generator().manual_seed(config["seed"])
     sig_gen = torch.Generator().manual_seed(config["seed"] + SIG_SEED_OFFSET)  # training signals only

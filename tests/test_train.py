@@ -348,9 +348,32 @@ def test_defaults_are_bitwise_v1():
     assert base[0] == explicit[0] and base[1] == explicit[1] and torch.equal(base[2], explicit[2])
 
 
-def test_config_keys_cover_every_key_read():
-    assert set(ON) | set(V1) | {"feedback"} == set(train.CONFIG_KEYS)
+def _keys_read(path):
+    """String keys read as config[...] / cfg[...] / config.get(...) / cfg.get(...) in a source file."""
+    import ast
+    names, found = {"config", "cfg"}, set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load)
+                and isinstance(node.value, ast.Name) and node.value.id in names
+                and isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)):
+            found.add(node.slice.value)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+                and isinstance(node.func.value, ast.Name) and node.func.value.id in names
+                and node.args and isinstance(node.args[0], ast.Constant)):
+            found.add(node.args[0].value)
+    return found
+
+
+def test_config_keys_equal_the_keys_the_code_reads():
+    """CONFIG_KEYS is exactly what train.py and scripts/train_refiner.py read (parsed, not hand-listed)."""
+    from pathlib import Path
+    repo = Path(__file__).resolve().parents[1]
+    in_train = _keys_read(repo / "roadseg" / "train.py")
+    in_script = _keys_read(repo / "scripts" / "train_refiner.py")
+    assert {"edge_w", "progress", "grad_accum", "p_k6"} <= in_train  # the parser sees both forms
+    assert {"seed", "stress_fraction"} <= in_script
     assert isinstance(train.CONFIG_KEYS, frozenset)
+    assert in_train | in_script == train.CONFIG_KEYS
 
 
 def _changes(key, value=None):
@@ -551,3 +574,124 @@ def test_sig_gen_saved_and_restored_on_resume(tmp_path, monkeypatch):
     monkeypatch.setattr(signals, "corrupt_y0", spy)
     train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=4, resume=True)
     assert torch.equal(states[0], saved)
+
+
+class _StepSpy:
+    """Wraps model.step; records whether each step's output logits carry a graph."""
+
+    def __init__(self, model):
+        self.model, self.orig, self.grads = model, model.step, []
+        model.step = self
+
+    def __call__(self, *a):
+        z, y = self.orig(*a)
+        self.grads.append(y.requires_grad)
+        return z, y
+
+
+def _prog_setup():
+    from roadseg.losses import targets
+    torch.manual_seed(0)
+    f, lab, _ = batch()
+    model = build_refiner(8).train()
+    model.readout.weight.data.normal_(0, 0.05)
+    gt, valid = targets(lab)
+    return model, f, torch.randn(2, 1, 64, 64), gt, valid
+
+
+def test_progress_first_n_steps_have_no_grad():
+    """With grad enabled: the n warm-up steps carry no graph, the k scored steps do (drawn and forced)."""
+    model, f, y0, gt, valid = _prog_setup()
+    seed = next(s for s in range(100)
+                if int(torch.randint(0, 6, (1,), generator=torch.Generator().manual_seed(s))))
+    g = torch.Generator().manual_seed(seed)
+    n = int(torch.randint(0, 6, (1,), generator=g))
+    k = int(torch.randint(1, 6 - n + 1, (1,), generator=g))
+    spy = _StepSpy(model)
+    loss = train.progress_loss(model, f, y0, gt, valid, 3, (1.0, 1.0, 0.5), 6,
+                               torch.Generator().manual_seed(seed))
+    assert n >= 1 and spy.grads == [False] * n + [True] * k and loss.requires_grad
+    spy.grads.clear()
+    train.progress_loss(model, f, y0, gt, valid, 3, (1.0, 1.0, 0.5), 6, None, force=[2, 3])
+    assert spy.grads == [False, False, True, True, True]
+
+
+def test_progress_force_uses_given_draw_and_validates():
+    import pytest
+    model, f, y0, gt, valid = _prog_setup()
+    g = torch.Generator().manual_seed(0)
+    before = g.get_state()
+    spy = _StepSpy(model)
+    train.progress_loss(model, f, y0, gt, valid, 3, (1.0, 1.0, 0.5), 6, g, force=[0, 6])
+    assert spy.grads == [True] * 6 and torch.equal(g.get_state(), before)  # forced: nothing drawn
+    for bad in ([0, 7], [6, 1], [1, 0], [-1, 2], [1]):
+        with pytest.raises(ValueError, match="force"):
+            train.progress_loss(model, f, y0, gt, valid, 3, (1.0, 1.0, 0.5), 6, g, force=bad)
+
+
+def test_progress_backward_is_split_with_same_gradient(monkeypatch):
+    """The unroll graph is backpropagated (freed) before the progress graph is built; same gradient."""
+    from roadseg.losses import targets
+    prog = {"m": 6, "alpha": 0.5, "force": [0, 6]}
+    seen, orig = [], train.progress_loss
+
+    def spy(model, *a, **kw):
+        seen.append(any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters()))
+        return orig(model, *a, **kw)
+
+    monkeypatch.setattr(train, "progress_loss", spy)
+    loss, _, grads = one_batch({"progress": prog, "edge_w": 10.0})
+    assert seen == [True]
+    monkeypatch.setattr(train, "progress_loss", orig)
+    # reference: one combined backward through unroll_loss on the same inputs
+    torch.manual_seed(0)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    model = build_refiner(8).train()
+    model.readout.weight.data.normal_(0, 0.05)
+    f, lab, fold = batch()
+    y0 = train.oof_y0(heads, f, fold, lab.shape[-2:])
+    gt, valid = targets(lab)
+    w = train.pick_weights(torch.Generator().manual_seed(0), V1)
+    ref = train.unroll_loss(model, f, y0, gt, valid, w, 16, V1["loss_weights"],
+                            config={"progress": prog, "edge_w": 10.0},
+                            sig_gen=torch.Generator().manual_seed(1))
+    ref.backward()
+    ref_grads = torch.cat([p.grad.flatten() for p in model.parameters() if p.grad is not None])
+    assert abs(loss - ref.item()) < 1e-5 * abs(ref.item())
+    assert torch.allclose(grads, ref_grads, rtol=1e-4, atol=1e-7)
+
+
+def test_step0_shares_sum_to_one_under_grad_accum_and_progress(tmp_path):
+    import json
+    torch.manual_seed(0)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    cfg = {**V1, "edge_w": 10.0, "fixed_point_w": 0.2, "progress": {"m": 6, "alpha": 0.5}, "grad_accum": 2}
+    train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=1)
+    shares = json.loads((tmp_path / "loss_log.json").read_text())[0]["shares"]
+    assert set(shares) == {"step", "edge", "fixed_point", "progress"}
+    assert abs(sum(shares.values()) - 1) < 1e-5 and all(v > 0 for v in shares.values())
+
+
+def test_random_signals_require_sig_gen():
+    from roadseg.losses import targets
+    with pytest.raises(ValueError, match="sig_gen"):
+        train.pick_weights(torch.Generator().manual_seed(0), {**V1, "random_k": {"kmax": 6}})
+    model, f, y0, gt, valid = _prog_setup()
+    gt, valid = targets(batch()[1])
+    for extra in ({"progress": {"m": 6}}, {"answer_subset": {"pmax": 0.5}}):
+        with pytest.raises(ValueError, match="sig_gen"):
+            train.unroll_loss(model, f, y0, gt, valid, [0.5, 0.5], 3, (1.0, 1.0, 0.5), config=extra)
+
+
+@pytest.mark.parametrize("key,bad", [
+    ("progress", {"m": 6, "alhpa": 0.5}), ("grid_flip", {"q": 0.5}), ("y0_noise", {"pp": 1.0}),
+    ("feat_mask", {"blocks": 2}), ("answer_subset", {"p": 0.5}), ("random_k", {"k": 6}), ("random_k", {}),
+    ("progress", [6]),
+])
+def test_unknown_signal_subkeys_raise(key, bad, tmp_path):
+    with pytest.raises(ValueError, match=key):
+        one_batch({key: bad})
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    with pytest.raises(ValueError, match=key):
+        train.fit({**V1, key: bad}, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=1)
+    assert not list(tmp_path.rglob("*.safetensors"))
