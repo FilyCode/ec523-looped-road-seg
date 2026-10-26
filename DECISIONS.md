@@ -319,3 +319,29 @@ post-hoc hole filling (a change to the submitted predictor, not an honest model 
 
 **Revisit**: G3 (Nov 8).
 
+
+## D018 — v2 screen: one-change arms, seed staging and decision rules (2026-10-25)
+
+**Decision** (owner-approved 2026-10-25): test 38 one-change arms against `base` (v1 retrained from clean 893cffe,
+seeds 11–13, jobs 8280322–4); design `docs/superpowers/specs/2026-10-25-v2-screen-design.md`, plan
+`docs/superpowers/plans/2026-10-25-v2-screen.md`. Seed 11 first; an arm gets seeds 12 and 13 if its s11 dev score is
+≥ score(base_s11) − margin. With d_s = score(arm, s) − score(base, s): an addition **passes** if d_s > 0 on 3/3 seeds and
+is **confirmed** if the paired tile-bootstrap CI of A4 also excludes 0 on 3/3 (D013, D014); a simplification is
+**removable** if mean d_s ≥ −margin and no seed is below −2·margin. Margin 0.25 score points (half the main seed range
+49.16–49.71, dataset-specific), recomputed from base's own s11–s13 range before round 2. Wave 2 = base + passing
+additions − removable parts, retested under the same rules. Eval at K 0, 1, 2, 4, 8 and stress K4, dev only; at most 6
+jobs at once.
+
+**Why**: v1's weak points are measured (A4 − A1 ≈ 0, BoundaryIoU 0.073 with the pinhole lattice, empty first guess on
+rural tiles), and many candidate fixes exist (`docs/IMPROVEMENT_IDEAS.md`). One change at a time against a retrained
+control shows which earn their place; simplification arms keep the final model no larger than it needs to be. The seed
+rule follows D014 (s11 is the best main seed). D017 assumed the staff encoder forces a retrain; under D002 the switch
+is optional, so screen results on the stand-in y0 are not discarded by default.
+
+**Alternatives**: a factorial design (too many runs for the interactions it would resolve); all 3 seeds at once
+(owner chose staging); single-seed screening without the 3-seed rule (rejected by D014).
+
+**Best practice**: one-factor ablations against a re-run control with multiple seeds (Bouthillier et al., MLSys 2021,
+as in D014).
+
+**Revisit**: when base s11–s13 are evaluated (margin), and before wave 2.
