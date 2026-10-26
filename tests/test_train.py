@@ -4,7 +4,7 @@ import torch
 from PIL import Image
 from submission.model import build_refiner
 
-from roadseg import cache, data, train
+from roadseg import cache, data, signals, train
 from roadseg.encoders.dinov2 import H0Head
 
 
@@ -696,3 +696,77 @@ def test_unknown_signal_subkeys_raise(key, bad, tmp_path):
     with pytest.raises(ValueError, match=key):
         train.fit({**V1, key: bad}, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=1)
     assert not list(tmp_path.rglob("*.safetensors"))
+
+
+def flip_tileset(tmp_path, n=8):
+    """Asymmetric mask (road in the top-left block); clean cache 0, hflip cache 1, vflip cache 2."""
+    key = cache.CacheKey("toy", "0" * 64, "none")
+    m = np.zeros((16, 24), np.uint8)
+    m[0:8, :12] = 3
+    tiles = []
+    for i in range(n):
+        name = f"{i:03d}.png"
+        mask = tmp_path / "masks" / name
+        mask.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(m).save(mask)
+        t = data.Tile("train", "urban", name, mask, mask, "img-sha", "mask-sha")
+        for v, val in (("clean", 0), ("aug_hflip", 1), ("aug_vflip", 2)):
+            cache.write(cache.path_for(tmp_path / "feat", key, t, v), torch.full((2, 2, 2), val).half(), key,
+                        "img-sha")
+        tiles.append(t)
+    return train.TileSet(tiles, key, tmp_path / "feat", seed=0), torch.from_numpy(m)
+
+
+def test_flip_cache_labels_follow_the_cache_variant(tmp_path):
+    ts, m = flip_tileset(tmp_path)
+    ts.flip_p = 1.0
+    seen = set()
+    for ts.epoch in range(3):
+        for i in range(len(ts)):
+            f, lab, _ = ts[i]
+            v = int(f.float().mean())
+            seen.add(v)
+            assert v in (1, 2) and torch.equal(lab, signals.flip(m, v))  # same flip as the image
+    assert seen == {1, 2} and not torch.equal(signals.flip(m, 1), signals.flip(m, 2))
+
+
+def test_flip_cache_off_or_p0_is_v1_and_p_fraction_mixes(tmp_path):
+    ts, m = flip_tileset(tmp_path)
+    for p in (None, 0.0):
+        ts.flip_p = p
+        assert all(int(ts[i][0].float().mean()) == 0 and torch.equal(ts[i][1], m) for i in range(len(ts)))
+    ts.flip_p = 0.5
+    vals = [int(ts[i][0].float().mean()) for i in range(len(ts))]
+    assert 0 in vals and any(v > 0 for v in vals)
+
+
+def test_flip_cache_stress_sample_is_not_flipped(tmp_path):
+    ts, m = flip_tileset(tmp_path)
+    ts.stress_root, ts.stress_fraction, ts.flip_p = tmp_path / "stress", 1.0, 1.0
+    for t in ts.tiles:  # stress cache + image for every tile
+        img = ts.stress_root / "images" / f"{data.tile_id(t)}.png"
+        img.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(np.zeros((4, 6), np.uint8)).save(img)
+        path = cache.path_for(tmp_path / "feat", ts.key, t, "stress1001")
+        cache.write(path, torch.full((2, 2, 2), 7).half(), ts.key, data.sha256(img))
+    assert all(int(ts[i][0].float().mean()) == 7 and torch.equal(ts[i][1], m) for i in range(len(ts)))
+
+
+def test_flip_cache_aux_targets_come_from_flipped_labels(tmp_path):
+    from roadseg.aux import targets_from_labels
+    ts, m = flip_tileset(tmp_path)
+    ts.flip_p, ts.aux = 1.0, True
+    f, lab, _, tg = ts[0]
+    assert set(tg) == {"orient", "conn", "conn_valid"}
+    for k, v in targets_from_labels(lab.numpy()).items():
+        assert torch.equal(tg[k], v)
+    raw = targets_from_labels(m.numpy())
+    assert any(not torch.equal(tg[k], raw[k]) for k in raw)  # flipped, not the raw mask
+
+
+def test_flip_cache_key_registered_and_validated():
+    assert "flip_cache" in train.CONFIG_KEYS
+    train.check_signals({"flip_cache": {"p": 0.5}})
+    for bad in ({"flip_cache": {}}, {"flip_cache": {"q": 1}}, {"flip_cache": 0.5}):
+        with pytest.raises(ValueError):
+            train.check_signals(bad)

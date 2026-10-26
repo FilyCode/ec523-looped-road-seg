@@ -27,7 +27,10 @@ CONFIG_KEYS = frozenset({
     "y0_noise", "answer_subset", "detach_y", "random_k", "progress", "fixed_point_w", "edge_w",
     "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
     "aux",  # sub-keys orient_w, conn_w (SIGNAL_SUBKEYS)
+    "flip_cache",  # sub-key p (SIGNAL_SUBKEYS): TileSet reads the aug_hflip / aug_vflip feature caches
 })
+# Feature-cache variant -> signals.flip type (the image is flipped before encoding; labels the same way).
+AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2}
 SIG_SEED_OFFSET = 1_000_003
 
 
@@ -40,9 +43,9 @@ SIGNAL_SUBKEYS = {
     "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset),
     "feat_mask": _kwargs_of(signals.mask_tokens), "random_k": frozenset({"kmax"}),
     "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p"}),
-    "aux": frozenset({"orient_w", "conn_w"}),
+    "aux": frozenset({"orient_w", "conn_w"}), "flip_cache": frozenset({"p"}),
 }
-REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}}
+REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"}}
 
 
 def check_signals(config):
@@ -70,6 +73,7 @@ class TileSet(torch.utils.data.Dataset):
         self.tiles, self.key, self.root = tiles, key, Path(feature_root)
         self.stress_root, self.stress_fraction, self.seed = stress_root, stress_fraction, seed
         self.epoch, self.aux = 0, aux
+        self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
 
     def __len__(self):
         return len(self.tiles)
@@ -80,10 +84,16 @@ class TileSet(torch.utils.data.Dataset):
         if self.stress_root is not None and rng.random() < self.stress_fraction:
             img = Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png"
             f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key, data.sha256(img))
+            flip_t = 0  # no flipped stress caches
         else:
-            f = cache.read(cache.path_for(self.root, self.key, t), self.key, t.image_sha256)
+            flip_t, variant = 0, "clean"
+            if self.flip_p is not None and rng.random() < self.flip_p:  # per-sample rng, not the loader gens
+                variant = rng.choice(sorted(AUG_VARIANTS))
+                flip_t = AUG_VARIANTS[variant]
+            f = cache.read(cache.path_for(self.root, self.key, t, variant), self.key, t.image_sha256)
         with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
             labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
+        labels = signals.flip(labels, flip_t)  # same transform the cached image went through
         if self.aux:  # from the final labels (any label transform must come before this line)
             return f, labels, data.fold_of(t), targets_from_labels(labels.numpy())
         return f, labels, data.fold_of(t)
@@ -334,6 +344,8 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         clip_params = lambda: [*model.parameters(), *heads.parameters()]  # noqa: E731
         if hasattr(train_set, "aux"):
             train_set.aux = True
+    if config.get("flip_cache") is not None and hasattr(train_set, "flip_p"):
+        train_set.flip_p = float(config["flip_cache"]["p"])
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
                                          num_workers=4, drop_last=True, generator=gen)
     if len(loader) == 0:
