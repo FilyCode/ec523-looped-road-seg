@@ -235,15 +235,21 @@ def write_manifest(path, rows, head=None):
     return _write_new_or_same(path, text)
 
 
-def task_line(manifest, index, head=None):
-    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config changed since or the
-    current git HEAD is not the one the manifest was made at."""
+def check_manifest_head(manifest, head=None):
+    """Lines of a manifest; ValueError unless the current git HEAD is the one it was made at."""
     lines = Path(manifest).read_text().splitlines()
     rec = lines[0].removeprefix("#git_head=") if lines and lines[0].startswith("#git_head=") else None
     now = head or git_head()
     if rec != now:
         raise ValueError(f"manifest {manifest} was made at HEAD {rec}, this checkout is at HEAD {now}: "
                          "run the array job from the worktree the manifest was made in")
+    return lines
+
+
+def task_line(manifest, index, head=None):
+    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config changed since or the
+    current git HEAD is not the one the manifest was made at."""
+    lines = check_manifest_head(manifest, head)
     rows = [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
     if not 1 <= index <= len(rows):
         raise IndexError(f"task {index} out of range: {manifest} has {len(rows)} rows")

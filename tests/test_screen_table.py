@@ -23,7 +23,7 @@ M = screen.margin()
     ("addition", [0.1, 0.2, 0.05], [U, U, U], V.NOT_EXCLUDED),
     ("addition", [0.1, 0.2, 0.0], [0.1, 0.1, 0.1], V.FAILS),         # d_s must be > 0
     ("addition", [0.1, -0.01, 0.3], [0.1, 0.1, 0.1], V.FAILS),
-    ("readout", [0.1, 0.2, 0.3], [0.1, 0.1, 0.1], V.CONFIRMED),
+    ("readout", [0.1, 0.2, 0.3], [0.1, 0.1, 0.1], V.NOT_EXCLUDED),  # ruling: never confirmed
     ("simplify", [0.0, -0.3, -0.2], [U, U, U], V.REMOVABLE),         # mean -0.167 >= -M, min -0.3 >= -2M
     ("simplify", [-0.25, -0.25, -0.25], [U, U, U], V.REMOVABLE),     # mean == -M passes
     ("simplify", [0.4, 0.4, -0.51], [U, U, U], V.FAILS),             # a seed below -2M
@@ -68,13 +68,16 @@ def put(runs, arm, seed, score, fill=None, ci=None, stale=False, with_boot=True)
     (ev / "pred_k4" / "run.json").write_text(json.dumps({"core_parameters": 1234}))
     if fill is not None:
         (ev / "fill16.json").write_text(json.dumps({
-            "checkpoint_sha256": "stale" if stale else sha, "score_fill16": fill,
-            "sets": {"ordinary_k4": {"raw": {"skeleton_precision": 0.8, "pred_over_true_skeleton": 3.0}}},
+            "checkpoint_sha256": "stale" if stale else sha, "score_fill16": fill, "limit": None,
+            "sets": {n: {"report_check": {"status": "ok"},
+                         "raw": {"skeleton_precision": 0.8, "pred_over_true_skeleton": 3.0}}
+                     for n in st.SET_NAMES},
             "road_free_k4": {"predicted_px_per_tile": 12.5}}))
     if ci is not None and with_boot:
         (ev / "bootstrap.json").write_text(json.dumps({
             "checkpoint_sha256": sha,
             "comparisons": [{"k_main": 4, "k_other": 4, "ci95": [ci, ci + 0.1],
+                             "other_checkpoint_sha256": f"base{seed}",
                              "other_eval_dir": str(runs / st.run_name("base", seed) / "eval_dev")}]}))
     return ev
 
@@ -149,7 +152,7 @@ def test_readout_verdict_uses_fill16_and_shows_both(tmp_path):
 def test_unreadable_fill16_makes_a_readout_incomplete(tmp_path):
     base = (49.0, 48.0, 47.0)
     rows = fixture(tmp_path / "a", {"icnr": [b + 1 for b in base]})
-    assert rows["icnr"]["verdict"] is V.CONFIRMED
+    assert rows["icnr"]["verdict"] is V.NOT_EXCLUDED  # readout: fill16 d_s > 0 on 3/3, never confirmed
     (tmp_path / "a" / st.run_name("icnr", 13) / "eval_dev" / "fill16.json").unlink()
     assert {r["arm"]: r for r in st.build_rows(tmp_path / "a")[1]}["icnr"]["verdict"] is V.INCOMPLETE
     # a fill16.json from another checkpoint is stale: unknown too
@@ -165,7 +168,7 @@ def test_render_header_placebo_and_incomplete_rows(tmp_path):
     fixture(tmp_path, arms)
     text = st.render(tmp_path, today="2026-01-01")
     assert "= 0.38." in text  # 3 addition arms with 3 seeds / 8
-    assert "placebo_draw: +0.100 / -0.200 / +0.300" in text
+    assert "placebo_draw: staff (+0.100 / -0.200 / +0.300), fill16 (" in text
     table1 = text.split("## 1. Verdicts")[1].split("## 2.")[0]
     lines = {ln.split("|")[1].strip(): ln for ln in table1.splitlines() if ln.startswith("| ")}
     assert "| incomplete |" in lines["dw7"] and "| unknown" in lines["dw7"].replace("none", "unknown")
@@ -313,3 +316,76 @@ def test_script_types_no_result_numbers():
             and not isinstance(n.value, bool)}
     assert floats == []
     assert ints <= {0, 1, 2, 3, 4, 7, 8, 16}, ints  # indices, [:7] sha, K, 1/8, fill px
+
+
+def test_readout_label_and_report_only_ci(tmp_path):
+    rows = fixture(tmp_path, {"icnr": [b + 1 for b in (49.0, 48.0, 47.0)]})
+    text = st.render(tmp_path, today="2026-01-01")
+    line = next(ln for ln in text.splitlines() if ln.startswith("| icnr |"))
+    assert "| not excluded (fill16) |" in line and "3/3 report-only" in line
+    assert rows["icnr"]["verdict"] is V.NOT_EXCLUDED
+
+
+def test_fill16_failing_its_check_or_limited_is_unknown(tmp_path):
+    base = (49.0, 48.0, 47.0)
+    fixture(tmp_path, {"gate": [b + 1 for b in base]})
+    p = tmp_path / st.run_name("gate", 11) / "eval_dev" / "fill16.json"
+    good = json.loads(p.read_text())
+    assert st.load_run(tmp_path, "gate", 11)["fill16"] == pytest.approx(49.7)
+    bad = json.loads(p.read_text())
+    bad["sets"]["stress_k4"]["report_check"]["status"] = "MISMATCH"
+    p.write_text(json.dumps(bad))
+    assert st.load_run(tmp_path, "gate", 11)["fill16"] is U
+    bad = {**good, "sets": {**good["sets"]}}
+    bad["sets"]["stress_k4"] = {"report_check": {"status": "skipped_limit"}}
+    p.write_text(json.dumps(bad))
+    assert st.load_run(tmp_path, "gate", 11)["fill16"] is U
+    p.write_text(json.dumps({**good, "limit": 24}))
+    assert st.load_run(tmp_path, "gate", 11)["fill16"] is U
+    p.write_text(json.dumps(good))
+    assert st.load_run(tmp_path, "gate", 11)["fill16"] == pytest.approx(49.7)
+
+
+def test_cli_mismatch_writes_mismatch_file_not_fill16_json(tmp_path):
+    ev, man = make_eval(tmp_path)
+    rep = json.loads((ev / "report.json").read_text())
+    rep["ordinary"]["4"]["overall"]["counts"]["valid"] += 1
+    (ev / "report.json").write_text(json.dumps(rep))
+    with pytest.raises(SystemExit) as e:
+        st.main(["fill16", "--eval-dir", str(ev), "--manifest", str(man)])
+    assert e.value.code == 1
+    assert (ev / "fill16.mismatch.json").exists() and not (ev / "fill16.json").exists()
+
+
+def test_bootstrap_of_another_base_checkpoint_is_unknown(tmp_path):
+    fixture(tmp_path, {"gate": [b + 1 for b in (49.0, 48.0, 47.0)]})
+    assert st.load_run(tmp_path, "gate", 11)["ci_lo"] == pytest.approx(0.01)
+    p = tmp_path / st.run_name("gate", 11) / "eval_dev" / "bootstrap.json"
+    j = json.loads(p.read_text())
+    j["comparisons"][0]["other_checkpoint_sha256"] = "other"
+    p.write_text(json.dumps(j))
+    assert st.load_run(tmp_path, "gate", 11)["ci_lo"] is U
+    del j["comparisons"][0]["other_checkpoint_sha256"]
+    p.write_text(json.dumps(j))
+    assert st.load_run(tmp_path, "gate", 11)["ci_lo"] is U
+
+
+def test_arm_dropped_at_s11_is_labelled(tmp_path):
+    base = (49.0, 48.0, 47.0)
+    rows = fixture(tmp_path, {"gate": [base[0] - 5, None, None], "axial": [base[0], None, None]})
+    assert rows["gate"]["gate"] is screen.Promotion.DROPPED
+    assert rows["axial"]["gate"] is screen.Promotion.PROMOTED
+    text = st.render(tmp_path, today="2026-01-01")
+    assert "| gate | addition | 11 |" in text and "| dropped at s11 |" in next(
+        ln for ln in text.splitlines() if ln.startswith("| gate |"))
+    assert "| incomplete |" in next(ln for ln in text.splitlines() if ln.startswith("| axial |"))
+
+
+def test_base_tasks_are_pinned_to_the_manifest_head(tmp_path):
+    cfgs = tmp_path / "cfg"
+    screen.make_configs(cfgs, ["gate"])
+    man = tmp_path / "m.tsv"
+    screen.write_manifest(man, screen.manifest_rows(cfgs, [11], ["gate"]), head="0" * 40)
+    for i in (1, 2, 3, 4):  # the manifest row and all three base tasks refuse another HEAD
+        with pytest.raises(ValueError, match="made at HEAD"):
+            st.task_of(man, i)

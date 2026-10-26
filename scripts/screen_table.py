@@ -92,6 +92,8 @@ def verdict(kind, d, ci_lo, margin):
     if kind in STAGES:
         if not all(x > 0 for x in d):
             return Verdict.FAILS
+        if kind == READOUT:  # ruling: the tile CI is on staff masks, the verdict on fill16: never confirmed
+            return Verdict.NOT_EXCLUDED
         # an unknown CI is not "excludes 0"
         return Verdict.CONFIRMED if all(known(c) and c > 0 for c in ci_lo) else Verdict.NOT_EXCLUDED
     raise ValueError(f"unknown kind {kind!r}")
@@ -197,7 +199,11 @@ def load_run(runs, arm, seed):
     ss, strata = read(ev / "strata.json")
     ps, p4 = read(ev / "pred_k4" / "run.json")
     ok = rs == "ok"
-    f_ok = fs == "ok" and ok and _sha_ok(report, f16)  # a stale artifact (other checkpoint) is unknown
+    # a stale artifact (other checkpoint), a --limit run or one failing its own report check is unknown
+    f_ok = (fs == "ok" and ok and _sha_ok(report, f16) and f16.get("limit") is None
+            and all(dig(f16, "sets", n, "report_check", "status") == "ok" for n in SET_NAMES))
+    base_sha = dig(read(Path(runs) / run_name(BASE, seed) / "eval_dev" / "report.json")[1],
+                   "checkpoint_sha256")
     b_ok = bs == "ok" and ok and _sha_ok(report, boot)
     s_ok = ss == "ok" and ok and _sha_ok(report, strata)
     score = _num(dig(report, "score")) if ok else UNKNOWN
@@ -218,7 +224,8 @@ def load_run(runs, arm, seed):
     if b_ok:
         base_dir = Path(runs) / run_name(BASE, seed) / "eval_dev"
         for c in boot.get("comparisons", []):
-            if (c.get("k_main"), c.get("k_other")) == (4, 4) and _same_dir(c.get("other_eval_dir"), base_dir):
+            if ((c.get("k_main"), c.get("k_other")) == (4, 4) and _same_dir(c.get("other_eval_dir"), base_dir)
+                    and base_sha is not None and c.get("other_checkpoint_sha256") == base_sha):
                 comp = c
     return {"present": ok and score != UNKNOWN, "report_state": rs, "score": score,
             "fill16": pick(f16, "score_fill16"),
@@ -246,7 +253,7 @@ def _mean(vals):
     return statistics.fmean(vals) if vals else UNKNOWN
 
 
-def arm_row(arm, kind, runs_by_seed, base_by_seed, margin):
+def arm_row(arm, kind, runs_by_seed, base_by_seed, margin, gate=None):
     """One table row (a dict of typed values) for an arm against the base runs of the same seeds."""
     d_staff = [_diff(runs_by_seed[s]["score"], base_by_seed[s]["score"]) for s in SEEDS]
     d_fill = [_diff(runs_by_seed[s]["fill16"], base_by_seed[s]["fill16"]) for s in SEEDS]
@@ -256,14 +263,18 @@ def arm_row(arm, kind, runs_by_seed, base_by_seed, margin):
     mean = {k: _mean([runs_by_seed[s][k] for s in SEEDS if runs_by_seed[s]["present"]])
             for k in ("a4_minus_a1", "biou4", "cldice4", "stress4", "skel_prec4", "skel_ratio4",
                       "recall_empty", "road_free_px", "params", "fill16")}
-    return {"arm": arm, "kind": kind, "seeds": [s for s in SEEDS if runs_by_seed[s]["present"]],
+    return {"arm": arm, "kind": kind, "gate": gate, "seeds": [s for s in SEEDS if runs_by_seed[s]["present"]],
             "d_staff": d_staff, "d_fill": d_fill, "d_rule": d_rule, "ci_lo": ci, "verdict": v, "mean": mean}
 
 
 def build_rows(runs, margin=None):
     margin = screen.margin() if margin is None else margin
     base = {s: load_run(runs, BASE, s) for s in SEEDS}
-    rows = [arm_row(a, screen.KINDS[a], {s: load_run(runs, a, s) for s in SEEDS}, base, margin)
+    try:
+        gates = {a: r.status for a, r in screen.promote(runs).items()}
+    except FileNotFoundError:  # a base seed has no scored report: no threshold, no gate status
+        gates = {}
+    rows = [arm_row(a, screen.KINDS[a], {s: load_run(runs, a, s) for s in SEEDS}, base, margin, gates.get(a))
             for a in screen.ARMS]
     return base, rows
 
@@ -291,6 +302,20 @@ def md_table(headers, rows):
     esc = lambda c: str(c).replace("|", "\\|")  # noqa: E731
     return "\n".join(["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
                      + ["| " + " | ".join(esc(c) for c in r) + " |" for r in rows])
+
+
+def verdict_label(row):
+    v = row["verdict"]
+    if v is Verdict.INCOMPLETE and row["gate"] is screen.Promotion.DROPPED and len(row["seeds"]) < len(SEEDS):
+        return "dropped at s11"
+    if v is Verdict.NOT_EXCLUDED and row["kind"] == READOUT:
+        return f"{v.value} (fill16)"
+    return v.value
+
+
+def ci_cell(row):
+    text = k_of(row["ci_lo"], lambda x: x > 0)
+    return text + " report-only" if row["kind"] == READOUT else text
 
 
 def render(runs, margin=None, today=None):
@@ -324,13 +349,18 @@ def render(runs, margin=None, today=None):
              "the fill16 "
              "d_s (staff score on masks with interior background holes <= 16 px filled); the staff "
              "d_s is shown "
-             "beside it. CIs are plain tile bootstraps, conditional on one training run per seed.", "",
+             "beside it. A readout arm cannot be confirmed (its tile CI is on staff masks, its verdict on "
+             "fill16): its best verdict is shown as `not excluded (fill16)` and its CI column is report-only "
+             "(marked `report-only`). `dropped at s11` = the arm failed the s11 promotion gate "
+             "(`scripts.screen.promote`) and has no seeds 12/13. CIs are plain tile bootstraps, "
+             "conditional on one training run per seed.", "",
              f"**Expected false passes** (a null arm passes with probability 1/8): {n_three} "
              f"addition and readout "
              f"arms with 3 seeds / 8 = {cell(n_three / 8, 2)}.", ""]
     if placebos:
-        parts += ["**Placebo d_s per seed (the measured null spread), staff / fill16:** " + "; ".join(
-            f"{r['arm']}: {per_seed(r['d_staff'])} / {per_seed(r['d_fill'])}" for r in placebos), ""]
+        parts += ["**Placebo d_s per seed 11 / 12 / 13 (the measured null spread):** " + "; ".join(
+            f"{r['arm']}: staff ({per_seed(r['d_staff'])}), fill16 ({per_seed(r['d_fill'])})"
+            for r in placebos), ""]
     parts += ["## 1. Verdicts", "",
               md_table(["arm", "kind", "seeds", "d_s staff (11/12/13)", "d_s fill16 (11/12/13)", "sign k/3",
                         "A4 CI excl. 0 k/3", "verdict", "A4-A1", "BoundaryIoU@4", "clDice@4", "stress A4",
@@ -338,7 +368,7 @@ def render(runs, margin=None, today=None):
                        [[r["arm"], r["kind"], ",".join(map(str, r["seeds"])) or "none",
                          per_seed(r["d_staff"]),
                          per_seed(r["d_fill"]), k_of(r["d_rule"], lambda x: x > 0),
-                         k_of(r["ci_lo"], lambda x: x > 0), r["verdict"].value,
+                         ci_cell(r), verdict_label(r),
                          cell(r["mean"]["a4_minus_a1"], 4, True), cell(r["mean"]["biou4"], 4),
                          cell(r["mean"]["cldice4"], 4), cell(r["mean"]["stress4"], 4),
                          cell(r["mean"]["params"], 0)] for r in rows]),
@@ -381,7 +411,8 @@ def render(runs, margin=None, today=None):
 
 def task_of(manifest, index):
     """('RUN SEED ARM') for array task `index`: manifest rows, then base seeds."""
-    n = sum(1 for ln in Path(manifest).read_text().splitlines() if ln.strip() and not ln.startswith("#"))
+    lines = screen.check_manifest_head(manifest)  # base tasks are pinned to the same HEAD
+    n = sum(1 for ln in lines if ln.strip() and not ln.startswith("#"))
     if index <= n:
         row = screen.task_line(manifest, index)
         return row["run"], row["seed"], row["arm"]
@@ -413,7 +444,8 @@ def main(argv=None):
         print("SCREEN_TABLE_DONE", a.doc, {"unknown": text.count(UNKNOWN.value)})
     elif a.cmd == "fill16":
         res, bad = fill16_run(a.eval_dir, a.manifest, a.workers, a.limit)
-        write_json(a.eval_dir / "fill16.json", res)
+        # a result failing its own report check goes to fill16.mismatch.json, which nothing reads
+        write_json(a.eval_dir / ("fill16.mismatch.json" if bad else "fill16.json"), res)
         print(f"FILL16_DONE {a.eval_dir} score_raw={res['score_raw']:.4f} "
               f"score_fill16={res['score_fill16']:.4f} "
               f"report={res['score_report']}")
