@@ -191,3 +191,12 @@ def test_run_eval_untied_refusals_create_no_out_dir(tmp_path, kwargs):
         run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",
                               tmp_path / "out", stress_seed=1002, device="cpu", loader=demo_loader, **kw)
     assert not (tmp_path / "out").exists()
+
+
+def test_builder_v2_uses_config():
+    cfg = {"variant": "v2", "model": {"d": 96, "depth": 1, "heads": 6, "window": 8, "n_global": 4},
+           "v2": {"gate": True}}
+    model = unrolled.builder(cfg, 5)()
+    assert type(model).__name__ == "V2Refiner" and model.d == 96
+    with pytest.raises(ValueError):  # unknown v2 key is refused when the model is built
+        unrolled.builder({**cfg, "v2": {"bogus": 1}}, 5)()

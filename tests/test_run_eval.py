@@ -189,3 +189,40 @@ def test_untied_stress_k_over_4_refused(tmp_path):
 
 def test_parse_ks_empty():
     assert run_eval.parse_ks("") == () and run_eval.parse_ks("0,1") == (0, 1)
+
+
+def _v2_run_json(tmp_path, v2=None):
+    cfg = {"variant": "v2", "model": {"d": 48, "depth": 1, "heads": 6, "window": 8, "n_global": 4},
+           "v2": v2 or {"gate": True}}
+    path = tmp_path / "train" / "run.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"config": cfg}))
+    return path, cfg
+
+
+def test_eval_v2_requires_train_run(tmp_path):
+    import pytest
+    demo = generate(tmp_path / "demo")
+    with pytest.raises(ValueError, match="train_run"):
+        run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",
+                              tmp_path / "out", stress_seed=1002, device="cpu", loader=demo_loader,
+                              variant="v2", train_run=None)
+    assert not (tmp_path / "out").exists()
+
+
+def test_eval_v2_builds_from_train_run(tmp_path):
+    import torch
+    from safetensors.torch import save_file
+
+    from roadseg.v2 import build_v2
+    demo = generate(tmp_path / "demo")
+    run_json, cfg = _v2_run_json(tmp_path)
+    torch.manual_seed(0)
+    save_file(build_v2(5, cfg["model"], cfg["v2"]).state_dict(), str(tmp_path / "m.safetensors"))
+    rep = run_eval.evaluate_all(tmp_path / "m.safetensors", demo / "model.safetensors",
+                                demo / "manifest.json", tmp_path / "out", stress_seed=1002, device="cpu",
+                                ks=(1, 2, 4), loader=demo_loader, variant="v2", train_run=str(run_json))
+    assert rep["variant"] == "v2" and rep["v2_options"] == {"gate": True}
+    assert rep["variant_code_sha256"] == run_eval.sha256(run_eval._bootstrap.REPO / "roadseg" / "v2.py")
+    assert set(rep["ordinary"]) == {"1", "2", "4"} and 0 <= rep["score"] <= 100
+    assert run_eval.DEFAULT_KS["v2"] == run_eval.DEFAULT_KS["looped"]
