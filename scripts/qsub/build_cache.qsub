@@ -13,6 +13,10 @@ export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 $PY env/check_env.py
 $PY scripts/save_encoder.py   # skips if active_encoder.ENCODER_FILE exists
-$PY scripts/build_cache.py --variant clean ${LIMIT:+--limit $LIMIT}
-[ -n "${LIMIT:-}" ] || $PY scripts/build_cache.py --variant stress1001   # smoke skips stress generation
+if [ -n "${VARIANT:-}" ]; then   # qsub -v VARIANT=aug_hflip|aug_vflip: only that Train-split cache
+    $PY scripts/build_cache.py --variant "$VARIANT" ${LIMIT:+--limit $LIMIT}
+else
+    $PY scripts/build_cache.py --variant clean ${LIMIT:+--limit $LIMIT}
+    [ -n "${LIMIT:-}" ] || $PY scripts/build_cache.py --variant stress1001   # smoke skips stress generation
+fi
 du -sh /projectnb/ec523kb/students/phitro/team_shared/features /projectnb/ec523kb/students/phitro/team_shared/stress
