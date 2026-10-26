@@ -11,9 +11,21 @@ import torch
 from PIL import Image
 from safetensors.torch import save_file
 
-from roadseg import cache, data
+from roadseg import cache, data, signals
 from roadseg.encoders.dinov2 import h0_logits
 from roadseg.losses import step_loss, targets
+
+# Every config key read by fit / unroll_loss / pick_weights / TileSet (via scripts/train_refiner.py).
+# Model keys ("model", "v2", "variant") are read by unrolled.builder, not here.
+CONFIG_KEYS = frozenset({
+    # v1
+    "seed", "ema_decay", "lr", "weight_decay", "batch_size", "epochs", "warmup_steps", "grad_clip",
+    "cldice_iters", "loss_weights", "step_weights", "step_weights_k6", "p_k6", "feedback", "stress_fraction",
+    # v2 screen training signals (each defaults to v1 behaviour)
+    "y0_noise", "answer_subset", "detach_y", "random_k", "progress", "fixed_point_w", "edge_w",
+    "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
+})
+SIG_SEED_OFFSET = 1_000_003
 
 
 class TileSet(torch.utils.data.Dataset):
@@ -38,8 +50,17 @@ class TileSet(torch.utils.data.Dataset):
         return f, labels, data.fold_of(t)
 
 
-def pick_weights(gen, config):
-    if float(torch.rand(1, generator=gen)) < config["p_k6"]:
+def pick_weights(gen, config, sig_gen=None):
+    """v1: K=6 weights with prob p_k6, else the K=4 weights. With config["random_k"] = {"kmax": n}:
+    K ~ U{1..n}, weights 1/K each, drawn from sig_gen; the main generator still makes its one draw, so
+    the data order is unchanged."""
+    u = float(torch.rand(1, generator=gen))
+    rk = config.get("random_k")
+    if rk is not None:
+        src = sig_gen if sig_gen is not None else gen
+        k = int(torch.randint(1, int(rk["kmax"]) + 1, (1,), generator=src))
+        return [1.0 / k] * k
+    if u < config["p_k6"]:
         return list(config["step_weights_k6"])
     return list(config["step_weights"])
 
@@ -54,17 +75,106 @@ def oof_y0(fold_heads, f, fold, out_hw):
 FEEDBACK = ("previous", "initial")
 
 
-def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previous"):
+def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previous", config=None,
+                sig_gen=None, parts=None):
     """feedback="previous": step t is fed step t-1's output (the contract). "initial": every step is
-    fed y0, state still carried (control 2c; the path of staff --ablation no-mask-feedback)."""
+    fed y0, state still carried (control 2c; the path of staff --ablation no-mask-feedback).
+
+    `config` (optional) switches on the training signals; with None or v1 keys only, this is the v1 loss:
+    detach_y (feed y.detach()), answer_subset (feed y with random blocks reset to y0), edge_w and
+    skel_recall_w (per weighted step, times that step's weight), fixed_point_w (GT fed as the answer must
+    stay GT) and progress (Bansal 2022 Alg. 1). `parts`, if a dict, receives each term's detached sum."""
     if feedback not in FEEDBACK:
         raise ValueError(f"feedback must be one of {FEEDBACK}, got {feedback!r}")
+    cfg = config or {}
+    detach_y, subset = bool(cfg.get("detach_y", False)), cfg.get("answer_subset")
+    edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
     state, y, total = model.initialize(f, y0), y0, 0.0
-    for w in weights:
-        state, y = model.step(f, state, y0 if feedback == "initial" else y)
+    for i, w in enumerate(weights):
+        y_in = y0 if feedback == "initial" else y
+        if detach_y:
+            y_in = y_in.detach()
+        if subset is not None and i > 0:
+            y_in = signals.answer_subset(y_in, y0, sig_gen, **subset)
+        state, y = model.step(f, state, y_in)
         if w:
-            total = total + w * step_loss(y, gt, valid, iters, loss_w)
+            term = step_loss(y, gt, valid, iters, loss_w)
+            _add(parts, "step", w * term)
+            if edge_w:
+                e = edge_w * signals.edge_loss(y, gt, valid)
+                _add(parts, "edge", w * e)
+                term = term + e
+            if skel_w:
+                sk = skel_w * signals.skel_recall_loss(y, gt, valid, iters)
+                _add(parts, "skel_recall", w * sk)
+                term = term + sk
+            total = total + w * term
+    fp_w = float(cfg.get("fixed_point_w", 0))
+    if fp_w:
+        _, y_fp = model.step(f, model.initialize(f, y0), 4 * (2 * gt - 1))
+        fp = fp_w * step_loss(y_fp, gt, valid, iters, loss_w)
+        _add(parts, "fixed_point", fp)
+        total = total + fp
+    prog = cfg.get("progress")
+    if prog is not None:
+        alpha = float(prog.get("alpha", 0.5))
+        lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback)
+        _add(parts, "progress", alpha * lp)
+        total = (1 - alpha) * total + alpha * lp
     return total
+
+
+def _add(parts, name, value):
+    if parts is not None:
+        parts[name] = parts.get(name, 0.0) + float(value.detach())
+
+
+def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous"):
+    """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
+    from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only."""
+    n = int(torch.randint(0, m, (1,), generator=gen))
+    k = int(torch.randint(1, m - n + 1, (1,), generator=gen))
+    with torch.set_grad_enabled(torch.is_grad_enabled() and n == 0):
+        state, y = model.initialize(f, y0), y0
+        for _ in range(n):
+            state, y = model.step(f, state, y0 if feedback == "initial" else y)
+    for _ in range(k):
+        state, y = model.step(f, state, y0 if feedback == "initial" else y)
+    return step_loss(y, gt, valid, iters, loss_w)
+
+
+def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None):
+    """One loader batch: input signals, y0, loss and backward (in grad_accum micro-batches).
+    Returns (detached loss, K). Order: grid_flip -> feat_mask -> oof_y0 -> y0_noise -> pick_weights."""
+    gf = config.get("grid_flip")
+    if gf is not None and float(torch.rand(1, generator=sig_gen)) < float(gf.get("p", 0.5)):
+        t = int(torch.randint(1, len(signals.FLIPS), (1,), generator=sig_gen))
+        f, lab = signals.flip(f, t), signals.flip(lab, t)
+    if config.get("feat_mask") is not None:
+        f = signals.mask_tokens(f, sig_gen, **config["feat_mask"])
+    y0 = oof_y0(fold_heads, f, fold, lab.shape[-2:])
+    gt, valid = targets(lab)
+    if config.get("y0_noise") is not None:
+        y0 = signals.corrupt_y0(y0, gt, sig_gen, **config["y0_noise"])
+    weights = pick_weights(gen, config, sig_gen)
+    if config.get("placebo_draw", False):
+        torch.rand(1, generator=gen)  # placebo: shifts the main stream (K draws, next epoch's order)
+    ga = int(config.get("grad_accum", 1))
+    if ga == 1:
+        loss = unroll_loss(model, f, y0, gt, valid, weights, config["cldice_iters"], config["loss_weights"],
+                           feedback, config, sig_gen, parts)
+        loss.backward()
+        return loss.detach(), len(weights)
+    if ga < 1 or f.shape[0] % ga:
+        raise ValueError(f"grad_accum={ga} must be >= 1 and divide the batch size {f.shape[0]}")
+    total = 0.0
+    for c in range(ga):
+        sl = slice(c * f.shape[0] // ga, (c + 1) * f.shape[0] // ga)
+        loss = unroll_loss(model, f[sl], y0[sl], gt[sl], valid[sl], weights, config["cldice_iters"],
+                           config["loss_weights"], feedback, config, sig_gen, parts) / ga
+        loss.backward()
+        total = total + loss.detach()
+    return total, len(weights)
 
 
 class EMA:
@@ -90,14 +200,14 @@ def _atomic(path, write):
     os.replace(tmp, path)
 
 
-def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch):
+def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen):
     for name, sd in (("refiner_ema", ema.state_dict()), ("last", model.state_dict())):
         _atomic(run_dir / f"{name}.safetensors",
                 lambda t, sd=sd: save_file({k: v.contiguous().cpu() for k, v in sd.items()}, str(t)))
     _atomic(run_dir / "loss_log.json", lambda t: t.write_text(json.dumps(log) + "\n"))
     state = {"step": step, "epoch": epoch, "model": model.state_dict(), "ema": ema.state_dict(),
              "opt": opt.state_dict(), "sched": sched.state_dict(), "gen": gen.get_state(),
-             "torch_rng": torch.get_rng_state(), "log": log}
+             "sig_gen": sig_gen.get_state(), "torch_rng": torch.get_rng_state(), "log": log}
     _atomic(run_dir / "resume.pt", lambda t: torch.save(state, t))
 
 
@@ -108,6 +218,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         raise ValueError(f"config feedback must be one of {FEEDBACK}, got {feedback!r}")
     torch.manual_seed(config["seed"])
     gen = torch.Generator().manual_seed(config["seed"])
+    sig_gen = torch.Generator().manual_seed(config["seed"] + SIG_SEED_OFFSET)  # training signals only
     model = build().to(device).train()
     ema = EMA(model, config["ema_decay"])
     opt = torch.optim.AdamW(model.parameters(), lr=config["lr"], weight_decay=config["weight_decay"])
@@ -127,6 +238,8 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         opt.load_state_dict(st["opt"])
         sched.load_state_dict(st["sched"])
         gen.set_state(st["gen"])
+        if "sig_gen" in st:  # resume.pt written before the v2 screen has none (no signal drew from it)
+            sig_gen.set_state(st["sig_gen"])
         torch.set_rng_state(st["torch_rng"])
         log, step, train_set.epoch = st["log"], st["step"], st["epoch"]
     t0 = time.time()
@@ -134,25 +247,23 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         loss = None
         for f, lab, fold in loader:
             f, lab = f.to(device).float(), lab.to(device)
-            y0 = oof_y0(fold_heads, f, fold, lab.shape[-2:])
-            gt, valid = targets(lab)
-            weights = pick_weights(gen, config)
-            loss = unroll_loss(model, f, y0, gt, valid, weights, config["cldice_iters"],
-                               config["loss_weights"], feedback)
-            k = len(weights)
             opt.zero_grad()
-            loss.backward()
+            parts = {} if step == 0 else None
+            loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback, parts)
             torch.nn.utils.clip_grad_norm_(model.parameters(), config["grad_clip"])
             opt.step()
             sched.step()
             ema.update(model)
             if step % 50 == 0:
-                log.append({"step": step, "k": k, "loss": loss.item()})
+                entry = {"step": step, "k": k, "loss": loss.item()}
+                if parts and set(parts) - {"step"}:  # share of each added term at step 0 (amendment D7)
+                    entry["shares"] = {n: v / max(abs(loss.item()), 1e-12) for n, v in parts.items()}
+                log.append(entry)
             step += 1
             if step >= total_steps:
                 break
         train_set.epoch += 1
-        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch)
+        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen)
         print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{total_steps} "
               f"loss={loss.item() if loss is not None else float('nan'):.4f} sec={time.time() - t0:.0f}",
               flush=True)

@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 from PIL import Image
 from submission.model import build_refiner
@@ -259,3 +260,294 @@ def test_fit_rejects_unknown_feedback(tmp_path):
     with pytest.raises(ValueError, match="feedback"):
         train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=1)
     assert not list(tmp_path.rglob("*.safetensors"))
+
+
+# ---- v2 screen training signals (Task 3) ---------------------------------------------------------------
+
+V1 = {"seed": 11, "step_weights": [0.2, 0.2, 0.1, 0.5], "step_weights_k6": [0.2, 0.2, 0.1, 0.4, 0.05, 0.05],
+      "p_k6": 0.1, "loss_weights": [1.0, 1.0, 0.5], "cldice_iters": 16, "batch_size": 2, "lr": 3e-4,
+      "weight_decay": 0.05, "epochs": 1, "warmup_steps": 2, "ema_decay": 0.999, "stress_fraction": 0.25,
+      "grad_clip": 1.0}
+
+# Every new key at a value that switches it on (p = 1 where the arm uses 0.5, so a single batch shows it).
+ON = {"y0_noise": {"p": 1.0}, "answer_subset": {"pmax": 1.0}, "detach_y": True, "random_k": {"kmax": 6},
+      "progress": {"m": 6, "alpha": 0.5}, "fixed_point_w": 0.2, "edge_w": 10.0, "skel_recall_w": 0.5,
+      "grid_flip": {"p": 1.0}, "feat_mask": {"p": 1.0}, "placebo_draw": True, "grad_accum": 2}
+DEFAULTS = {"detach_y": False, "fixed_point_w": 0, "edge_w": 0, "skel_recall_w": 0, "placebo_draw": False,
+            "grad_accum": 1}
+
+
+def v1_config():
+    import json
+    from pathlib import Path
+    cfg = json.loads((Path(__file__).resolve().parents[1] / "configs" / "refiner_v1.json").read_text())
+    return {**cfg, "batch_size": 2, "epochs": 1, "warmup_steps": 2}
+
+
+def test_v1_json_matches_test_defaults():
+    cfg = v1_config()
+    assert {k: cfg[k] for k in V1} == V1
+
+
+def test_v1_config_loss_unchanged(tmp_path):
+    """Pinned at 44da4d8 (before the training signals): fit on the v1 config, 6 steps on _Toy."""
+    import json
+    torch.manual_seed(0)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    train.fit(v1_config(), _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=6)
+    log = json.loads((tmp_path / "loss_log.json").read_text())
+    st = torch.load(tmp_path / "resume.pt", weights_only=False)
+    psum = sum(float(v.double().sum()) for v in st["model"].values() if v.is_floating_point())
+    assert log == [{"step": 0, "k": log[0]["k"], "loss": log[0]["loss"]}]  # no new log fields
+    assert abs(log[0]["loss"] - 2.2946081161499023) < 1e-6
+    assert abs(psum - 1544.350280252839) < 1e-6 * 1544
+
+
+def test_v1_unroll_loss_unchanged():
+    """Pinned at 44da4d8: unroll_loss on a fixed batch, weights from pick_weights with a fixed generator."""
+    from roadseg.losses import targets
+    torch.manual_seed(0)
+    f, lab = toy(2)
+    model = build_refiner(8).train()
+    model.readout.weight.data.normal_(0, 0.05)
+    h = [H0Head(8).eval() for _ in range(2)]
+    y0 = train.oof_y0(h, f.float(), torch.tensor([0, 1]), (64, 64))
+    gt, valid = targets(lab)
+    w = train.pick_weights(torch.Generator().manual_seed(3), v1_config())
+    loss = train.unroll_loss(model, f.float(), y0, gt, valid, w, 16, [1.0, 1.0, 0.5])
+    assert len(w) == 6 and abs(loss.item() - 3.4445626735687256) < 1e-6
+
+
+def batch(n=2):
+    """Asymmetric under both flips (unlike toy()): a horizontal and a vertical road, random features."""
+    g = torch.Generator().manual_seed(7)
+    lab = torch.ones(n, 64, 64, dtype=torch.uint8)
+    lab[:, 8:20, :] = 3
+    lab[:, :, 40:52] = 3
+    lab[:, 56:, :8] = 0  # an ignore corner
+    return torch.rand(n, 8, 4, 4, generator=g), lab, torch.tensor([0, 1])
+
+
+def one_batch(extra):
+    """(loss, K, grads) of forward_backward on batch() with fixed model, heads and generators."""
+    torch.manual_seed(0)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    model = build_refiner(8).train()
+    model.readout.weight.data.normal_(0, 0.05)
+    f, lab, fold = batch()
+    cfg = {**V1, **extra}
+    gen, sig = torch.Generator().manual_seed(0), torch.Generator().manual_seed(1)
+    loss, k = train.forward_backward(model, f, lab, fold, heads, cfg, gen, sig)
+    grads = torch.cat([p.grad.flatten() for p in model.parameters() if p.grad is not None])
+    return loss.item(), k, grads
+
+
+def test_defaults_are_bitwise_v1():
+    base = one_batch({})
+    explicit = one_batch(DEFAULTS)
+    assert base[0] == explicit[0] and base[1] == explicit[1] and torch.equal(base[2], explicit[2])
+
+
+def test_config_keys_cover_every_key_read():
+    assert set(ON) | set(V1) | {"feedback"} == set(train.CONFIG_KEYS)
+    assert isinstance(train.CONFIG_KEYS, frozenset)
+
+
+def _changes(key, value=None):
+    base = one_batch({})
+    got = one_batch({key: ON[key] if value is None else value})
+    assert got[0] == got[0] and torch.isfinite(got[2]).all()
+    return base, got
+
+
+def test_y0_noise_changes_loss():
+    base, got = _changes("y0_noise")
+    assert got[0] != base[0]
+
+
+def test_answer_subset_changes_loss():
+    base, got = _changes("answer_subset")
+    assert got[0] != base[0]
+
+
+def test_detach_y_changes_loss():
+    """Same forward value; only the gradient (hence every later loss) changes."""
+    base, got = _changes("detach_y")
+    assert got[0] == base[0] and not torch.equal(got[2], base[2])
+
+
+def test_random_k_changes_loss():
+    base, got = _changes("random_k")
+    assert got[0] != base[0]
+    cfg = {**V1, "random_k": {"kmax": 6}}
+    g, s = torch.Generator().manual_seed(0), torch.Generator().manual_seed(0)
+    ks = [train.pick_weights(g, cfg, s) for _ in range(600)]
+    assert {len(w) for w in ks} == set(range(1, 7))
+    assert all(abs(sum(w) - 1) < 1e-9 and len(set(w)) == 1 for w in ks)
+
+
+def test_progress_changes_loss():
+    base, got = _changes("progress")
+    assert got[0] != base[0]
+
+
+def test_progress_loss_is_bansal_alg1():
+    """n no-grad steps then k graded steps; only the last step is scored; alpha mixes the two losses."""
+    from roadseg.losses import step_loss, targets
+    torch.manual_seed(0)
+    f, lab, _ = batch()
+    model = build_refiner(8).train()
+    model.readout.weight.data.normal_(0, 0.05)
+    gt, valid = targets(lab)
+    y0 = torch.randn(2, 1, 64, 64)
+    g = torch.Generator().manual_seed(4)
+    n = int(torch.randint(0, 6, (1,), generator=g))
+    k = int(torch.randint(1, 6 - n + 1, (1,), generator=g))
+    with torch.no_grad():
+        z, y = model.initialize(f, y0), y0
+        for _ in range(n + k):
+            z, y = model.step(f, z, y)
+        want = step_loss(y, gt, valid, 3)
+        got = train.progress_loss(model, f, y0, gt, valid, 3, (1.0, 1.0, 0.5), 6,
+                                  torch.Generator().manual_seed(4))
+        unroll = train.unroll_loss(model, f, y0, gt, valid, [0.5, 0.5], 3, (1.0, 1.0, 0.5))
+        mixed = train.unroll_loss(model, f, y0, gt, valid, [0.5, 0.5], 3, (1.0, 1.0, 0.5),
+                                  config={"progress": {"m": 6, "alpha": 0.25}},
+                                  sig_gen=torch.Generator().manual_seed(4))
+    assert torch.allclose(got, want)
+    assert torch.allclose(mixed, 0.75 * unroll + 0.25 * want)
+
+
+def test_fixed_point_w_changes_loss():
+    base, got = _changes("fixed_point_w")
+    assert got[0] != base[0]
+
+
+def test_edge_w_changes_loss_and_logs_share(tmp_path):
+    import json
+    base, got = _changes("edge_w")
+    assert got[0] > base[0]
+    torch.manual_seed(0)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    train.fit({**V1, "edge_w": 10.0}, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=2)
+    shares = json.loads((tmp_path / "loss_log.json").read_text())[0]["shares"]
+    assert set(shares) == {"step", "edge"} and 0 < shares["edge"] < 1
+    assert abs(shares["step"] + shares["edge"] - 1) < 1e-5
+
+
+def test_skel_recall_w_changes_loss():
+    base, got = _changes("skel_recall_w")
+    assert got[0] > base[0]
+
+
+def test_grid_flip_changes_loss():
+    base, got = _changes("grid_flip")
+    assert got[0] != base[0]
+    _, none = _changes("grid_flip", {"p": 0.0})
+    assert none[0] == base[0]
+
+
+def test_feat_mask_changes_loss():
+    base, got = _changes("feat_mask")
+    assert got[0] != base[0]
+
+
+def test_grad_accum_changes_loss():
+    """Two micro-batches of 1: the batch-level BCE/clDice means differ from per-half means."""
+    base, got = _changes("grad_accum")
+    assert got[0] != base[0] and abs(got[0] - base[0]) < 0.2 * base[0]
+    assert not torch.equal(got[2], base[2])
+    with pytest.raises(ValueError, match="grad_accum"):
+        one_batch({"grad_accum": 3})
+
+
+def test_grad_accum_splits_into_micro_batches(monkeypatch):
+    sizes = []
+    orig = train.unroll_loss
+
+    def spy(model, f, *a, **kw):
+        sizes.append(f.shape[0])
+        return orig(model, f, *a, **kw)
+
+    monkeypatch.setattr(train, "unroll_loss", spy)
+    one_batch({"grad_accum": 2})
+    assert sizes == [1, 1]
+
+
+class _Indexed(torch.utils.data.Dataset):
+    """8 tiles; the third item is the tile index (oof_y0 only tests fold == 0), recorded by a spy."""
+    epoch = 0
+
+    def __init__(self):
+        g = torch.Generator().manual_seed(5)
+        self.f = torch.rand(8, 8, 4, 4, generator=g).half()
+        _, self.lab, _ = batch(8)
+
+    def __len__(self):
+        return 8
+
+    def __getitem__(self, i):
+        return self.f[i], self.lab[i], i
+
+
+def _fit_trace(run_dir, extra, steps=8):
+    """Per-step (tile indices, loss) of a 2-epoch fit (4 batches per epoch)."""
+    seen, orig = [], train.forward_backward
+
+    def spy(model, f, lab, fold, *a, **kw):
+        loss, k = orig(model, f, lab, fold, *a, **kw)
+        seen.append((fold.tolist(), loss.item()))
+        return loss, k
+
+    run_dir.mkdir()
+    train.forward_backward = spy
+    try:
+        torch.manual_seed(0)
+        heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+        train.fit({**V1, "p_k6": 0.0, **extra}, _Indexed(), heads, "cpu", run_dir, lambda: build_refiner(8),
+                  max_steps=steps)
+    finally:
+        train.forward_backward = orig
+    return seen
+
+
+@pytest.fixture(scope="module")
+def v1_trace(tmp_path_factory):
+    return _fit_trace(tmp_path_factory.mktemp("v1trace") / "run", {})
+
+
+def test_signals_leave_main_generator_and_batch_order_untouched(tmp_path, v1_trace):
+    """I1: a training arm with every signal on (except the placebo) loads v1's batches in v1's order."""
+    arm = {**ON, "y0_noise": {"p": 0.5}, "grid_flip": {"p": 0.5}, "feat_mask": {"p": 0.5}}
+    del arm["placebo_draw"]
+    got = _fit_trace(tmp_path / "arm", arm)
+    assert [b for b, _ in got] == [b for b, _ in v1_trace]
+    assert [x for _, x in got] != [x for _, x in v1_trace]
+    assert [b for b, _ in v1_trace[:4]] != [b for b, _ in v1_trace[4:]]  # reshuffled per epoch
+
+
+def test_placebo_draw_changes_loss(tmp_path, v1_trace):
+    """Extra main-generator draw per batch: epoch 1 identical (p_k6 = 0); epoch 2 order and loss differ."""
+    got = _fit_trace(tmp_path / "pl", {"placebo_draw": True})
+    assert got[:4] == v1_trace[:4]
+    assert [b for b, _ in got[4:]] != [b for b, _ in v1_trace[4:]]
+    assert [x for _, x in got[4:]] != [x for _, x in v1_trace[4:]]
+
+
+def test_sig_gen_saved_and_restored_on_resume(tmp_path, monkeypatch):
+    from roadseg import signals
+    cfg = {**V1, "y0_noise": {"p": 1.0}}
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=2)
+    saved = torch.load(tmp_path / "resume.pt", weights_only=False)["sig_gen"]
+    fresh = torch.Generator().manual_seed(cfg["seed"] + 1_000_003).get_state()
+    assert not torch.equal(saved, fresh)  # the signal drew from sig_gen
+    states, orig = [], signals.corrupt_y0
+
+    def spy(y0, gt, gen, **kw):
+        states.append(gen.get_state().clone())
+        return orig(y0, gt, gen, **kw)
+
+    monkeypatch.setattr(signals, "corrupt_y0", spy)
+    train.fit(cfg, _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=4, resume=True)
+    assert torch.equal(states[0], saved)
