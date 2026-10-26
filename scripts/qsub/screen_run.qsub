@@ -1,0 +1,57 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_screen
+#$ -l h_rt=08:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
+#$ -cwd
+# v2 screen array task (D018): task $SGE_TASK_ID = data row N of $MANIFEST (scripts/screen.py manifest).
+# Trains (train_refiner.py --config --name --seed; skipped iff run.json has metrics, --resume iff resume.pt
+# exists), then evaluates on dev at K 0,1,2,4,8 + stress K4 (skipped iff eval_dev/report.json exists; a partial
+# eval_dev is moved to eval_dev.partial.<epoch seconds>).
+# Submit from a pinned worktree at one clean commit (no commits there while jobs run):
+#   qsub -t 1-<N> -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_<tag>.tsv scripts/qsub/screen_run.qsub
+# Artifacts: $TEAM/runs/<run>/{run.json (with metrics), refiner_ema.safetensors, eval_dev/report.json};
+# log line SCREEN_DONE <arm> <seed> <run> score=<score>.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+: "${MANIFEST:?set MANIFEST}" "${SGE_TASK_ID:?submit as an array job (-t 1-N)}"
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "SCREEN_FAIL tracked files modified in $(pwd); run from a clean pinned worktree" >&2; exit 2
+fi
+echo "commit $(git rev-parse --short HEAD) task $SGE_TASK_ID manifest $MANIFEST"
+LINE=$($PY scripts/screen.py task-line --manifest "$MANIFEST" --index "$SGE_TASK_ID")
+read -r ARM SEED CFG RUN VARIANT <<< "$LINE"
+RUN_DIR=$TEAM/runs/$RUN
+echo "arm $ARM seed $SEED run $RUN variant $VARIANT config $CFG"
+
+ACTION=$($PY scripts/screen.py train-action "$RUN_DIR")
+case "$ACTION" in
+  skip) echo "train: skip ($RUN_DIR/run.json has metrics)" ;;
+  resume) echo "train: resume"
+          $PY scripts/train_refiner.py --config "$CFG" --name "$RUN" --seed "$SEED" --resume ;;
+  fresh) echo "train: fresh"
+         $PY scripts/train_refiner.py --config "$CFG" --name "$RUN" --seed "$SEED" ;;
+  *) echo "SCREEN_FAIL unknown train action '$ACTION'" >&2; exit 2 ;;
+esac
+# a clean exit is not enough: the run must now be finished and hold its checkpoint
+[ "$($PY scripts/screen.py train-action "$RUN_DIR")" = skip ] || { echo "SCREEN_FAIL $ARM: run.json lacks metrics" >&2; exit 3; }
+[ -s "$RUN_DIR/refiner_ema.safetensors" ] || { echo "SCREEN_FAIL $ARM: no refiner_ema.safetensors" >&2; exit 3; }
+
+EV=$($PY scripts/screen.py prep-eval "$RUN_DIR")
+if [ "$EV" = run ]; then
+  $PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" \
+    --manifest splits/manifests/dev.json --out "$RUN_DIR/eval_dev" --device cuda \
+    --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" --train-run "$RUN_DIR/run.json"
+else
+  echo "eval: skip ($RUN_DIR/eval_dev/report.json exists)"
+fi
+[ -s "$RUN_DIR/eval_dev/report.json" ] || { echo "SCREEN_FAIL $ARM: no eval_dev/report.json" >&2; exit 4; }
+SCORE=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$RUN_DIR/eval_dev/report.json")
+echo "SCREEN_DONE $ARM $SEED $RUN score=$SCORE"

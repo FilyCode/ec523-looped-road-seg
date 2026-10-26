@@ -1,0 +1,69 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_screen_smoke
+#$ -l h_rt=08:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# v2 screen smoke (plan Task 6 + amendments I7, M5). For every arm (default: all but flipcache):
+#   1. train_refiner.py --overfit 8 --max-steps 20 (batch 8) with the arm's real config -> v2smoke_<arm>_j<JOB_ID>
+#   2. peak probe: 2 steps with p_k6 = 1 and, with progress, the largest draw force=[0, m]
+#      -> v2smoke_<arm>_probe_j<JOB_ID>
+#   3. 4-tile dev eval (2 rural + 2 urban) at K 0,1,2,4,8 + stress K4 -> <run>/eval_smoke
+#   4. SMOKE_OK|SMOKE_FAIL <arm> peak_cuda_gib=.. probe_peak_cuda_gib=.. score=..
+# then (unless SKIP_M5=1) M5: v1 config, 120 overfit steps, here and in the 893cffe worktree; loss_log.json must
+# be equal -> M5_OK|M5_FAIL. Exit 0 iff every arm is SMOKE_OK and M5 (if run) is OK.
+# usage: qsub scripts/qsub/screen_smoke.qsub                                     (all arms but flipcache, + M5)
+#        qsub -v ARMS=flipcache,SKIP_M5=1 scripts/qsub/screen_smoke.qsub          (after the aug caches exist)
+# Run names carry the job id, so a re-run never collides with a finished run (runlog.start refuses those).
+set -uo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+BASE_WT=/projectnb/ec523kb/students/phitro/worktrees/v2-base-893cffe
+J=${JOB_ID:-local}
+SM=$TEAM/runs/screen/smoke_j$J
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+$PY scripts/screen.py make-configs > /dev/null || { echo "SMOKE_FAIL make-configs"; exit 2; }
+if [ -n "${ARMS:-}" ]; then LIST=$($PY scripts/screen.py list-arms --arms "$ARMS")
+else LIST=$($PY scripts/screen.py list-arms --exclude flipcache); fi
+[ -n "$LIST" ] || { echo "SMOKE_FAIL no arms"; exit 2; }
+$PY scripts/screen.py smoke-prep --out "$SM" --arms "$(echo "$LIST" | tr ' ' ,)" || { echo "SMOKE_FAIL smoke-prep"; exit 2; }
+FAIL=0; N=0
+for ARM in $LIST; do
+  N=$((N + 1))
+  CFG=$TEAM/runs/screen/cfg/$ARM.json
+  NAME=v2smoke_${ARM}_j$J; RUN=$TEAM/runs/$NAME; PROBE=v2smoke_${ARM}_probe_j$J
+  VARIANT=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["variant"])' "$CFG")
+  echo "=== $ARM ($VARIANT)"
+  $PY scripts/train_refiner.py --config "$CFG" --name "$NAME" --overfit 8 --max-steps 20 \
+    || echo "train failed: $ARM"
+  $PY scripts/train_refiner.py --config "$SM/${ARM}_probe.json" --name "$PROBE" --overfit 8 --max-steps 2 \
+    || echo "probe failed: $ARM"
+  if [ -s "$RUN/refiner_ema.safetensors" ]; then
+    $PY scripts/run_eval.py --checkpoint "$RUN/refiner_ema.safetensors" --manifest "$SM/smoke_dev4.json" \
+      --out "$RUN/eval_smoke" --device cuda --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" \
+      --train-run "$RUN/run.json" || echo "eval failed: $ARM"
+  fi
+  $PY scripts/screen.py smoke-check "$RUN" "$TEAM/runs/$PROBE" "$ARM" || FAIL=$((FAIL + 1))
+done
+echo "SMOKE_SUMMARY arms=$N failed=$FAIL"
+
+M5=0
+if [ "${SKIP_M5:-0}" != 1 ]; then
+  echo "=== M5: v1, 120 overfit steps, HEAD vs 893cffe ($BASE_WT)"
+  if [ "$(git -C "$BASE_WT" rev-parse --short HEAD)" != 893cffe ] || [ -n "$(git -C "$BASE_WT" status --porcelain --untracked-files=no)" ]; then
+    echo "M5_FAIL worktree $BASE_WT is not a clean 893cffe"; M5=1
+  else
+    $PY scripts/train_refiner.py --config configs/refiner_v1.json --name "v2smoke_m5_head_j$J" \
+      --overfit 8 --max-steps 120 || echo "M5 head run failed"
+    (cd "$BASE_WT" && $PY scripts/train_refiner.py --config configs/refiner_v1.json \
+      --name "v2smoke_m5_893cffe_j$J" --overfit 8 --max-steps 120) || echo "M5 893cffe run failed"
+    $PY scripts/screen.py compare-logs "$TEAM/runs/v2smoke_m5_head_j$J" "$TEAM/runs/v2smoke_m5_893cffe_j$J" || M5=1
+  fi
+fi
+[ "$FAIL" -eq 0 ] && [ "$M5" -eq 0 ]
