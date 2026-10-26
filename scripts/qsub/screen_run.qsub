@@ -49,7 +49,8 @@ EV=$($PY scripts/screen.py prep-eval "$RUN_DIR")
 if [ "$EV" = run ]; then
   $PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" \
     --manifest splits/manifests/dev.json --out "$RUN_DIR/eval_dev" --device cuda \
-    --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" --train-run "$RUN_DIR/run.json"
+    --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" --train-run "$RUN_DIR/run.json" \
+    --keep-probs ""  # screen reads only pred_*/masks; default 0,1,4 keeps ~15 GB per run
 else
   echo "eval: skip ($RUN_DIR/eval_dev/report.json exists)"
 fi

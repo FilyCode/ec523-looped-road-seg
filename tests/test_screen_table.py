@@ -65,7 +65,7 @@ def put(runs, arm, seed, score, fill=None, ci=None, stale=False, with_boot=True)
         "score": score, "checkpoint_sha256": sha,
         "ordinary": {"1": {"overall": {**block, "quality": 0.4}}, "4": {"overall": block}},
         "stress_by_k": {"4": {"overall": {**block, "quality": 0.45}}}}))
-    (ev / "pred_k4" / "run.json").write_text(json.dumps({"core_parameters": 1234}))
+    (ev / "pred_k4" / "run.json").write_text(json.dumps({"core_parameters": 1234, "parameters": 5678}))
     if fill is not None:
         (ev / "fill16.json").write_text(json.dumps({
             "checkpoint_sha256": "stale" if stale else sha, "score_fill16": fill, "limit": None,
@@ -174,6 +174,9 @@ def test_render_header_placebo_and_incomplete_rows(tmp_path):
     assert "| incomplete |" in lines["dw7"] and "| unknown" in lines["dw7"].replace("none", "unknown")
     assert "| confirmed |" in lines["gate"]
     assert set(screen.ARMS) <= set(lines)  # every arm has a row, evaluated or not
+    assert "| core params | total params |" in table1
+    tail = lines["gate"].replace(",", "").rstrip()
+    assert tail.endswith("| 1234 | 5678 |")
 
 
 def test_no_reports_every_arm_incomplete(tmp_path):

@@ -237,7 +237,8 @@ def load_run(runs, arm, seed):
             "recall_empty": recall,
             "road_free_px": pick(f16, "road_free_k4", "predicted_px_per_tile"),
             "ci_lo": _num(comp["ci95"][0]) if isinstance(comp, dict) else UNKNOWN,
-            "params": _num(dig(p4, "core_parameters")) if ps == "ok" else UNKNOWN}
+            "params": _num(dig(p4, "core_parameters")) if ps == "ok" else UNKNOWN,
+            "total_params": _num(dig(p4, "parameters")) if ps == "ok" else UNKNOWN}
 
 
 def _same_dir(a, b):
@@ -262,7 +263,7 @@ def arm_row(arm, kind, runs_by_seed, base_by_seed, margin, gate=None):
     v = verdict(kind, d_rule, ci, margin)
     mean = {k: _mean([runs_by_seed[s][k] for s in SEEDS if runs_by_seed[s]["present"]])
             for k in ("a4_minus_a1", "biou4", "cldice4", "stress4", "skel_prec4", "skel_ratio4",
-                      "recall_empty", "road_free_px", "params", "fill16")}
+                      "recall_empty", "road_free_px", "params", "total_params", "fill16")}
     return {"arm": arm, "kind": kind, "gate": gate, "seeds": [s for s in SEEDS if runs_by_seed[s]["present"]],
             "d_staff": d_staff, "d_fill": d_fill, "d_rule": d_rule, "ci_lo": ci, "verdict": v, "mean": mean}
 
@@ -364,19 +365,19 @@ def render(runs, margin=None, today=None):
     parts += ["## 1. Verdicts", "",
               md_table(["arm", "kind", "seeds", "d_s staff (11/12/13)", "d_s fill16 (11/12/13)", "sign k/3",
                         "A4 CI excl. 0 k/3", "verdict", "A4-A1", "BoundaryIoU@4", "clDice@4", "stress A4",
-                        "params"],
+                        "core params", "total params"],
                        [[r["arm"], r["kind"], ",".join(map(str, r["seeds"])) or "none",
                          per_seed(r["d_staff"]),
                          per_seed(r["d_fill"]), k_of(r["d_rule"], lambda x: x > 0),
                          ci_cell(r), verdict_label(r),
                          cell(r["mean"]["a4_minus_a1"], 4, True), cell(r["mean"]["biou4"], 4),
                          cell(r["mean"]["cldice4"], 4), cell(r["mean"]["stress4"], 4),
-                         cell(r["mean"]["params"], 0)] for r in rows]),
+                         cell(r["mean"]["params"], 0), cell(r["mean"]["total_params"], 0)] for r in rows]),
               "", "Sign k/3 counts the d_s that decides the verdict (fill16 for readout arms, staff "
               "otherwise). "
               "A4-A1, BoundaryIoU, clDice and stress A4 are means over the seeds with a scored "
-              "report; params = "
-              "core parameters from pred_k4/run.json.", "",
+              "report; core params = "
+              "core parameters, total params = all trainable parameters, both from pred_k4/run.json.", "",
               "## 2. D6 and D9 diagnostics (K4 ordinary; means over seeds with a scored report; "
               "report-only)", "",
               md_table(["arm", "fill16 score", "skeleton precision", "pred/true skeleton", "skeleton recall, "
@@ -398,7 +399,8 @@ def render(runs, margin=None, today=None):
                          per_seed([base[s]["recall_empty"] for s in SEEDS], 4, False)],
                         ["predicted road px per road-free tile",
                          per_seed([base[s]["road_free_px"] for s in SEEDS], 1, False)],
-                        ["params", per_seed([base[s]["params"] for s in SEEDS], 0, False)]]),
+                        ["core params", per_seed([base[s]["params"] for s in SEEDS], 0, False)],
+                        ["total params", per_seed([base[s]["total_params"] for s in SEEDS], 0, False)]]),
               "", "Artifacts per run (`<run>/eval_dev/`): report.json (scripts/run_eval.py), bootstrap.json "
               "(scripts/paired_bootstrap.py --compare <base eval_dev>:4:4), fill16.json "
               "(`scripts/screen_table.py fill16`), strata.json (scripts/strata.py), "

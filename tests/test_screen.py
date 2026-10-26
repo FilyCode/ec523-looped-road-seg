@@ -321,3 +321,12 @@ def test_task_line_refuses_other_head(tmp_path):
         screen.task_line(m, 1, head="b" * 40)
     assert screen.write_manifest(tmp_path / "n.tsv", rows).read_text().startswith(
         f"#git_head={screen.git_head()}\n")
+
+
+def test_screen_run_qsub_keeps_no_probabilities():
+    # F1: ~15 GB per run at run_eval's default --keep-probs 0,1,4; the screen reads only pred_*/masks
+    text = (screen.REPO / "scripts" / "qsub" / "screen_run.qsub").read_text()
+    call = text.split("scripts/run_eval.py")[1].split("else")[0]
+    assert '--keep-probs ""' in call
+    from scripts import run_eval
+    assert run_eval.parse_ks("") == ()  # empty means keep none
