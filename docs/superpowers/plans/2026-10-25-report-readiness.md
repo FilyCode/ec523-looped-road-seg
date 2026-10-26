@@ -23,14 +23,14 @@ Source: wave-end review of 2026-10-25. Findings files (config repo
 
 | # | Task | Owner | Status |
 |---|---|---|---|
-| T1 | Seed swap: main s12/s13 in place of s11 for main-vs-controls (paired_bootstrap) and E3 (contrast_bootstrap). Jobs 8278847–8278850 → `analysis_2026-10-25/`. E2 per seed: stress evals K0/1/2/4 for s12/s13 (GPU jobs 8278851/2 → `<run>/eval_dev_e2stress`), then stress_regions per seed | Claude | running |
-| T2 | Pinhole measurement on all 1112 dev tiles: raw vs filled (≤16 px and ≤256 px) A, IoU, clDice, skeleton P/R, BIoU, hole counts, offsets mod 16; all arms, K 0/1/2/4/8. New script + CPU job | Claude | open |
-| T3 | results_tables: seed-swap section; single-seed contrasts print "sign holds on k/3 main seeds", never a bare `significant=True`; E2 per-seed rows; blur contrast rows; H0′ row (point, labelled not staff-scored); NA row instead of a silent skip (lean F10). k_curve: quality-vs-seconds figure | Claude | open |
-| T4 | Unselected gallery (seeded random tiles, K0/1/4/8 panels) and a pinhole crop panel; method diagram figure drawn from the code (captions are the team's) | Claude | open |
-| T5 | REPORT_FACTS pass: arm table columns reach / train compute / step-1 loss weight; 2c reach; H0′; 189/436 empty-y0 rural tiles; A/B scores at K ≥ 2 out of regime; "quotable for midway" section; fix section names, B eval commit, k_curve description | Claude | open (after T1–T3) |
-| T6 | KNOWN_LIMITATIONS: correct stale rows (KL-003, -008, -017, -018, -022, -025, -077 and others in docs-sync B1–B13); add deferred rows from the triage | Claude | open |
-| T7 | TEAM_TODO refresh (stale eval path, "none is scored") | Claude | open |
-| T8 | PROJECT_STATE and DECISIONS updates (docs-sync C1–C5 text) | Claude drafts, owner approves | open |
+| T1 | Seed swap: main s12/s13 in place of s11 for main-vs-controls (paired_bootstrap) and E3 (contrast_bootstrap). Jobs 8278847–8278850 → `analysis_2026-10-25/`. E2 per seed: stress evals K0/1/2/4 for s12/s13 (GPU jobs 8278851/2 → `<run>/eval_dev_e2stress`), then stress_regions per seed | Claude | done (E2 s12/s13: jobs 8279529/8279530) |
+| T2 | Pinhole measurement on all 1112 dev tiles: raw vs filled (≤16 px and ≤256 px) A, IoU, clDice, skeleton P/R, BIoU, hole counts, offsets mod 16; all arms, K 0/1/2/4/8. New script + CPU job | Claude | done (`pinholes.json`, job 8278873; §5d) |
+| T3 | results_tables: seed-swap section; single-seed contrasts print "sign holds on k/3 main seeds", never a bare `significant=True`; E2 per-seed rows; blur contrast rows; H0′ row (point, labelled not staff-scored); NA row instead of a silent skip (lean F10). k_curve: quality-vs-seconds figure | Claude | done (PR #7, #10; E2 vs A/2c per-seed rows in the render PR) |
+| T4 | Unselected gallery (seeded random tiles, K0/1/4/8 panels) and a pinhole crop panel; method diagram figure drawn from the code (captions are the team's) | Claude | done (PR #9; captions are the team's) |
+| T5 | REPORT_FACTS pass: arm table columns reach / train compute / step-1 loss weight; 2c reach; H0′; 189/436 empty-y0 rural tiles; A/B scores at K ≥ 2 out of regime; "quotable for midway" section; fix section names, B eval commit, k_curve description | Claude | done (PR #8; §8b quotable list in the render PR) |
+| T6 | KNOWN_LIMITATIONS: correct stale rows (KL-003, -008, -017, -018, -022, -025, -077 and others in docs-sync B1–B13); add deferred rows from the triage | Claude | done (PR #8, #10; KL-095 updated in the render PR) |
+| T7 | TEAM_TODO refresh (stale eval path, "none is scored") | Claude | done |
+| T8 | PROJECT_STATE and DECISIONS updates (docs-sync C1–C5 text) | Claude drafts, owner approves | done (owner-approved, 25 Oct) |
 | T9 | Team items: experiments/*.md headers and dates, whether Outline H1 (global tokens) was retired for E1, contribution log, holdout decision (D003), merge order (#7 before #8) | team | open |
 
 ## Deferred (registered as KL rows in T6; trigger: the staff encoder on Nov 2 or G3 Nov 8)
