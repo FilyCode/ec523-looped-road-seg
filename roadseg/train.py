@@ -13,6 +13,7 @@ from PIL import Image
 from safetensors.torch import save_file
 
 from roadseg import cache, data, signals
+from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
 from roadseg.losses import step_loss, targets
 
@@ -25,6 +26,7 @@ CONFIG_KEYS = frozenset({
     # v2 screen training signals (each defaults to v1 behaviour)
     "y0_noise", "answer_subset", "detach_y", "random_k", "progress", "fixed_point_w", "edge_w",
     "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
+    "aux",  # sub-keys orient_w, conn_w (SIGNAL_SUBKEYS)
 })
 SIG_SEED_OFFSET = 1_000_003
 
@@ -38,8 +40,9 @@ SIGNAL_SUBKEYS = {
     "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset),
     "feat_mask": _kwargs_of(signals.mask_tokens), "random_k": frozenset({"kmax"}),
     "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p"}),
+    "aux": frozenset({"orient_w", "conn_w"}),
 }
-REQUIRED_SUBKEYS = {"random_k": {"kmax"}}
+REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}}
 
 
 def check_signals(config):
@@ -59,10 +62,14 @@ def check_signals(config):
 
 
 class TileSet(torch.utils.data.Dataset):
-    def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0):
+    """Items (features, labels, fold); with `aux` True, (features, labels, fold, aux targets), the targets
+    (roadseg.aux.targets_from_labels) computed from the returned labels. fit sets `aux` when config["aux"]
+    is set."""
+
+    def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False):
         self.tiles, self.key, self.root = tiles, key, Path(feature_root)
         self.stress_root, self.stress_fraction, self.seed = stress_root, stress_fraction, seed
-        self.epoch = 0
+        self.epoch, self.aux = 0, aux
 
     def __len__(self):
         return len(self.tiles)
@@ -77,6 +84,8 @@ class TileSet(torch.utils.data.Dataset):
             f = cache.read(cache.path_for(self.root, self.key, t), self.key, t.image_sha256)
         with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
             labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
+        if self.aux:  # from the final labels (any label transform must come before this line)
+            return f, labels, data.fold_of(t), targets_from_labels(labels.numpy())
         return f, labels, data.fold_of(t)
 
 
@@ -107,7 +116,7 @@ FEEDBACK = ("previous", "initial")
 
 
 def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previous", config=None,
-                sig_gen=None, parts=None):
+                sig_gen=None, parts=None, aux=None):
     """feedback="previous": step t is fed step t-1's output (the contract). "initial": every step is
     fed y0, state still carried (control 2c; the path of staff --ablation no-mask-feedback).
 
@@ -116,6 +125,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     skel_recall_w (per weighted step, times that step's weight), fixed_point_w (GT fed as the answer must
     stay GT) and progress (Bansal 2022 Alg. 1). `parts`, if a dict, receives each term's detached share of
     the returned total.
+
+    config["aux"] = {"orient_w", "conn_w"} needs `aux` = (AuxHeads, targets from roadseg.aux.batch_targets):
+    at every weighted step t the heads read the grid tokens of the step-t state and w_t * aux_loss is added
+    (part "aux"), like the edge term (so it is scaled by 1 - alpha under progress; not in L_prog or the
+    fixed-point step).
 
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
@@ -131,6 +145,9 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     if prog is not None:  # unroll terms go to a local dict, scaled by (1 - alpha) at the end
         outer, parts = parts, ({} if parts is not None else None)
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
+    aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
+    if aux_cfg is not None and aux is None:
+        raise ValueError("config aux is set; unroll_loss got aux=None (needs (heads, targets))")
     state, y, total = model.initialize(f, y0), y0, 0.0
     for i, w in enumerate(weights):
         y_in = y0 if feedback == "initial" else y
@@ -150,6 +167,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                 sk = skel_w * signals.skel_recall_loss(y, gt, valid, iters)
                 _add(parts, "skel_recall", w * sk)
                 term = term + sk
+            if aux_cfg is not None:
+                a = aux_loss(aux[0], state[:, :hw[0] * hw[1]], hw, aux[1], aux_cfg["orient_w"],
+                             aux_cfg["conn_w"])
+                _add(parts, "aux", w * a)
+                term = term + a
             total = total + w * term
     fp_w = float(cfg.get("fixed_point_w", 0))
     if fp_w:
@@ -200,9 +222,12 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
     return step_loss(y, gt, valid, iters, loss_w)
 
 
-def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None):
+def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None,
+                     aux=None):
     """One loader batch: input signals, y0, loss and backward (in grad_accum micro-batches).
     Returns (detached loss, K). Order: grid_flip -> feat_mask -> oof_y0 -> y0_noise -> pick_weights.
+    `aux` = (AuxHeads, targets) when config["aux"] is set; a grid_flip recomputes the targets (CPU) from the
+    flipped labels.
 
     With progress or grad_accum > 1, each micro-batch backpropagates (1 - alpha) * L_unroll / ga before the
     progress graph is built, then alpha * L_prog / ga: the gradient of the combined loss by linearity, with
@@ -213,6 +238,8 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     if gf is not None and float(torch.rand(1, generator=sig_gen)) < float(gf.get("p", 0.5)):
         t = int(torch.randint(1, len(signals.FLIPS), (1,), generator=sig_gen))
         f, lab = signals.flip(f, t), signals.flip(lab, t)
+        if aux is not None:
+            aux = (aux[0], {k: v.to(lab.device) for k, v in batch_targets(lab).items()})
     if config.get("feat_mask") is not None:
         f = signals.mask_tokens(f, sig_gen, **config["feat_mask"])
     y0 = oof_y0(fold_heads, f, fold, lab.shape[-2:])
@@ -226,7 +253,7 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     prog = config.get("progress")
     if ga == 1 and prog is None:  # the v1 path, unchanged
         loss = unroll_loss(model, f, y0, gt, valid, weights, config["cldice_iters"], config["loss_weights"],
-                           feedback, config, sig_gen, parts)
+                           feedback, config, sig_gen, parts, aux)
         loss.backward()
         return loss.detach(), len(weights)
     if ga < 1 or f.shape[0] % ga:
@@ -237,8 +264,9 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     for c in range(ga):
         sl = slice(c * f.shape[0] // ga, (c + 1) * f.shape[0] // ga)
         local = {} if parts is not None else None
+        aux_mb = None if aux is None else (aux[0], {k: v[sl] for k, v in aux[1].items()})
         lu = unroll_loss(model, f[sl], y0[sl], gt[sl], valid[sl], weights, iters, loss_w, feedback,
-                         cfg_unroll, sig_gen, local) * ((1 - alpha) / ga)
+                         cfg_unroll, sig_gen, local, aux_mb) * ((1 - alpha) / ga)
         lu.backward()  # frees the unroll graph before the progress graph exists
         _merge(parts, local or {}, (1 - alpha) / ga)
         total = total + lu.detach()
@@ -274,7 +302,7 @@ def _atomic(path, write):
     os.replace(tmp, path)
 
 
-def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen):
+def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen, aux_heads=None):
     for name, sd in (("refiner_ema", ema.state_dict()), ("last", model.state_dict())):
         _atomic(run_dir / f"{name}.safetensors",
                 lambda t, sd=sd: save_file({k: v.contiguous().cpu() for k, v in sd.items()}, str(t)))
@@ -282,6 +310,8 @@ def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen)
     state = {"step": step, "epoch": epoch, "model": model.state_dict(), "ema": ema.state_dict(),
              "opt": opt.state_dict(), "sched": sched.state_dict(), "gen": gen.get_state(),
              "sig_gen": sig_gen.get_state(), "torch_rng": torch.get_rng_state(), "log": log}
+    if aux_heads is not None:  # training-only heads: resume.pt only, never a model checkpoint
+        state["aux_heads"] = aux_heads.state_dict()
     _atomic(run_dir / "resume.pt", lambda t: torch.save(state, t))
 
 
@@ -297,6 +327,13 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     model = build().to(device).train()
     ema = EMA(model, config["ema_decay"])
     opt = torch.optim.AdamW(model.parameters(), lr=config["lr"], weight_decay=config["weight_decay"])
+    heads, clip_params = None, model.parameters
+    if config.get("aux") is not None:  # second param group of the same AdamW (same lr, schedule, decay)
+        heads = AuxHeads(model.d, conn=float(config["aux"]["conn_w"]) > 0).to(device).train()
+        opt.add_param_group({"params": list(heads.parameters())})
+        clip_params = lambda: [*model.parameters(), *heads.parameters()]  # noqa: E731
+        if hasattr(train_set, "aux"):
+            train_set.aux = True
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
                                          num_workers=4, drop_last=True, generator=gen)
     if len(loader) == 0:
@@ -308,6 +345,9 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     log, step = [], 0
     if resume and (run_dir / "resume.pt").exists():
         st = torch.load(run_dir / "resume.pt", map_location="cpu", weights_only=False)
+        if (heads is not None) != ("aux_heads" in st):
+            raise ValueError(f"cannot resume {run_dir}: config aux is {'set' if heads else 'unset'} but "
+                             f"resume.pt {'has' if 'aux_heads' in st else 'lacks'} aux heads")
         model.load_state_dict(st["model"])
         ema.shadow = {k: v.to(device) for k, v in st["ema"].items()}
         opt.load_state_dict(st["opt"])
@@ -316,16 +356,25 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         if "sig_gen" in st:  # resume.pt written before the v2 screen has none (no signal drew from it)
             sig_gen.set_state(st["sig_gen"])
         torch.set_rng_state(st["torch_rng"])
+        if heads is not None:
+            heads.load_state_dict(st["aux_heads"])
         log, step, train_set.epoch = st["log"], st["step"], st["epoch"]
     t0 = time.time()
     while step < total_steps:
         loss = None
-        for f, lab, fold in loader:
+        for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
+            aux = None
+            if heads is not None:
+                if not rest:
+                    raise ValueError("config aux is set but the dataset returns no aux targets "
+                                     "(TileSet(aux=True) returns them)")
+                aux = (heads, {k: v.to(device) for k, v in rest[0].items()})
             opt.zero_grad()
             parts = {} if step == 0 else None
-            loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback, parts)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), config["grad_clip"])
+            loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback, parts,
+                                       aux)
+            torch.nn.utils.clip_grad_norm_(clip_params(), config["grad_clip"])
             opt.step()
             sched.step()
             ema.update(model)
@@ -338,7 +387,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             if step >= total_steps:
                 break
         train_set.epoch += 1
-        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen)
+        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen, heads)
         print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{total_steps} "
               f"loss={loss.item() if loss is not None else float('nan'):.4f} sec={time.time() - t0:.0f}",
               flush=True)

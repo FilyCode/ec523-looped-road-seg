@@ -686,7 +686,8 @@ def test_random_signals_require_sig_gen():
 @pytest.mark.parametrize("key,bad", [
     ("progress", {"m": 6, "alhpa": 0.5}), ("grid_flip", {"q": 0.5}), ("y0_noise", {"pp": 1.0}),
     ("feat_mask", {"blocks": 2}), ("answer_subset", {"p": 0.5}), ("random_k", {"k": 6}), ("random_k", {}),
-    ("progress", [6]),
+    ("progress", [6]), ("aux", {"orient_w": 0.5}), ("aux", {"orient_w": 0.5, "conn_w": 0, "bins": 18}),
+    ("aux", 0.5),
 ])
 def test_unknown_signal_subkeys_raise(key, bad, tmp_path):
     with pytest.raises(ValueError, match=key):
