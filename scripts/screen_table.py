@@ -265,7 +265,34 @@ def arm_row(arm, kind, runs_by_seed, base_by_seed, margin, gate=None):
             for k in ("a4_minus_a1", "biou4", "cldice4", "stress4", "skel_prec4", "skel_ratio4",
                       "recall_empty", "road_free_px", "params", "total_params", "fill16")}
     return {"arm": arm, "kind": kind, "gate": gate, "seeds": [s for s in SEEDS if runs_by_seed[s]["present"]],
-            "d_staff": d_staff, "d_fill": d_fill, "d_rule": d_rule, "ci_lo": ci, "verdict": v, "mean": mean}
+            "d_staff": d_staff, "d_fill": d_fill, "d_rule": d_rule, "ci_lo": ci, "verdict": v, "mean": mean,
+            "staff": [runs_by_seed[s]["score"] for s in SEEDS],
+            "fill16": [runs_by_seed[s]["fill16"] for s in SEEDS]}
+
+
+def _stats(vals):
+    vals = [v for v in vals if known(v)]
+    return {"n": len(vals), "mean": statistics.fmean(vals) if vals else UNKNOWN,
+            "sd": statistics.stdev(vals) if len(vals) > 1 else UNKNOWN}
+
+
+def pooled_controls(base, rows):
+    """Exploratory (owner ruling 2026-10-28): base and placebo runs of every seed pooled as one control
+    sample, per score ("staff", "fill16"). Unpaired: a placebo changes the training draw, so its seed pairing
+    with base is weak."""
+    placebos = [r for r in rows if r["kind"] == "placebo"]
+    return {key: _stats([base[s][key if key == "fill16" else "score"] for s in SEEDS]
+                        + [v for r in placebos for v in r[key]])
+            for key in ("staff", "fill16")}
+
+
+def exploratory_delta(row, ctrl):
+    """Mean score of the arm's scored seeds minus the pooled control mean (fill16 for readout arms).
+    Report-only: never a verdict; UNKNOWN for placebos (they are controls) and arms without a value."""
+    if row["kind"] == "placebo":
+        return UNKNOWN
+    key = "fill16" if row["kind"] == READOUT else "staff"
+    return _diff(_mean(row[key]), ctrl[key]["mean"])
 
 
 def build_rows(runs, margin=None):
@@ -362,14 +389,22 @@ def render(runs, margin=None, today=None):
         parts += ["**Placebo d_s per seed 11 / 12 / 13 (the measured null spread):** " + "; ".join(
             f"{r['arm']}: staff ({per_seed(r['d_staff'])}), fill16 ({per_seed(r['d_fill'])})"
             for r in placebos), ""]
+    ctrl = pooled_controls(base, rows)
+    parts += ["**Pooled controls (exploratory, not a verdict; owner ruling 2026-10-28):** base and both "
+              "placebos, every seed, as one unpaired control sample: " + "; ".join(
+                  f"{k} n {c['n']}, mean {cell(c['mean'], 3)}, sd {cell(c['sd'], 3)}"
+                  for k, c in ctrl.items())
+              + ". The column `mean vs pooled controls` = the arm's mean score over its scored seeds minus "
+              "this mean (fill16 for readout arms). It checks whether a `fails` verdict comes from a lucky "
+              "base draw; the pre-registered verdict stays the decision.", ""]
     parts += ["## 1. Verdicts", "",
               md_table(["arm", "kind", "seeds", "d_s staff (11/12/13)", "d_s fill16 (11/12/13)", "sign k/3",
-                        "A4 CI excl. 0 k/3", "verdict", "A4-A1", "BoundaryIoU@4", "clDice@4", "stress A4",
-                        "core params", "total params"],
+                        "A4 CI excl. 0 k/3", "verdict", "mean vs pooled controls (exploratory)", "A4-A1",
+                        "BoundaryIoU@4", "clDice@4", "stress A4", "core params", "total params"],
                        [[r["arm"], r["kind"], ",".join(map(str, r["seeds"])) or "none",
                          per_seed(r["d_staff"]),
                          per_seed(r["d_fill"]), k_of(r["d_rule"], lambda x: x > 0),
-                         ci_cell(r), verdict_label(r),
+                         ci_cell(r), verdict_label(r), cell(exploratory_delta(r, ctrl), 3, True),
                          cell(r["mean"]["a4_minus_a1"], 4, True), cell(r["mean"]["biou4"], 4),
                          cell(r["mean"]["cldice4"], 4), cell(r["mean"]["stress4"], 4),
                          cell(r["mean"]["params"], 0), cell(r["mean"]["total_params"], 0)] for r in rows]),

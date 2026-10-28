@@ -392,3 +392,38 @@ def test_base_tasks_are_pinned_to_the_manifest_head(tmp_path):
     for i in (1, 2, 3, 4):  # the manifest row and all three base tasks refuse another HEAD
         with pytest.raises(ValueError, match="made at HEAD"):
             st.task_of(man, i)
+
+
+# --- exploratory pooled-control column (owner ruling 2026-10-28; never a verdict) --------------------------
+
+def test_pooled_controls_and_exploratory_delta(tmp_path):
+    base = (49.0, 48.0, 47.0)
+    rows = fixture(tmp_path, {"placebo_draw": [48.0, 47.0, None], "placebo_param": [47.0, 46.0, 45.0],
+                              "strip": [50.0, 49.0, 48.0], "smooth": [49.0, 48.0, 47.0]},
+                   fills={"placebo_draw": [47.0, 46.0, None], "placebo_param": [46.0, 45.0, 44.0],
+                          "strip": [49.0, 48.0, 47.0], "smooth": [50.0, 50.0, 50.0]})
+    base_runs, _ = st.build_rows(tmp_path)
+    ctrl = st.pooled_controls(base_runs, list(rows.values()))
+    staff = [*base, 48.0, 47.0, 47.0, 46.0, 45.0]  # 3 base + 2 placebo_draw + 3 placebo_param
+    assert ctrl["staff"]["n"] == 8 and ctrl["staff"]["mean"] == pytest.approx(sum(staff) / 8)
+    assert ctrl["fill16"]["n"] == 8
+    d = st.exploratory_delta(rows["strip"], ctrl)
+    assert d == pytest.approx(49.0 - sum(staff) / 8)  # addition: staff score
+    fill = [b - 0.3 for b in base] + [47.0, 46.0, 46.0, 45.0, 44.0]
+    assert st.exploratory_delta(rows["smooth"], ctrl) == pytest.approx(50.0 - sum(fill) / 8)  # readout arm
+    # placebos and the arms without a scored seed get no exploratory value
+    assert st.exploratory_delta(rows["placebo_param"], ctrl) is U
+    assert st.exploratory_delta(rows["gate"], ctrl) is U
+    # it never changes the pre-registered verdict
+    assert rows["strip"]["verdict"] is V.CONFIRMED
+
+
+def test_exploratory_column_rendered_and_labelled(tmp_path):
+    fixture(tmp_path, {"placebo_draw": [48.0, 47.0, 46.0], "strip": [50.0, 49.0, 48.0]})
+    text = st.render(tmp_path, today="2026-01-01")
+    assert "**Pooled controls (exploratory, not a verdict" in text
+    table1 = text.split("## 1. Verdicts")[1].split("## 2.")[0]
+    head = next(ln for ln in table1.splitlines() if ln.startswith("| arm"))
+    assert "| verdict | mean vs pooled controls (exploratory) |" in head
+    lines = {ln.split("|")[1].strip(): ln for ln in table1.splitlines() if ln.startswith("| ")}
+    assert "| confirmed | +1.500 |" in lines["strip"]  # mean(50,49,48) - mean(49,48,47,48,47,46) = 49 - 47.5
