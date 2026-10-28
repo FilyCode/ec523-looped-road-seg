@@ -368,3 +368,21 @@ as in D014).
 - If no addition passes, v1 ships (the readout fix question stays with D017).
 - Verdicts for y0 and readout arms hold for the stand-in encoder; if the team switches encoders (D002), they are
   re-screened.
+
+**D018 amendment 2 (2026-10-28, owner-approved before any wave-2 evaluation; wave-2 array 8314640 at f121516)**
+— wave 2 is leave-one-out from `kitchen` instead of "admit every passing addition":
+- Why: kitchen (8 changes) is the strongest arm on seeds 11/12 and the only one with A4 − A1 clearly above 0, while
+  some of its parts fail alone (edgeloss dropped at s11, progress negative at s11); a stack of single passers would
+  miss that interaction. Alternatives: passers only (the original rule; loses kitchen's gain), both side by side
+  (about 40 runs, more false passes). Plan: `docs/superpowers/plans/2026-10-28-wave2-loo.md`.
+- Arms (`scripts/screen.py` WAVE2): kitchen minus one part each (smooth, gate, mixffn, dw7, y0noise, progress, edge
+  loss, orientation head), `k_strip` (dw7 → strip; both pass alone, they are one option), `k_placebo`. Seeds 11–13;
+  reference = the screen's kitchen runs, same seed.
+- Rules, d = score(arm, s) − score(kitchen, s), staff score: a part **earns its place** if d < 0 on 3/3 seeds;
+  **removable** if mean d ≥ −0.25 and no seed below −0.5; otherwise **unclear** and kept. `k_strip` replaces dw7 if
+  d > 0 on 3/3. k_placebo has no verdict (null spread). A null part shows "earns" 1 time in 8.
+- Final recipe = kitchen − every removable part (+ strip if it passes). If it differs from kitchen it is trained on 3
+  seeds and must pass the removable rule against kitchen; then winner vs v1 once on holdout (D003), port (KL-100).
+- Exploratory, never a verdict (owner ruling 2026-10-28): `docs/SCREEN_RESULTS.md` shows each wave-1 arm's mean minus
+  the pooled controls (base + both placebos, every seed, unpaired), because all 4 placebo d_s known on 2026-10-28 were
+  negative (mean −0.35, n 4), which suggests a high base draw. Revisit trigger: the s13 placebos.
