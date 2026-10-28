@@ -335,3 +335,43 @@ def test_screen_run_qsub_keeps_no_probabilities():
     assert '--keep-probs ""' in call
     from scripts import run_eval
     assert run_eval.parse_ks("") == ()  # empty means keep none
+
+
+# --- wave 2: leave-one-out from kitchen (plan 2026-10-28-wave2-loo) --------------------------------------
+
+def test_wave2_arms_are_kitchen_with_one_change():
+    k = screen.make_config("kitchen")
+    assert set(screen.WAVE2) == set(screen.KINDS2) and len(screen.WAVE2) == 10
+    assert not set(screen.WAVE2) & set(screen.ARMS)
+    drops = {"k_nosmooth": ("v2", "smooth"), "k_nogate": ("v2", "gate"), "k_nomixffn": ("v2", "ffn"),
+             "k_nolocal": ("v2", "local"), "k_noy0noise": ("y0_noise",), "k_noprogress": ("progress",),
+             "k_noedge": ("edge_w",), "k_noorient": ("aux",)}
+    for arm, path in drops.items():
+        cfg = screen.make_config(arm)
+        assert screen.KINDS2[arm] == "loo"
+        want = json.loads(json.dumps(k))
+        node = want
+        for p in path[:-1]:
+            node = node[p]
+        del node[path[-1]]
+        want["name"] = f"v2s_{arm}"
+        assert cfg == want, arm
+    s = screen.make_config("k_strip")
+    assert s["v2"]["local"] == "strip" and screen.KINDS2["k_strip"] == "swap"
+    assert {**s, "v2": {**s["v2"], "local": "dw7"}, "name": "v2s_kitchen"} == k
+    p = screen.make_config("k_placebo")
+    assert p["placebo_draw"] is True and screen.KINDS2["k_placebo"] == "placebo"
+
+
+def test_wave2_not_in_default_selection_but_selectable(tmp_path):
+    assert screen._select() == list(screen.ARMS)
+    assert screen._select(["k_nogate", "kitchen"]) == ["k_nogate", "kitchen"]
+    screen.make_configs(tmp_path, arms=list(screen.WAVE2))
+    rows = screen.manifest_rows(tmp_path, [11], arms=list(screen.WAVE2))
+    assert [r["run"] for r in rows][:2] == ["v2s_k_nosmooth_s11", "v2s_k_nogate_s11"] and len(rows) == 10
+    assert {r["variant"] for r in rows} == {"v2"}
+
+
+def test_list_arms_wave2(capsys):
+    assert screen.main(["list-arms", "--wave", "2"]) == 0
+    assert capsys.readouterr().out.split() == list(screen.WAVE2)

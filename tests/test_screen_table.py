@@ -427,3 +427,41 @@ def test_exploratory_column_rendered_and_labelled(tmp_path):
     assert "| verdict | mean vs pooled controls (exploratory) |" in head
     lines = {ln.split("|")[1].strip(): ln for ln in table1.splitlines() if ln.startswith("| ")}
     assert "| confirmed | +1.500 |" in lines["strip"]  # mean(50,49,48) - mean(49,48,47,48,47,46) = 49 - 47.5
+
+
+# --- wave 2 section: d vs kitchen (proposed D018 amendment 2) --------------------------------------------
+
+W = st.Wave2Verdict
+
+
+@pytest.mark.parametrize("kind,d,want", [
+    ("loo", [-0.1, -0.2, -0.05], W.EARNS),          # removing lowers the score on 3/3
+    ("loo", [-0.1, 0.2, -0.3], W.REMOVABLE),        # mean -0.067 >= -M, min >= -2M
+    ("loo", [-0.6, 0.3, 0.3], W.UNCLEAR),           # a seed below -2M
+    ("loo", [-0.45, -0.45, 0.1], W.UNCLEAR),        # mean -0.267 below -M, not 3/3
+    ("loo", [-0.1, -0.1, 0.0], W.REMOVABLE),        # 0 is not < 0
+    ("swap", [0.1, 0.2, 0.3], W.REPLACES),
+    ("swap", [0.1, 0.2, 0.0], W.KEEP_DW7),
+    ("placebo", [1.0, -1.0, 0.0], W.PLACEBO),
+    ("loo", [-0.1, -0.1, U], W.INCOMPLETE),
+    ("swap", [0.1, 0.1], W.INCOMPLETE),
+])
+def test_wave2_verdicts(kind, d, want):
+    assert st.verdict_wave2(kind, d, M) is want
+
+
+def test_wave2_section_rendered(tmp_path):
+    base = (49.0, 48.0, 47.0)
+    kit = [50.0, 49.0, 48.0]
+    fixture(tmp_path, {"kitchen": kit})
+    for s, k in zip(st.SEEDS, kit, strict=True):
+        put(tmp_path, "k_nogate", s, k - 0.2)
+        put(tmp_path, "k_strip", s, k + 0.1)
+    text = st.render(tmp_path, today="2026-01-01")
+    sec = text.split("## 3. Wave 2")[1]
+    lines = {ln.split("|")[1].strip(): ln for ln in sec.splitlines() if ln.startswith("| ")}
+    assert set(screen.WAVE2) <= set(lines)
+    assert "-0.200 / -0.200 / -0.200" in lines["k_nogate"] and "| earns its place |" in lines["k_nogate"]
+    assert "| replaces dw7 |" in lines["k_strip"] and "| incomplete |" in lines["k_noedge"]
+    assert "kitchen (reference) score per seed 11 / 12 / 13: 50.000 / 49.000 / 48.000" in sec
+    assert base  # base is only the wave-1 reference

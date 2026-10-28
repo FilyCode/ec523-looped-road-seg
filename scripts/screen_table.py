@@ -99,6 +99,33 @@ def verdict(kind, d, ci_lo, margin):
     raise ValueError(f"unknown kind {kind!r}")
 
 
+class Wave2Verdict(enum.Enum):
+    """Proposed D018 amendment 2 (plan 2026-10-28-wave2-loo §3); d = score(arm, s) - score(kitchen, s)."""
+    EARNS = "earns its place"   # loo: removing the part lowers the score on 3/3 seeds
+    REMOVABLE = "removable"     # loo: mean d >= -margin and no seed below -2 margin
+    UNCLEAR = "unclear (kept)"  # loo: neither; the measured combination keeps the part
+    REPLACES = "replaces dw7"   # swap: d > 0 on 3/3 seeds
+    KEEP_DW7 = "dw7 stays"      # swap: otherwise
+    PLACEBO = "placebo"
+    INCOMPLETE = "incomplete"   # fewer than 3 seeds or an unreadable d
+
+
+def verdict_wave2(kind, d, margin):
+    if len(d) != len(SEEDS) or not all(known(x) for x in d):
+        return Wave2Verdict.INCOMPLETE
+    if kind == "placebo":
+        return Wave2Verdict.PLACEBO
+    if kind == "swap":
+        return Wave2Verdict.REPLACES if all(x > 0 for x in d) else Wave2Verdict.KEEP_DW7
+    if kind == "loo":
+        if all(x < 0 for x in d):
+            return Wave2Verdict.EARNS
+        if statistics.fmean(d) >= -margin and not any(x < -2 * margin for x in d):
+            return Wave2Verdict.REMOVABLE
+        return Wave2Verdict.UNCLEAR
+    raise ValueError(f"unknown wave-2 kind {kind!r}")
+
+
 # --- the fill16 job -------------------------------------------------------------------------------
 
 def _roadfree(mask_path, label_path):
@@ -295,6 +322,20 @@ def exploratory_delta(row, ctrl):
     return _diff(_mean(row[key]), ctrl[key]["mean"])
 
 
+def build_wave2(runs, margin):
+    """Wave-2 rows: each arm against kitchen of the same seed (the screen's kitchen runs)."""
+    ref = {s: load_run(runs, "kitchen", s) for s in SEEDS}
+    rows = []
+    for a, kind in screen.KINDS2.items():
+        by = {s: load_run(runs, a, s) for s in SEEDS}
+        d = [_diff(by[s]["score"], ref[s]["score"]) for s in SEEDS]
+        mean = {k: _mean([by[s][k] for s in SEEDS if by[s]["present"]])
+                for k in ("a4_minus_a1", "biou4", "cldice4", "stress4", "params")}
+        rows.append({"arm": a, "kind": kind, "seeds": [s for s in SEEDS if by[s]["present"]], "d": d,
+                     "verdict": verdict_wave2(kind, d, margin), "mean": mean})
+    return ref, rows
+
+
 def build_rows(runs, margin=None):
     margin = screen.margin() if margin is None else margin
     base = {s: load_run(runs, BASE, s) for s in SEEDS}
@@ -436,12 +477,32 @@ def render(runs, margin=None, today=None):
                          per_seed([base[s]["road_free_px"] for s in SEEDS], 1, False)],
                         ["core params", per_seed([base[s]["params"] for s in SEEDS], 0, False)],
                         ["total params", per_seed([base[s]["total_params"] for s in SEEDS], 0, False)]]),
-              "", "Artifacts per run (`<run>/eval_dev/`): report.json (scripts/run_eval.py), bootstrap.json "
+              "", *wave2_section(runs, margin),
+              "Artifacts per run (`<run>/eval_dev/`): report.json (scripts/run_eval.py), bootstrap.json "
               "(scripts/paired_bootstrap.py --compare <base eval_dev>:4:4), fill16.json "
               "(`scripts/screen_table.py fill16`), strata.json (scripts/strata.py), "
               "pred_k4/run.json; all written by "
               "`scripts/qsub/screen_boot.qsub`.", ""]
     return "\n".join(parts)
+
+
+def wave2_section(runs, margin):
+    ref, rows = build_wave2(runs, margin)
+    return ["## 3. Wave 2: leave-one-out from kitchen (proposed D018 amendment 2)", "",
+            "d = score(arm, s) - score(kitchen, s), staff score, same seed. **earns its place** = d < 0 on "
+            f"3/3 seeds; **removable** = mean d >= -{cell(margin, 2)} and no seed below "
+            f"-{cell(2 * margin, 2)}; **unclear (kept)** otherwise; k_strip **replaces dw7** if d > 0 "
+            "on 3/3. k_placebo's d is the null spread inside the combination. Plan: "
+            "docs/superpowers/plans/2026-10-28-wave2-loo.md.", "",
+            "kitchen (reference) score per seed 11 / 12 / 13: "
+            + per_seed([ref[s]["score"] for s in SEEDS], 3, False), "",
+            md_table(["arm", "kind", "seeds", "d vs kitchen (11/12/13)", "mean d", "verdict", "A4-A1",
+                      "BoundaryIoU@4", "clDice@4", "stress A4", "core params"],
+                     [[r["arm"], r["kind"], ",".join(map(str, r["seeds"])) or "none", per_seed(r["d"]),
+                       cell(_mean(r["d"]) if all(known(x) for x in r["d"]) else UNKNOWN, 3, True),
+                       r["verdict"].value, cell(r["mean"]["a4_minus_a1"], 4, True),
+                       cell(r["mean"]["biou4"], 4), cell(r["mean"]["cldice4"], 4),
+                       cell(r["mean"]["stress4"], 4), cell(r["mean"]["params"], 0)] for r in rows]), ""]
 
 
 # --- CLI ------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 promotion and smoke helpers.
 
 Subcommands:
-  make-configs [--out DIR]                   write <arm>.json (overrides deep-merged on refiner_v1.json) into
+  make-configs [--out DIR] [--wave 1|2]      write <arm>.json (overrides deep-merged on refiner_v1.json) into
                                              $TEAM/runs/screen/cfg/; refuses to change an existing file
   manifest --seeds 11[,12,13] --tag T [--arms a,b] [--exclude a,b]
                                              write $TEAM/runs/screen/manifest_<T>.tsv (a header line,
@@ -18,13 +18,15 @@ Subcommands:
                                              s11 score >= mean(base s11-s13 score) - margin(); a missing
                                              report (or a null score) is the state `missing`, never
                                              promoted or dropped
-  list-arms [--exclude a,b]                  print the arm names, space-separated
+  list-arms [--wave 1|2] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
   smoke-prep --out DIR [--arms a,b]          write <arm>_probe.json (p_k6 = 1, largest progress draw) and the
                                              4-tile dev manifest smoke_dev4.json
   smoke-check RUN_DIR PROBE_DIR ARM          print SMOKE_OK / SMOKE_FAIL <arm> with peak CUDA GiB
   compare-logs RUN_A RUN_B                   M5: loss_log.json equality (and EMA weight sha256)
 
-`base` (v1, trained from 893cffe by jobs 8280322-4) is never in ARMS or a manifest.
+`base` (v1, trained from 893cffe by jobs 8280322-4) is never in ARMS or a manifest. Wave 2 (plan
+docs/superpowers/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change each; its arms are picked
+by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection.
 """
 import argparse
 import copy
@@ -120,6 +122,36 @@ KINDS: dict[str, str] = {
 }
 
 
+
+
+def _without(over, *path):
+    """A deep copy of `over` with the key at `path` removed (a part left out of kitchen)."""
+    out = copy.deepcopy(over)
+    node = out
+    for p in path[:-1]:
+        node = node[p]
+    del node[path[-1]]
+    return out
+
+
+# Wave 2: leave-one-out from kitchen (each = the kitchen overrides with exactly one change).
+_K = ARMS["kitchen"]
+WAVE2: dict[str, dict] = {
+    "k_nosmooth": _without(_K, "v2", "smooth"),
+    "k_nogate": _without(_K, "v2", "gate"),
+    "k_nomixffn": _without(_K, "v2", "ffn"),
+    "k_nolocal": _without(_K, "v2", "local"),
+    "k_strip": {**_K, "v2": {**_K["v2"], "local": "strip"}},
+    "k_noy0noise": _without(_K, "y0_noise"),
+    "k_noprogress": _without(_K, "progress"),
+    "k_noedge": _without(_K, "edge_w"),
+    "k_noorient": _without(_K, "aux"),
+    "k_placebo": {**_K, "placebo_draw": True},
+}
+KINDS2: dict[str, str] = {**{a: "loo" for a in WAVE2}, "k_strip": "swap", "k_placebo": "placebo"}
+ALL_ARMS = {**ARMS, **WAVE2}
+
+
 def margin() -> float:
     """D018: promotion / removability margin in score points (fixed; amendment)."""
     return 0.25
@@ -136,15 +168,15 @@ def _merge(base, over):
 
 
 def variant_of(arm):
-    over = ARMS[arm]
+    over = ALL_ARMS[arm]
     return "v2" if ("model" in over or "v2" in over) else "looped"
 
 
 def make_config(arm):
     """The full training config of `arm`; ValueError if it would not train (unknown key, bad option)."""
-    if arm not in ARMS:
+    if arm not in ALL_ARMS:
         raise ValueError(f"unknown arm {arm!r}" + (" (base is never a screen arm)" if arm == BASE else ""))
-    cfg = _merge(json.loads(V1_CONFIG.read_text()), ARMS[arm])
+    cfg = _merge(json.loads(V1_CONFIG.read_text()), ALL_ARMS[arm])
     cfg["name"], cfg["variant"] = f"v2s_{arm}", variant_of(arm)
     unknown = set(cfg) - NON_TRAINING - train.CONFIG_KEYS
     if unknown:
@@ -187,7 +219,7 @@ def make_configs(out_dir, arms=None):
 
 
 def _select(arms=None, exclude=()):
-    """arms None = every arm; an empty list is refused (an empty --arms must never mean all)."""
+    """arms None = every wave-1 arm; an empty list is refused (an empty --arms must never mean all)."""
     if arms is not None and not list(arms):
         raise ValueError("empty arm list (omit --arms for all arms)")
     names = list(ARMS) if arms is None else list(arms)
@@ -195,7 +227,7 @@ def _select(arms=None, exclude=()):
     if dup:
         raise ValueError(f"duplicate arms {dup}")
     for a in [*names, *exclude]:
-        if a not in ARMS:
+        if a not in ALL_ARMS:
             raise ValueError(f"unknown arm {a!r}" + (" (base is never in a manifest)" if a == BASE else ""))
     return [a for a in names if a not in set(exclude)]
 
@@ -414,6 +446,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("make-configs")
     c.add_argument("--out", type=Path, default=SCREEN / "cfg")
+    c.add_argument("--wave", type=int, choices=(1, 2), default=1)
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
@@ -431,6 +464,7 @@ def main(argv=None):
     c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--names", action="store_true", help="print only the promoted arms, comma-separated")
     c = sub.add_parser("list-arms")
+    c.add_argument("--wave", type=int, choices=(1, 2), default=1)
     c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--exclude", default="")
     c = sub.add_parser("smoke-prep")
@@ -446,7 +480,7 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.cmd == "make-configs":
-        for path in make_configs(a.out):
+        for path in make_configs(a.out, list(WAVE2) if a.wave == 2 else None):
             print(path)
     elif a.cmd == "manifest":
         rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)], a.arms, _list(a.exclude))
@@ -479,7 +513,8 @@ def main(argv=None):
                 sc = "NA" if r.score is None else f"{r.score:.4f}"
                 print(f"{arm}\t{KINDS[arm]}\t{r.status.value}\t{r.score_status.value}\t{sc}")
     elif a.cmd == "list-arms":
-        print(" ".join(_select(a.arms, _list(a.exclude))))
+        arms = a.arms if a.arms is not None else (list(WAVE2) if a.wave == 2 else None)
+        print(" ".join(_select(arms, _list(a.exclude))))
     elif a.cmd == "smoke-prep":
         for arm in _select(a.arms):
             path = a.out / f"{arm}_probe.json"
