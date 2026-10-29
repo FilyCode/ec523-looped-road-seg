@@ -61,6 +61,11 @@ LIMITATION = ("descriptive counts, no bootstrap: tile-level variability is not q
               "are not independent; read the matched sections, not the marginal width gap.")
 
 
+def _edges(bins):
+    """Bin edges for the JSON: the open upper edge is null, since staff write_json forbids inf."""
+    return [None if np.isinf(b) else float(b) for b in bins]
+
+
 def _names(bins, unit="px"):
     out = [f"<={bins[1]:g}{unit}"]
     out += [f"{bins[i]:g}-{bins[i + 1]:g}" for i in range(1, len(bins) - 2)]
@@ -80,6 +85,8 @@ def tile_stats(label_path):
         return None
     h, w = road.shape
     sk = skeletonize(road, method="zhang")
+    if not sk.any():                        # no centreline to measure; keeps median_w2 out of NaN
+        return None
     w2 = np.where(sk, 2.0 * distance_transform_edt(road), 0.0)
     yy, xx = np.mgrid[0:h, 0:w]
     d_edge = np.minimum(np.minimum(yy, h - 1 - yy), np.minimum(xx, w - 1 - xx))
@@ -234,8 +241,9 @@ def run(eval_dir, manifest, out_dir=None, probs=False, workers=4, n_review=N_REV
            "n_tiles_in_manifest": len(rows), "n_tiles_with_gt_road": len(kept),
            "n_empty_first_guess": int(flags.sum()),
            "n_empty_first_guess_without_gt_road": int(flags.sum() - miss.sum()),
-           "bins": {"width_w2": [float(b) for b in W_BINS], "border_distance": [float(b) for b in D_BINS],
-                    "road_area": [float(b) for b in A_BINS], "narrow_max": NARROW_MAX},
+           "bins": {"width_w2": _edges(W_BINS), "border_distance": _edges(D_BINS),
+                    "road_area": _edges(A_BINS), "narrow_max": NARROW_MAX,
+                    "note": "null is the open upper edge (staff write_json forbids inf)"},
            "groups": {
                "missed": marginal(missed_stats),
                "found": marginal([s for s, m in zip(kept, miss, strict=True) if not m])},

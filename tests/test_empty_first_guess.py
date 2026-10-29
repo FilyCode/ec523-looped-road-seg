@@ -180,6 +180,15 @@ def test_run_end_to_end_groups_and_drops_tiles_without_gt_road(tmp_path):
     assert "git_head" in res and res["limitation"]
 
 
+def test_result_survives_staff_write_json(tmp_path):
+    """Staff write_json sets allow_nan=False: no inf bin edge and no NaN may reach the output."""
+    manifest = _fake_eval(tmp_path)
+    res = efg.run(tmp_path / "eval", manifest, workers=1)
+    json.dumps(res, allow_nan=False)
+    assert res["bins"]["width_w2"][-1] is None and res["bins"]["road_area"][-1] is None
+    assert res["bins"]["width_w2"][:-1] == [0.0, 8.0, 16.0, 32.0, 64.0]
+
+
 def test_probs_section_is_skipped_not_failed_when_absent(tmp_path):
     manifest = _fake_eval(tmp_path)
     res = efg.run(tmp_path / "eval", manifest, probs=True, workers=1)
