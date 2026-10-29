@@ -422,3 +422,18 @@ wave-2 model (near the best; larger port). Holdout alternatives: midway model on
 `build_refiner` builds; `run_eval.check_checkpoint` refuses a checkpoint that does not fit its variant. Verified:
 staff-loader dev re-evaluation reproduces the screen score exactly (job 8324848); suite 559 passed, staff suite OK,
 hand-in dry run OK (job 8324847). Revisit: none for the midway; the final port replaces the recipe (KL-100).
+
+## D021 — Wave-3 verdicts against pooled controls; PR #12 before the midway; midway figures (2026-10-29)
+
+Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
+- **Wave-3 rules**: two placebo arms (`w3_placebo_draw`, `w3_placebo_param`) and verdicts against the pooled controls
+  (R + both placebos, seeds 11–13, n 9, unpaired); rules in `docs/superpowers/plans/2026-10-28-wave3.md` §3. Why:
+  placebos fell below their reference in the screen (5 of 6 d_s) and in wave 2 (3 of 3), so seed-paired d > 0 is a
+  moving bar (KL-104). Alternatives: D018 rules + a placebo column; "beat the one placebo on 3/3". Revisit: if the
+  pooled-control sd differs from the screen's (0.233, n 9) by more than 2x.
+- **PR #12** merges now (before the Nov 2 hand-in), after a full-suite job at 40a5807 (job 8338528) and a local
+  gitleaks scan; it supersedes the D019 "after wave 2" timing because main must hold the verified midway model.
+- **Wave 3** code and the 3 rotation caches start now; training runs start once the wave-2 recipe verdict (k_final vs
+  kitchen) fixes R.
+- **Midway figures** (facts only): K-curve v1 vs strip vs kitchen, screen overview, per-step diagnostics, and a model
+  architecture figure.
