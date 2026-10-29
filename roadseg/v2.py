@@ -17,13 +17,17 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
 - placebo_param: one unused zero parameter; draws one random number first, so the init stream shifts.
 
 The staff contract holds: every per-step layer used inside the loop that is not a readout or gate lives in
-`self.core`, which is called exactly once per step; no step index, no K, no randomness. The new layers live
-outside cli/submission/, so the staff source hash does not cover them.
+`self.core`, which is called exactly once per step; no step index, no K, no randomness. The local mixer
+(`LocalMix`, and the grid/token reshapes) is imported from cli/submission/v2.py, where the midway submission
+(local="strip") uses it; every other new layer lives here, outside the staff source hash.
 """
 from dataclasses import dataclass, fields
 
 import torch
 from submission.refiner import Block, Core, LoopRefiner, _attend
+from submission.v2 import LOCAL_KERNELS, LocalMix
+from submission.v2 import grid as _grid
+from submission.v2 import tokens as _tokens
 from torch import nn
 from torch.nn import functional as F
 
@@ -67,15 +71,6 @@ class V2Options:
         return self.ffn == "mlp" and self.local == "none" and not self.axial
 
 
-def _grid(a, n, hw):
-    """Grid tokens [B,N,C] -> [B,C,h,w]."""
-    return a[:, :n].transpose(1, 2).reshape(a.shape[0], -1, *hw)
-
-
-def _tokens(a):
-    return a.flatten(2).transpose(1, 2)
-
-
 class _MixFFN(nn.Module):
     """Linear(d,4d) -> depthwise 3x3 on grid tokens (global tokens pass through) -> GELU -> Linear(4d,d)."""
 
@@ -93,28 +88,7 @@ class _MixFFN(nn.Module):
         return self.fc2(self.act(x))
 
 
-class _LocalMix(nn.Module):
-    """t <- t + Linear(DW(LayerNorm(t))) on grid tokens; DW = depthwise 7x7, or 1x15 + 15x1.
-
-    The output Linear is zero-init, so the block starts as the identity."""
-
-    def __init__(self, d, kind):
-        super().__init__()
-        self.norm = nn.LayerNorm(d)
-        if kind == "dw7":
-            convs = [nn.Conv2d(d, d, 7, padding=3, groups=d)]
-        else:
-            convs = [nn.Conv2d(d, d, (1, 15), padding=(0, 7), groups=d),
-                     nn.Conv2d(d, d, (15, 1), padding=(7, 0), groups=d)]
-        self.dw = nn.ModuleList(convs)
-        self.out = nn.Linear(d, d)
-        nn.init.zeros_(self.out.weight)
-        nn.init.zeros_(self.out.bias)
-
-    def forward(self, t, hw):
-        a = _grid(self.norm(t), t.shape[1], hw)
-        a = sum(conv(a) for conv in self.dw)
-        return t + self.out(_tokens(a))
+_LOCAL_KERNELS = {**LOCAL_KERNELS, "dw7": ((7, 7),)}  # "strip" (the midway submission): cli/submission/v2.py
 
 
 class V2Block(Block):
@@ -123,7 +97,7 @@ class V2Block(Block):
     def __init__(self, d, heads, ws, shift, ffn="mlp", local="none", axial=False):
         super().__init__(d, heads, ws, shift)
         self.axial = axial
-        self.local = _LocalMix(d, local) if local != "none" else None
+        self.local = LocalMix(d, _LOCAL_KERNELS[local]) if local != "none" else None
         if ffn == "mixffn":
             self.mlp = _MixFFN(d)
         if axial:  # no windows: drop the window bias, add the column-attention sublayer
