@@ -203,20 +203,30 @@ Must not quote:
 - readout-arm staff d_s as the verdict (the hole-filled score decides; KL-094);
 - any verdict as encoder-independent: it holds for the stand-in encoder (KL-002, D018).
 
-## 8d. Midway submission model (team choice 2026-10-28)
+## 8d. Midway submission model (owner decision 2026-10-28, D020)
 
-- Submit refiner v1 as it is now: code `cli/submission/` (`model.py`, `refiner.py`; last change 031f119), weights
-  `$TEAM/runs/refiner_v1_s11/refiner_ema.safetensors`, copied to `cli/submission/model.safetensors` for hand-in
-  (weights stay out of git, D001).
-- The weights are the ones scored on dev: `sha256sum` of the file equals `checkpoint_sha256` in
-  `$TEAM/runs/refiner_v1_s11/eval_dev/report.json` (clean eval, `git_dirty` false). Its dev numbers: §1 and §2 of
-  `RESULTS_TABLES.md` (run `refiner_v1_s11`).
-- Why v1 and not a screen arm: it works through the unchanged staff runner, needs no port, and the screen and wave 2
-  are not finished; the final submission takes the wave-2 recipe (port: KL-100), and a staff-encoder switch (D002)
-  would retrain it.
+- Model: screen arm `strip`, seed 13 = refiner v1 plus a strip-convolution local mixer (depthwise 1×15 and 15×1)
+  before attention in every block. Chosen as good and robust but not the best arm: verdict `confirmed` in
+  `SCREEN_RESULTS.md` §1 (d_s > 0 and A4 CI > 0 on 3/3 seeds); seed 13 is its median seed. Kitchen and the
+  wave-2/3/4 recipes are kept for the December final.
+- Code: `cli/submission/model.py` (`RECIPE`, `build_refiner`) and `cli/submission/v2.py` (`LocalRefiner`), commits
+  ca3f301 and b478a82 (port, KL-100). Weights: `$TEAM/runs/v2s_strip_s13/refiner_ema.safetensors`, copied to
+  `cli/submission/model.safetensors` for hand-in (weights stay out of git, D001).
+- Checks (all from worktree `worktrees/port-b478a82`, clean):
+  - dev re-evaluation through the untouched staff loader (`run_eval.py --variant submission`, job 8324848):
+    `score` in `$TEAM/runs/v2s_strip_s13/eval_dev_submission/report.json` equals the screen's
+    `eval_dev/report.json` score exactly; same `checkpoint_sha256`;
+  - full test suite, staff suite and ruff (job 8324847, log `rs_suite_port.8324847.log`);
+  - hand-in dry run: `cli/` copied with the weights as `submission/model.safetensors`, staff suite OK, strict load
+    and one step OK (same job).
+- Dev numbers of the submitted model: `SCREEN_RESULTS.md` §1 row `strip` (d_s vs base per seed) and its run's
+  `report.json`; v1 numbers for comparison: `RESULTS_TABLES.md` §1–§2.
+- Holdout: not opened at the midway (owner, D020); it stays unopened for the December final.
+- Variant names after the port: `looped` = refiner v1 (training and evaluation; every earlier report labelled
+  `looped` is v1); `submission` = whatever `cli/submission/build_refiner` builds (now strip).
 - The submitted weights expect the stand-in DINOv2 features (768 channels, D002). Using the staff encoder is optional
-  (professor, D002); a switch means retraining (about one GPU day). How staff score a submission that brings its own
-  encoder is still to confirm with staff: their runner takes `--baseline <file>` (`cli/README.md`).
+  (professor, D002); a switch means retraining. How staff score a submission that brings its own encoder is still to
+  confirm with staff: their runner takes `--baseline <file>` (`cli/README.md`).
 
 ## 9. Limitations to state (register: `docs/KNOWN_LIMITATIONS.md`)
 

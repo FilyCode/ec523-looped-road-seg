@@ -406,3 +406,19 @@ Owner rulings of 2026-10-28 (interactive), each with the options shown to the ow
   v2s_kitchen_s11..13 and v2s_base_s11..12).
 - **PR #12** merges after wave 2, with the final tables, a last local gitleaks scan and a suite job. Alternatives:
   merge now (partial tables on main); keep open until the final (long-lived branch).
+
+## D020 — Midway model = strip s13; no holdout at the midway (2026-10-28)
+
+**Decision** (owner, interactive): the midway submission is screen arm `strip`, seed 13 (refiner v1 + strip local
+mixer), ported into `cli/submission/` (ca3f301, b478a82). Holdout is not opened at the midway; this supersedes the
+D019 holdout bullet (the v1 holdout job 8324044 was deleted before it started; no holdout output exists).
+
+**Why**: the owner wants a model that works well and is robust but is not the best one, leaving room for the
+December final. `strip` is `confirmed` on 3/3 seeds (D018) with the smallest seed spread among the confirmed arms;
+seed 13 is its median seed. Alternatives shown: dw7 (also confirmed, lower mean), keep v1 (no visible progress), a
+wave-2 model (near the best; larger port). Holdout alternatives: midway model only; both v1 and the midway model.
+
+**Consequences**: variant names change meaning safely: `looped` = refiner v1 everywhere, `submission` = whatever
+`build_refiner` builds; `run_eval.check_checkpoint` refuses a checkpoint that does not fit its variant. Verified:
+staff-loader dev re-evaluation reproduces the screen score exactly (job 8324848); suite 559 passed, staff suite OK,
+hand-in dry run OK (job 8324847). Revisit: none for the midway; the final port replaces the recipe (KL-100).

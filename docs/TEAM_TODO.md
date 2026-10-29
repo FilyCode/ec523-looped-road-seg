@@ -32,15 +32,15 @@ midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
 
 - [ ] **Tzu-tong:** run G2 from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with `G2_OK`
   (`docs/GETTING_STARTED.md` §6). Tick G2 in `PROJECT_STATE.md`.
-- [x] Holdout number for the midway: owner decided yes (D019); v1 holdout eval job 8324044, output
-  `$TEAM/runs/refiner_v1_s11/eval_holdout/report.json`. (Claude, 28 Oct)
+- [x] Holdout at the midway: no (owner, D020, superseding D019); holdout stays unopened for the December final.
 - [ ] Team: fill the Result sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from the generated tables.
 - [ ] Team: update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
   2138b35; E3 revised in 569d0da) — see KL-077.
 - [ ] Team: say whether Outline H1 (global tokens ablation) was replaced by E1.
-- [ ] Team: hand in refiner v1 as the midway model (team choice 2026-10-28): code `cli/submission/`, weights
-  `$TEAM/runs/refiner_v1_s11/refiner_ema.safetensors` copied to `cli/submission/model.safetensors` (not in git).
-  Facts and checks: `docs/REPORT_FACTS.md` §8d. Ask staff how a submission with its own encoder is scored.
+- [ ] Team: hand in the strip model as the midway model (owner decision 2026-10-28, D020): code `cli/submission/`
+  (from main once PR #12 is merged), weights `$TEAM/runs/v2s_strip_s13/refiner_ema.safetensors` copied to
+  `cli/submission/model.safetensors` (not in git). Facts and checks: `docs/REPORT_FACTS.md` §8d. Ask staff how a
+  submission with its own encoder is scored.
 - [ ] Team: contribution log (who did what), required at midway.
 - [ ] Team: midway text (question, method diagram, initial results, resource plan, ablations, risks,
   contributions). Claude supplies figures and tables only (course AI policy).
