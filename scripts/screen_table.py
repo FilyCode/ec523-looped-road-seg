@@ -20,6 +20,7 @@ Verdicts (typed, `Verdict`): see `verdict`. A value that cannot be read is `UNKN
 import argparse
 import datetime
 import enum
+import math
 import statistics
 import sys
 import time
@@ -129,6 +130,45 @@ def verdict_wave2(kind, d, margin):
             return Wave2Verdict.REMOVABLE
         return Wave2Verdict.UNCLEAR
     raise ValueError(f"unknown wave-2 kind {kind!r}")
+
+
+class Wave3Verdict(enum.Enum):
+    """Wave-3 verdicts against the pooled controls (plan 2026-10-28-wave3 §3, D021); C = their mean."""
+    NOT_EXCLUDED = "not excluded"  # addition/readout: every seed > C and m - C > margin
+    CONFIRMED = "confirmed"        # ... and m - C > 2 SE
+    REMOVABLE = "removable"        # simplify: m >= C - margin and no seed below C - 2 margin
+    FAILS = "fails"
+    INCOMPLETE = "incomplete"      # fewer than 3 arm seeds, an unreadable value, or fewer than 9 controls
+    PLACEBO = "placebo"            # a control: no verdict
+    IDENT = "ident"                # identification arm: reported, no verdict
+
+
+W3_PLACEBOS = ("w3_placebo_draw", "w3_placebo_param")
+N_CONTROLS = (1 + len(W3_PLACEBOS)) * len(SEEDS)  # W3_REF + both placebos, every seed
+
+
+def verdict_wave3(kind, vals, ctrl, margin):
+    """vals: the arm's score per seed (floats or UNKNOWN; fill16 for readout arms); ctrl: _stats of the pooled
+    controls on the same score. A judged kind (addition, readout, simplify) needs all N_CONTROLS control runs:
+    a partial control sample is never judged against."""
+    if len(vals) != len(SEEDS) or not all(known(x) for x in vals):
+        return Wave3Verdict.INCOMPLETE
+    if kind == "placebo":
+        return Wave3Verdict.PLACEBO
+    if kind == "ident":
+        return Wave3Verdict.IDENT
+    if ctrl["n"] != N_CONTROLS or not known(ctrl["sd"]):
+        return Wave3Verdict.INCOMPLETE
+    c, m = ctrl["mean"], statistics.fmean(vals)
+    if kind == SIMPLIFY:
+        ok = m >= c - margin and not any(x < c - 2 * margin for x in vals)
+        return Wave3Verdict.REMOVABLE if ok else Wave3Verdict.FAILS
+    if kind in STAGES:
+        if not (all(x > c for x in vals) and m - c > margin):
+            return Wave3Verdict.FAILS
+        se = math.sqrt(ctrl["sd"] ** 2 / ctrl["n"] + statistics.stdev(vals) ** 2 / len(vals))
+        return Wave3Verdict.CONFIRMED if m - c > 2 * se else Wave3Verdict.NOT_EXCLUDED
+    raise ValueError(f"unknown wave-3 kind {kind!r}")
 
 
 # --- the fill16 job -------------------------------------------------------------------------------
@@ -341,6 +381,35 @@ def build_wave2(runs, margin):
     return ref, rows
 
 
+def w3_key(kind):
+    """The score a wave-3 arm is judged on: fill16 for readout arms (D018), the staff score otherwise."""
+    return "fill16" if kind == READOUT else "score"
+
+
+def build_wave3(runs, margin):
+    """(reference runs, control stats per score key, rows) of wave 3. Controls = screen.W3_REF + both
+    placebos, every seed, unpaired; a run that cannot be read is left out of n, never counted as a number."""
+    ref = {s: load_run(runs, screen.W3_REF, s) for s in SEEDS}
+    by = {a: {s: load_run(runs, a, s) for s in SEEDS} for a in screen.WAVE3}
+    ctrl = {key: _stats([r[key] for r in ref.values()]
+                        + [by[a][s][key] for a in W3_PLACEBOS for s in SEEDS]) for key in ("score", "fill16")}
+    rows = []
+    for a, kind in screen.KINDS3.items():
+        key = w3_key(kind)
+        vals = [by[a][s][key] for s in SEEDS]
+        known_vals = [v for v in vals if known(v)]
+        m = statistics.fmean(known_vals) if known_vals else UNKNOWN
+        sd = statistics.stdev(known_vals) if len(known_vals) > 1 else UNKNOWN
+        se = (math.sqrt(ctrl[key]["sd"] ** 2 / ctrl[key]["n"] + sd ** 2 / len(known_vals))
+              if known(sd) and known(ctrl[key]["sd"]) else UNKNOWN)
+        rows.append({"arm": a, "kind": kind, "key": key, "seeds": [s for s in SEEDS if by[a][s]["present"]],
+                     "vals": vals, "m": m, "sd": sd, "se": se,
+                     "m_minus_c": _diff(m, ctrl[key]["mean"]),
+                     "d_ref": [_diff(by[a][s][key], ref[s][key]) for s in SEEDS],
+                     "verdict": verdict_wave3(kind, vals, ctrl[key], margin)})
+    return ref, ctrl, rows
+
+
 def build_rows(runs, margin=None):
     margin = screen.margin() if margin is None else margin
     base = {s: load_run(runs, BASE, s) for s in SEEDS}
@@ -482,7 +551,7 @@ def render(runs, margin=None, today=None):
                          per_seed([base[s]["road_free_px"] for s in SEEDS], 1, False)],
                         ["core params", per_seed([base[s]["params"] for s in SEEDS], 0, False)],
                         ["total params", per_seed([base[s]["total_params"] for s in SEEDS], 0, False)]]),
-              "", *wave2_section(runs, margin),
+              "", *wave2_section(runs, margin), *wave3_section(runs, margin),
               "Artifacts per run (`<run>/eval_dev/`): report.json (scripts/run_eval.py), bootstrap.json "
               "(scripts/paired_bootstrap.py --compare <base eval_dev>:4:4), fill16.json "
               "(`scripts/screen_table.py fill16`), strata.json (scripts/strata.py), "
@@ -508,6 +577,28 @@ def wave2_section(runs, margin):
                        r["verdict"].value, cell(r["mean"]["a4_minus_a1"], 4, True),
                        cell(r["mean"]["biou4"], 4), cell(r["mean"]["cldice4"], 4),
                        cell(r["mean"]["stress4"], 4), cell(r["mean"]["params"], 0)] for r in rows]), ""]
+
+
+def wave3_section(runs, margin):
+    ref, ctrl, rows = build_wave3(runs, margin)
+    head = [f"{key}: C {cell(c['mean'], 3)}, s_C {cell(c['sd'], 3)}, n_C {c['n']}"
+            for key, c in (("staff score", ctrl["score"]), ("fill16 score (readout arms)", ctrl["fill16"]))]
+    text = (f"Controls: {screen.W3_REF} + {' + '.join(W3_PLACEBOS)}, seeds 11 / 12 / 13 each, one unpaired "
+            f"sample (n up to {N_CONTROLS}). " + "; ".join(head) + ". m, s = the arm's mean and sd over its "
+            "seeds, SE = sqrt(s_C^2 / n_C + s^2 / n_arm). **not excluded** (additions and readout arms) = "
+            f"every seed > C and m - C > {cell(margin, 2)}; **confirmed** = also m - C > 2 SE; **removable** "
+            f"(simplify) = m >= C - {cell(margin, 2)} and no seed below C - {cell(2 * margin, 2)}; "
+            f"**incomplete** = fewer than 3 seeds or fewer than {N_CONTROLS} controls (never judged on a "
+            "partial control sample); ident arms carry no verdict. Readout arms use fill16 for the arm and "
+            "the controls. d vs ref (report-only) = the seed-paired score difference to "
+            f"{screen.W3_REF}. Plan: docs/superpowers/plans/2026-10-28-wave3.md.")
+    table = md_table(
+        ["arm", "kind", "seeds", "score per seed (11/12/13)", "m", "s", "SE", "m - C", "verdict",
+         "d vs ref (11/12/13, report-only)"],
+        [[r["arm"], r["kind"], ",".join(map(str, r["seeds"])) or "none", per_seed(r["vals"], 3, False),
+          cell(r["m"], 3), cell(r["sd"], 3), cell(r["se"], 3), cell(r["m_minus_c"], 3, True),
+          r["verdict"].value, per_seed(r["d_ref"])] for r in rows])
+    return ["## 4. Wave 3 (pooled controls, D021)", "", text, "", table, ""]
 
 
 # --- CLI ------------------------------------------------------------------------------------------

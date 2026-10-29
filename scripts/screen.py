@@ -3,9 +3,9 @@
 promotion and smoke helpers.
 
 Subcommands:
-  make-configs [--out DIR] [--wave 1|2]      write <arm>.json (overrides deep-merged on refiner_v1.json) into
+  make-configs [--out DIR] [--wave 1|2|3]    write <arm>.json (overrides deep-merged on refiner_v1.json) into
                                              $TEAM/runs/screen/cfg/; refuses to change an existing file
-  manifest --seeds 11[,12,13] --tag T [--arms a,b] [--exclude a,b]
+  manifest --seeds 11[,12,13] --tag T [--arms a,b | --wave 2|3] [--exclude a,b]
                                              write $TEAM/runs/screen/manifest_<T>.tsv (a header line,
                                              then one row per task: arm seed config run variant
                                              config_sha256)
@@ -14,11 +14,11 @@ Subcommands:
   train-action RUN_DIR                       print skip | resume | fresh (amendment B1)
   prep-eval RUN_DIR                          print skip | run; moves an eval_dev without report.json to
                                              eval_dev.partial.<epoch seconds> (amendment I3)
-  promote [--runs DIR] [--arms a,b] [--names]
+  promote [--runs DIR] [--arms a,b] [--wave 1|3] [--names]
                                              s11 score >= mean(base s11-s13 score) - margin(); a missing
                                              report (or a null score) is the state `missing`, never
                                              promoted or dropped
-  list-arms [--wave 1|2] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
+  list-arms [--wave 1|2|3] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
   smoke-prep --out DIR [--arms a,b]          write <arm>_probe.json (p_k6 = 1, largest progress draw) and the
                                              4-tile dev manifest smoke_dev4.json
   smoke-check RUN_DIR PROBE_DIR ARM          print SMOKE_OK / SMOKE_FAIL <arm> with peak CUDA GiB
@@ -26,7 +26,9 @@ Subcommands:
 
 `base` (v1, trained from 893cffe by jobs 8280322-4) is never in ARMS or a manifest. Wave 2 (plan
 docs/superpowers/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change each; its arms are picked
-by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection.
+by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection. Wave 3 (plan
+docs/superpowers/plans/2026-10-28-wave3.md, D021): WAVE3 = W3_REF's overrides with one change each (--wave 3;
+promote --wave 3 thresholds on W3_REF); the reference arm itself is made with its own wave.
 """
 import argparse
 import copy
@@ -134,6 +136,16 @@ def _without(over, *path):
     return out
 
 
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
 # Wave 2: leave-one-out from kitchen (each = the kitchen overrides with exactly one change).
 _K = ARMS["kitchen"]
 WAVE2: dict[str, dict] = {
@@ -152,22 +164,75 @@ WAVE2: dict[str, dict] = {
 }
 KINDS2: dict[str, str] = {**{a: "loo" for a in WAVE2}, "k_strip": "swap", "k_placebo": "placebo",
                           "k_final": "final"}
-ALL_ARMS = {**ARMS, **WAVE2}
+# Wave 3 (plan docs/superpowers/plans/2026-10-28-wave3.md, D021): every arm = the reference recipe W3_REF with
+# one change. W3_REF is the one place to flip if the wave-2 recipe verdict changes (k_final -> kitchen).
+W3_REF = "k_final"
+# y0strong: signals.corrupt_y0 defaults are erase_px (32,128), gap_px (4,16), blob_px (16,64), width (4,12);
+# all four size ranges x1.5 (counts of erasures / blobs and p_wipe unchanged), p 0.5 -> 0.8.
+Y0_STRONG = {"p": 0.8, "erase_px": [48, 192], "gap_px": [6, 24], "blob_px": [24, 96], "width": [6, 18]}
+
+
+def build_wave3(ref):
+    """(arms, kinds) of wave 3 for reference arm `ref`. Each arm is the reference overrides deep-merged with
+    one change, except the identification pair (relative to v1, from kitchen). w3_edge10 exists only when
+    the reference keeps the edge loss."""
+    r = {**ARMS, **WAVE2}[ref]
+    one = lambda change: _merge(r, change)  # noqa: E731
+    k = ARMS["kitchen"]
+    arms = {
+        # A. mirrors, rotations
+        "w3_gridflip": ("addition", one({"grid_flip": {"p": 0.5}})),
+        "w3_gridd4": ("addition", one({"grid_flip": {"p": 0.5, "group": "d4"}})),
+        "w3_flipcache": ("addition", one({"flip_cache": {"p": 0.5}})),
+        "w3_rotcache": ("addition", one({"rot_cache": {"p": 0.5}})),
+        # B. withholding, prediction
+        "w3_featmask": ("addition", one({"feat_mask": {"p": 0.5}})),
+        "w3_y0strong": ("addition", one({"y0_noise": Y0_STRONG})),
+        "w3_subsetroad": ("addition", one({"answer_subset": {"pmax": 0.5, "mode": "road"}})),
+        "w3_znoise": ("addition", one({"state_noise": {"p": 0.5, "sigma": 0.5}})),
+        "w3_resid": ("addition", one({"resid_focus": {"lam": 1.0}})),
+        "w3_stress50": ("addition", one({"stress_fraction": 0.5})),
+        # C. road prediction, connectors
+        "w3_conn": ("addition", one({"aux": {"conn_w": 0.5}})),
+        "w3_dirfield": ("addition", one({"aux": {"dir_w": 0.5}})),
+        "w3_skelrecall": ("addition", one({"skel_recall_w": 0.5})),
+        "w3_skeltok": ("addition", one({"v2": {"ytok": "skel"}})),
+        "w3_cldice07": ("addition", one({"loss_weights": [1.0, 1.0, 0.7]})),
+        # D. readout, smoothing (judged on fill16)
+        "w3_icnr": ("readout", one({"v2": {"readout": "icnr"}})),
+        "w3_convex": ("readout", one({"v2": {"readout": "convex"}})),
+        "w3_twostage": ("readout", one({"v2": {"readout": "twostage"}})),
+        "w3_smooth5": ("readout", one({"v2": {"smooth_k": 5}})),
+        **({"w3_edge10": ("readout", one({"edge_w": 10.0}))} if "edge_w" in r else {}),
+        # E. architecture, small -> big
+        "w3_depth1": ("simplify", one({"model": {"depth": 1}})),
+        "w3_noglobal": ("simplify", one({"model": {"n_global": 0}})),
+        "w3_d96": ("simplify", one({"model": {"d": 96}})),
+        "w3_window4": ("simplify", one({"model": {"window": 4}})),
+        "w3_axial": ("addition", one({"v2": {"axial": True}})),
+        "w3_d256": ("addition", one({"model": {"d": 256, "heads": 8}})),
+        "w3_depth6": ("addition", one({"model": {"depth": 6}})),
+        "w3_global16": ("addition", one({"model": {"n_global": 16}})),
+        "w3_big": ("addition", one({"model": {"d": 256, "heads": 8, "depth": 6, "n_global": 16},
+                                    "v2": {"axial": True}})),
+        # F. identification: kitchen's training-only half / architecture half, relative to v1
+        "w3_ktrain": ("ident", _without(k, "v2")),
+        "w3_karch": ("ident", {"v2": copy.deepcopy(k["v2"])}),
+        # G. null
+        "w3_placebo_draw": ("placebo", one({"placebo_draw": True})),
+        "w3_placebo_param": ("placebo", one({"v2": {"placebo_param": True}})),
+    }
+    return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
+
+
+WAVE3, KINDS3 = build_wave3(W3_REF)
+ALL_ARMS = {**ARMS, **WAVE2, **WAVE3}
+ALL_KINDS = {**KINDS, **KINDS2, **KINDS3}
 
 
 def margin() -> float:
     """D018: promotion / removability margin in score points (fixed; amendment)."""
     return 0.25
-
-
-def _merge(base, over):
-    out = copy.deepcopy(base)
-    for k, v in over.items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict):
-            out[k] = _merge(out[k], v)
-        else:
-            out[k] = copy.deepcopy(v)
-    return out
 
 
 def variant_of(arm):
@@ -340,9 +405,9 @@ class Promotion(enum.Enum):
     PROMOTED_BY_RULE = "promoted_by_rule"  # kinds in RULE_KINDS: s12/s13 whatever the s11 score
 
 
-# Controller ruling (ii): placebos measure the null (need 3 seeds); readout arms are judged on fill16, which
-# the staff-score gate would bias by ~0.3.
-RULE_KINDS = frozenset({"placebo", "readout"})
+# Controller ruling (ii) / D018 ruling ii: placebos measure the null (need 3 seeds); readout arms are judged
+# on fill16, which the staff-score gate would bias by ~0.3; identification arms (wave 3) carry no verdict.
+RULE_KINDS = frozenset({"placebo", "readout", "ident"})
 GO = (Promotion.PROMOTED, Promotion.PROMOTED_BY_RULE)
 
 
@@ -362,21 +427,24 @@ def _score(runs, run):
     return None if s is None else float(s)
 
 
-def promote(runs, arms=None, seed=11):
-    """Promotion to seeds 12/13 (D018 amendment): score(arm, s11) >= mean(base s11-s13) - margin()."""
+def promote(runs, arms=None, seed=11, wave=1):
+    """Promotion to seeds 12/13 (D018 amendment): score(arm, s11) >= mean(reference s11-s13) - margin(); the
+    reference is base for wave 1 and W3_REF for wave 3 (default arms: that wave's table)."""
+    ref = W3_REF if wave == 3 else BASE
     base = []
     for s in SEEDS:
-        sc = _score(runs, f"v2s_{BASE}_s{s}")
+        sc = _score(runs, f"v2s_{ref}_s{s}")
         if sc is None:
-            raise FileNotFoundError(f"no scored report for v2s_{BASE}_s{s} under {runs}: the threshold needs "
-                                    "all three base seeds")
+            raise FileNotFoundError(f"no scored report for v2s_{ref}_s{s} under {runs}: the threshold needs "
+                                    f"all three {ref} seeds")
         base.append(sc)
     thr = sum(base) / len(base) - margin()
     out = {}
-    for a in _select(arms):
+    for a in _select(list(WAVE3) if arms is None and wave == 3 else arms):
         sc = _score(runs, f"v2s_{a}_s{seed}")
         st = Promotion.MISSING if sc is None else (Promotion.PROMOTED if sc >= thr else Promotion.DROPPED)
-        out[a] = PromotionResult(Promotion.PROMOTED_BY_RULE if KINDS[a] in RULE_KINDS else st, sc, thr, st)
+        by_rule = ALL_KINDS[a] in RULE_KINDS
+        out[a] = PromotionResult(Promotion.PROMOTED_BY_RULE if by_rule else st, sc, thr, st)
     return out
 
 
@@ -436,6 +504,11 @@ def _list(text):
     return [x for x in (text or "").split(",") if x.strip()]
 
 
+def _wave_arms(wave):
+    """The arm names of a wave (None = the default wave-1 selection)."""
+    return {1: None, 2: list(WAVE2), 3: list(WAVE3)}[wave]
+
+
 def _arms_arg(text):
     """--arms: omitted = all arms (None); an explicitly empty value is an error, never "all"."""
     out = _list(text)
@@ -449,11 +522,12 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("make-configs")
     c.add_argument("--out", type=Path, default=SCREEN / "cfg")
-    c.add_argument("--wave", type=int, choices=(1, 2), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3), default=1)
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
     c.add_argument("--arms", type=_arms_arg, default=None)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3), default=1)
     c.add_argument("--exclude", default="")
     c.add_argument("--cfg", type=Path, default=SCREEN / "cfg")
     c.add_argument("--out-dir", type=Path, default=SCREEN)
@@ -465,9 +539,10 @@ def main(argv=None):
     c = sub.add_parser("promote")
     c.add_argument("--runs", type=Path, default=RUNS)
     c.add_argument("--arms", type=_arms_arg, default=None)
+    c.add_argument("--wave", type=int, choices=(1, 3), default=1)
     c.add_argument("--names", action="store_true", help="print only the promoted arms, comma-separated")
     c = sub.add_parser("list-arms")
-    c.add_argument("--wave", type=int, choices=(1, 2), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3), default=1)
     c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--exclude", default="")
     c = sub.add_parser("smoke-prep")
@@ -483,10 +558,11 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.cmd == "make-configs":
-        for path in make_configs(a.out, list(WAVE2) if a.wave == 2 else None):
+        for path in make_configs(a.out, _wave_arms(a.wave)):
             print(path)
     elif a.cmd == "manifest":
-        rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)], a.arms, _list(a.exclude))
+        rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)],
+                             a.arms if a.arms is not None else _wave_arms(a.wave), _list(a.exclude))
         out = write_manifest(a.out_dir / f"manifest_{a.tag}.tsv", rows)
         print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6)")
     elif a.cmd == "task-line":
@@ -497,7 +573,7 @@ def main(argv=None):
     elif a.cmd == "prep-eval":
         print(prep_eval(a.run_dir).value)
     elif a.cmd == "promote":
-        res = promote(a.runs, a.arms)
+        res = promote(a.runs, a.arms, wave=a.wave)
         missing = [arm for arm, r in res.items() if r.status is Promotion.MISSING]
         if missing:
             print(f"missing ({len(missing)}): {','.join(missing)}", file=sys.stderr)
@@ -510,13 +586,14 @@ def main(argv=None):
             print(",".join(names))
         else:
             thr = next(iter(res.values())).threshold if res else float("nan")
-            print(f"# threshold = mean(base s11-s13) - margin() = {thr:.4f} (margin {margin()})")
+            ref = W3_REF if a.wave == 3 else BASE
+            print(f"# threshold = mean({ref} s11-s13) - margin() = {thr:.4f} (margin {margin()})")
             print("# arm\tkind\tstatus\tscore_status\ts11_score")
             for arm, r in res.items():
                 sc = "NA" if r.score is None else f"{r.score:.4f}"
-                print(f"{arm}\t{KINDS[arm]}\t{r.status.value}\t{r.score_status.value}\t{sc}")
+                print(f"{arm}\t{ALL_KINDS[arm]}\t{r.status.value}\t{r.score_status.value}\t{sc}")
     elif a.cmd == "list-arms":
-        arms = a.arms if a.arms is not None else (list(WAVE2) if a.wave == 2 else None)
+        arms = a.arms if a.arms is not None else _wave_arms(a.wave)
         print(" ".join(_select(arms, _list(a.exclude))))
     elif a.cmd == "smoke-prep":
         for arm in _select(a.arms):
