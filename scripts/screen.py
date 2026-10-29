@@ -213,8 +213,10 @@ def build_wave3(ref):
         "w3_d256": ("addition", one({"model": {"d": 256, "heads": 8}})),
         "w3_depth6": ("addition", one({"model": {"depth": 6}})),
         "w3_global16": ("addition", one({"model": {"n_global": 16}})),
+        # grad_accum 2: the worst-case probe (K 6 + largest progress draw) ran out of memory on a 44 GiB L40S
+        # (smoke 8340549); compute-only, but not the exact full-batch gradient (train.py batch_step docstring)
         "w3_big": ("addition", one({"model": {"d": 256, "heads": 8, "depth": 6, "n_global": 16},
-                                    "v2": {"axial": True}})),
+                                    "v2": {"axial": True}, "grad_accum": 2})),
         # F. identification: kitchen's training-only half / architecture half, relative to v1
         "w3_ktrain": ("ident", _without(k, "v2")),
         "w3_karch": ("ident", {"v2": copy.deepcopy(k["v2"])}),

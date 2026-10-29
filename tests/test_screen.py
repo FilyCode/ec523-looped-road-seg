@@ -438,7 +438,7 @@ W3_CHANGE = {
     "w3_depth6": {("model", "depth"): 6},
     "w3_global16": {("model", "n_global"): 16},
     "w3_big": {("model", "d"): 256, ("model", "heads"): 8, ("model", "depth"): 6, ("model", "n_global"): 16,
-               ("v2", "axial"): True},
+               ("v2", "axial"): True, ("grad_accum",): 2},
     "w3_placebo_draw": {("placebo_draw",): True},
     "w3_placebo_param": {("v2", "placebo_param"): True},
 }
