@@ -1,6 +1,6 @@
 # Iterative gain: a higher score with gains at every step (design, 2026-10-29)
 
-Status: DRAFT for owner approval. No code before approval.
+Status: APPROVED (owner, 2026-10-29).
 
 Owner rulings (2026-10-29):
 
