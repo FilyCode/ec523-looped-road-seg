@@ -106,6 +106,8 @@ class Wave2Verdict(enum.Enum):
     UNCLEAR = "unclear (kept)"  # loo: neither; the measured combination keeps the part
     REPLACES = "replaces dw7"   # swap: d > 0 on 3/3 seeds
     KEEP_DW7 = "dw7 stays"      # swap: otherwise
+    ACCEPTED = "accepted"       # final: mean d >= -margin and no seed below -2 margin (amendment 2)
+    REJECTED = "rejected"       # final: otherwise; kitchen stays the recipe
     PLACEBO = "placebo"
     INCOMPLETE = "incomplete"   # fewer than 3 seeds or an unreadable d
 
@@ -115,6 +117,9 @@ def verdict_wave2(kind, d, margin):
         return Wave2Verdict.INCOMPLETE
     if kind == "placebo":
         return Wave2Verdict.PLACEBO
+    if kind == "final":
+        ok = statistics.fmean(d) >= -margin and not any(x < -2 * margin for x in d)
+        return Wave2Verdict.ACCEPTED if ok else Wave2Verdict.REJECTED
     if kind == "swap":
         return Wave2Verdict.REPLACES if all(x > 0 for x in d) else Wave2Verdict.KEEP_DW7
     if kind == "loo":

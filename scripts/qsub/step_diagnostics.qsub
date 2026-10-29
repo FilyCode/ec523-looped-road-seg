@@ -7,7 +7,7 @@
 #$ -cwd
 # Per-step diagnostics (D019 wave 3; scripts/step_diagnostics.py). Dev manifest only; evaluation-only.
 #   MODE=transitions (CPU): per-run GT transition tables from the saved eval_dev masks.
-#     qsub -pe omp 8 -l mem_per_core=4G -l avx2 -v MODE=transitions,RUNS=a,b,c,OUT=$TEAM/runs/analysis_<date>/step_transitions.json \
+#     qsub -pe omp 8 -l mem_per_core=4G -l avx2 -v MODE=transitions,RUNS=a:b:c,OUT=$TEAM/runs/analysis_<date>/step_transitions.json \
 #       scripts/qsub/step_diagnostics.qsub
 #   MODE=perturb (1 L40S): z0-perturbation probe for one run.
 #     qsub -l gpus=1 -l gpu_type=L40S -pe omp 4 -l mem_per_core=6G -v MODE=perturb,RUN=v2s_kitchen_s11,OUT=$TEAM/runs/analysis_<date>/perturb_v2s_kitchen_s11.json \
@@ -25,8 +25,8 @@ LIM=()
 [ -z "${LIMIT:-}" ] || LIM=(--limit "$LIMIT")
 case "$MODE" in
   transitions)
-    : "${RUNS:?set RUNS=run1,run2,...}"
-    $PY scripts/step_diagnostics.py transitions --runs-dir "$TEAM/runs" --runs "$RUNS" --out "$OUT" \
+    : "${RUNS:?set RUNS=run1:run2:... (colon-separated: qsub -v splits on commas)}"
+    $PY scripts/step_diagnostics.py transitions --runs-dir "$TEAM/runs" --runs "$(echo "$RUNS" | tr : ,)" --out "$OUT" \
       --workers "${NSLOTS:-4}" ${LIM[@]+"${LIM[@]}"} ;;
   perturb)
     : "${RUN:?set RUN=<run name under $TEAM/runs>}"

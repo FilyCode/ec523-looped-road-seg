@@ -341,7 +341,7 @@ def test_screen_run_qsub_keeps_no_probabilities():
 
 def test_wave2_arms_are_kitchen_with_one_change():
     k = screen.make_config("kitchen")
-    assert set(screen.WAVE2) == set(screen.KINDS2) and len(screen.WAVE2) == 10
+    assert set(screen.WAVE2) == set(screen.KINDS2) and len(screen.WAVE2) == 11
     assert not set(screen.WAVE2) & set(screen.ARMS)
     drops = {"k_nosmooth": ("v2", "smooth"), "k_nogate": ("v2", "gate"), "k_nomixffn": ("v2", "ffn"),
              "k_nolocal": ("v2", "local"), "k_noy0noise": ("y0_noise",), "k_noprogress": ("progress",),
@@ -368,10 +368,19 @@ def test_wave2_not_in_default_selection_but_selectable(tmp_path):
     assert screen._select(["k_nogate", "kitchen"]) == ["k_nogate", "kitchen"]
     screen.make_configs(tmp_path, arms=list(screen.WAVE2))
     rows = screen.manifest_rows(tmp_path, [11], arms=list(screen.WAVE2))
-    assert [r["run"] for r in rows][:2] == ["v2s_k_nosmooth_s11", "v2s_k_nogate_s11"] and len(rows) == 10
+    assert [r["run"] for r in rows][:2] == ["v2s_k_nosmooth_s11", "v2s_k_nogate_s11"] and len(rows) == 11
     assert {r["variant"] for r in rows} == {"v2"}
 
 
 def test_list_arms_wave2(capsys):
     assert screen.main(["list-arms", "--wave", "2"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE2)
+
+
+def test_wave2_final_recipe_is_kitchen_minus_gate_and_edge():
+    """D018 amendment 2 outcome (2026-10-29): gate and edge loss removable, the rest kept, dw7 stays."""
+    k, f = screen.make_config("kitchen"), screen.make_config("k_final")
+    assert screen.KINDS2["k_final"] == "final"
+    assert "gate" not in f["v2"] and "edge_w" not in f
+    del k["v2"]["gate"], k["edge_w"]
+    assert {**f, "name": "v2s_kitchen"} == k

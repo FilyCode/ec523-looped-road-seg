@@ -445,6 +445,9 @@ W = st.Wave2Verdict
     ("placebo", [1.0, -1.0, 0.0], W.PLACEBO),
     ("loo", [-0.1, -0.1, U], W.INCOMPLETE),
     ("swap", [0.1, 0.1], W.INCOMPLETE),
+    ("final", [-0.2, 0.1, -0.3], W.ACCEPTED),       # mean -0.133 >= -M, min >= -2M
+    ("final", [-0.2, -0.2, -0.6], W.REJECTED),      # a seed below -2M
+    ("final", [-0.3, -0.3, -0.3], W.REJECTED),      # mean below -M
 ])
 def test_wave2_verdicts(kind, d, want):
     assert st.verdict_wave2(kind, d, M) is want

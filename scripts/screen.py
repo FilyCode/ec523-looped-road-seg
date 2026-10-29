@@ -147,8 +147,11 @@ WAVE2: dict[str, dict] = {
     "k_noedge": _without(_K, "edge_w"),
     "k_noorient": _without(_K, "aux"),
     "k_placebo": {**_K, "placebo_draw": True},
+    # D018 amendment-2 outcome (2026-10-29): kitchen minus the removable parts (gate, edge loss); dw7 stays
+    "k_final": _without(_without(_K, "v2", "gate"), "edge_w"),
 }
-KINDS2: dict[str, str] = {**{a: "loo" for a in WAVE2}, "k_strip": "swap", "k_placebo": "placebo"}
+KINDS2: dict[str, str] = {**{a: "loo" for a in WAVE2}, "k_strip": "swap", "k_placebo": "placebo",
+                          "k_final": "final"}
 ALL_ARMS = {**ARMS, **WAVE2}
 
 
