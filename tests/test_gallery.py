@@ -18,7 +18,7 @@ def test_gallery_png_has_five_columns(tmp_path):
     ev = tmp_path / "out"
     run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",
                           ev, stress_seed=1002, device="cpu", ks=(0, 1, 2, 4), loader=demo_loader,
-                          keep_probs=())  # no probabilities on disk: the gallery reads masks/ only
+                          keep_probs=(), variant="submission")  # gallery reads masks/ only
     # the untrained demo model leaves K=0 and K=4 identical; make tile 0 a clear gain and tile 1 a clear drop
     for image_id, (m0, m4) in {"synthetic_0": (0, 255), "synthetic_1": (255, 0)}.items():
         row = next(r for r in load_manifest(demo / "manifest.json") if r["id"] == image_id)
@@ -124,7 +124,8 @@ def test_random_mode_writes_outputs_and_ignores_missing_k(tmp_path, capsys):
     demo = generate(tmp_path / "demo")
     ev = tmp_path / "out"
     run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors", demo / "manifest.json",
-                          ev, stress_seed=1002, device="cpu", ks=(0, 4), loader=demo_loader, keep_probs=())
+                          ev, stress_seed=1002, device="cpu", ks=(0, 4), loader=demo_loader, keep_probs=(),
+                          variant="submission")
     man = str(demo / "manifest.json")
     out = tmp_path / "g"
     written = gallery.main(["--eval-dir", str(ev), "--manifest", man, "--random", "2", "--seed", "7",

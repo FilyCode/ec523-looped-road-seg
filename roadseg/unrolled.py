@@ -24,7 +24,9 @@ from roadseg.v2 import build_v2
 from roadseg.variants import AvgPoolRefiner
 
 N_CORES = 4
-VARIANTS = ("looped", "untied", "avgpool", "v2")
+# looped = refiner v1 (LoopRefiner); submission = the staff loader cli/submission/model.py build_refiner
+# (the hand-in model: screen arm strip since 2026-10-28)
+VARIANTS = ("looped", "submission", "untied", "avgpool", "v2")
 
 
 class StepCores(nn.Module):
@@ -68,6 +70,8 @@ def builder(config, feature_channels):
     if variant not in VARIANTS:
         raise ValueError(f"config variant must be one of {VARIANTS}, got {variant!r}")
     if variant == "looped":
+        return lambda: LoopRefiner(feature_channels)
+    if variant == "submission":
         return lambda: build_refiner(feature_channels)
     if variant == "avgpool":
         return lambda: AvgPoolRefiner(feature_channels)

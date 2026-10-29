@@ -53,7 +53,7 @@ def smoke(out_dir, manifest, baseline, channels, device, n_tiles=8, loader=None)
     ckpt = make_checkpoint(setup / "refiner_untrained.safetensors", channels)
     small = make_manifest(manifest, setup / "manifest.json", n_tiles)
     return run_eval.evaluate_all(ckpt, baseline, small, Path(out_dir) / "eval", paths.DEV_STRESS_SEED,
-                                 device, ks=KS, loader=loader)
+                                 device, ks=KS, loader=loader, variant="submission")  # build_refiner ckpt
 
 
 def main(argv=None, loader=None):

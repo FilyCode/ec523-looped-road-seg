@@ -8,7 +8,7 @@ from metrics import Counts, image_counts, summarize  # staff
 from PIL import Image
 from predict import predict_tensor  # staff
 from safetensors.torch import save_file
-from submission.model import build_refiner
+from submission.refiner import LoopRefiner
 
 from scripts import step_diagnostics as sd  # noqa: E402  (tests/conftest.py puts REPO on sys.path)
 
@@ -160,7 +160,7 @@ def test_holdout_manifest_refused(tmp_path):
 @pytest.fixture
 def tiny():
     torch.manual_seed(0)
-    model = build_refiner(5).eval()
+    model = LoopRefiner(5).eval()  # the looped builder (v1) that run_perturb loads it into
     torch.nn.init.normal_(model.readout.weight, std=0.5)  # default init is ~identity: steps would not move y
     return DemoBaseline().eval(), model, torch.rand(1, 3, 128, 128)
 

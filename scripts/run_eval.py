@@ -3,7 +3,7 @@
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
        [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
-       [--variant untied|avgpool|v2 (v2 needs --train-run)]
+       [--variant looped|submission|untied|avgpool|v2 (v2 needs --train-run)]
        [--ks 0,1,2,4,6,8 | ''] [--stress-ks 4 | 0,1,2,4 | '']
 
 --ks overrides the ordinary K list ('' = none); --stress-ks (default 4) lists the K predicted on the stress
@@ -15,6 +15,12 @@ and stress K 4 with ablation none; otherwise "score" is null with a "score_note"
 --ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
 diagnostic ablations, so with an ablation other than "none" report.json has "score": null and a
 "score_note"; the per-K and stress results are written as usual.
+
+--variant looped (default) evaluates refiner v1 (LoopRefiner, cli/submission/refiner.py) with
+predict.build_refiner replaced; --variant submission runs the staff runner untouched, i.e. the hand-in model
+of cli/submission/model.py build_refiner (screen arm strip since 2026-10-28). Before any directory is
+created, the checkpoint's keys and shapes are checked against the variant's model (ValueError naming the
+missing / unexpected keys), so a v1 checkpoint never reaches the staff loader under the wrong variant.
 
 --variant untied evaluates control C (roadseg/unrolled.py, 4 untied cores; a control, never a
 submission): the staff runner is run unchanged with predict.build_refiner replaced for each call,
@@ -46,7 +52,10 @@ except ImportError:
 from common import fresh_directory, load_manifest, read_json, sha256, write_json  # staff
 from evaluate import evaluate  # staff
 from make_stress import generate as make_stress  # staff
+from safetensors import safe_open
 from score import combine  # staff
+from submission.model import build_refiner
+from submission.refiner import LoopRefiner
 
 from roadseg import active_encoder, unrolled
 from roadseg.paths import DEV_STRESS_SEED, assert_not_staff_seed
@@ -58,10 +67,28 @@ _ = _bootstrap
 ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
 DEFAULT_KS = {"looped": (0, 1, 2, 4, 6, 8), "untied": (0, 1, 2, 4)}
 DEFAULT_KS["avgpool"] = DEFAULT_KS["looped"]
-DEFAULT_KS["v2"] = DEFAULT_KS["looped"]
-# None: the staff runner's own build_refiner
-BUILDS = {"looped": None, "untied": unrolled.UntiedRefiner, "avgpool": AvgPoolRefiner,
-          "v2": None}  # v2: built per run from the train-run config in evaluate_all
+DEFAULT_KS["v2"] = DEFAULT_KS["submission"] = DEFAULT_KS["looped"]
+# submission: the staff runner's own build_refiner (not replaced); v2: built per run from the train-run config
+BUILDS = {"looped": LoopRefiner, "submission": build_refiner, "untied": unrolled.UntiedRefiner,
+          "avgpool": AvgPoolRefiner, "v2": None}
+
+
+def check_checkpoint(checkpoint, variant, build):
+    """ValueError unless the checkpoint's keys and shapes equal those of build(its feature channels)."""
+    with safe_open(str(checkpoint), framework="pt") as f:
+        have = {k: tuple(f.get_slice(k).get_shape()) for k in f.keys()}
+    if "fproj.0.weight" not in have:
+        raise ValueError(f"checkpoint {checkpoint} has no fproj.0.weight: not a refiner checkpoint")
+    model = build(have["fproj.0.weight"][1])
+    want = {k: tuple(v.shape) for k, v in model.state_dict().items()}
+    if have != want:
+        missing, unexpected = sorted(set(want) - set(have)), sorted(set(have) - set(want))
+        shapes = sorted(k for k in set(want) & set(have) if want[k] != have[k])
+        raise ValueError(
+            f"checkpoint {checkpoint} does not fit variant {variant!r} ({type(model).__name__}): "
+            f"{len(missing)} missing keys {missing[:3]}, {len(unexpected)} unexpected keys {unexpected[:3]}, "
+            f"{len(shapes)} wrong shapes {shapes[:3]}; "
+            "refiner v1 checkpoints use --variant looped, the hand-in model --variant submission")
 
 
 def link_inputs(manifest, dest):
@@ -115,6 +142,9 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
     loader = loader or active_encoder.load_baseline
     out = Path(out_dir)
     ckpt_sha, base_sha = sha256(checkpoint), sha256(baseline_file)
+    check_checkpoint(checkpoint, variant, build)
+    if variant == "submission":
+        build = None  # the staff runner's own loader, untouched
     for r in load_manifest(manifest):  # validate before any directory is created
         for key in ("image", "label"):
             if not Path(r[key]).exists():
@@ -219,8 +249,9 @@ def main():
     p.add_argument("--ablation", choices=ABLATIONS, default="none",
                    help="staff runner ablation for every run (score is null unless none)")
     p.add_argument("--variant", choices=unrolled.VARIANTS, default="looped",
-                   help="untied: control C (4 untied cores, K 0,1,2,4); avgpool: E1 control (16x16 avg-pool"
-                        " tokeniser, looped K list); both are controls, not submissions;"
+                   help="looped: refiner v1; submission: the staff loader (cli/submission, the hand-in"
+                        " model); untied: control C (4 untied cores, K 0,1,2,4); avgpool: E1 control"
+                        " (16x16 avg-pool tokeniser, looped K list); both are controls, not submissions;"
                         " v2: arm built from the --train-run config (required)")
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,

@@ -3,6 +3,7 @@ import pytest
 import torch
 from PIL import Image
 from submission.model import build_refiner
+from submission.refiner import LoopRefiner
 
 from roadseg import cache, data, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -294,7 +295,7 @@ def test_v1_config_loss_unchanged(tmp_path):
     import json
     torch.manual_seed(0)
     heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
-    train.fit(v1_config(), _Toy(), heads, "cpu", tmp_path, lambda: build_refiner(8), max_steps=6)
+    train.fit(v1_config(), _Toy(), heads, "cpu", tmp_path, lambda: LoopRefiner(8), max_steps=6)
     log = json.loads((tmp_path / "loss_log.json").read_text())
     st = torch.load(tmp_path / "resume.pt", weights_only=False)
     psum = sum(float(v.double().sum()) for v in st["model"].values() if v.is_floating_point())
@@ -308,7 +309,7 @@ def test_v1_unroll_loss_unchanged():
     from roadseg.losses import targets
     torch.manual_seed(0)
     f, lab = toy(2)
-    model = build_refiner(8).train()
+    model = LoopRefiner(8).train()
     model.readout.weight.data.normal_(0, 0.05)
     h = [H0Head(8).eval() for _ in range(2)]
     y0 = train.oof_y0(h, f.float(), torch.tensor([0, 1]), (64, 64))

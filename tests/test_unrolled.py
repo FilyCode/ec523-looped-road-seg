@@ -12,7 +12,7 @@ from predict import predict_tensor  # staff
 from safetensors.torch import save_file
 from submission.model import build_refiner
 from submission.refiner import LoopRefiner
-from test_run_eval import demo_loader
+from test_run_eval import _demo, demo_loader
 from test_train import _Toy
 
 from roadseg import train, unrolled
@@ -176,8 +176,8 @@ def test_run_eval_untied_on_demo(tmp_path, variant):
 
 
 def test_run_eval_looped_records_variant(tmp_path):
-    demo = generate(tmp_path / "demo")
-    rep = run_eval.evaluate_all(demo / "model.safetensors", demo / "model.safetensors",
+    demo = _demo(tmp_path / "demo")
+    rep = run_eval.evaluate_all(demo / "v1.safetensors", demo / "model.safetensors",
                                 demo / "manifest.json", tmp_path / "out", stress_seed=1002, device="cpu",
                                 ks=(1, 2, 4), loader=demo_loader)
     assert rep["variant"] == "looped" and "variant_note" not in rep
