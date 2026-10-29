@@ -135,6 +135,16 @@ def _core_blocks(ax, lab, trained):
     _arrow(ax, (0.535, 0.41), (0.555, 0.41))
 
 
+def _state_feedback(ax, lab):
+    """Submitted model: the core output (after the last block and the final norm) feeds the readout and, as
+    z(t+1), the carried-state box that enters the core at the next step (LoopRefiner.step returns z, y)."""
+    y = 0.315
+    ax.plot([0.58], [y], "o", color="#33415c", ms=4)  # branch point on the core-output arrow
+    ax.plot([0.58, 0.075], [y, y], ls="--", lw=1.4, color="#33415c")
+    _arrow(ax, (0.075, y), (0.075, 0.35), ls="--")
+    ax.text(0.09, y - 0.008, lab["znext"] + " = core output", fontsize=8.5, va="top", ha="left")
+
+
 def draw(lab, submission=False):
     fig, ax = plt.subplots(figsize=(15, 8.5))
     ax.set_xlim(0, 1)
@@ -166,11 +176,17 @@ def draw(lab, submission=False):
     _arrow(ax, (0.76, 0.62), (0.60, top), rad=0.0)
     _box(ax, (0.02, 0.35), (0.11, 0.15), lab["state"], fc="white", fs=8)
     _arrow(ax, (0.13, 0.425), (0.17, 0.425))
-    _arrow(ax, (0.30, 0.35 if not submission else 0.33), (0.30, 0.28), rad=0.0, ls="--")
-    ax.text(0.31, 0.30, lab["znext"], fontsize=9, va="center")
+    if submission:
+        _state_feedback(ax, lab)
+    else:
+        _arrow(ax, (0.30, 0.35), (0.30, 0.28), rad=0.0, ls="--")
+        ax.text(0.31, 0.30, lab["znext"], fontsize=9, va="center")
     # row 4: readout and update
     _box(ax, (0.40, 0.19), (0.20, 0.11), lab["readout"], fc=trained)
-    _arrow(ax, (0.50, 0.35), (0.50, 0.30))
+    if submission:
+        _arrow(ax, (0.58, 0.345), (0.58, 0.30))  # core output (last block, final norm)
+    else:
+        _arrow(ax, (0.50, 0.35), (0.50, 0.30))
     _box(ax, (0.66, 0.19), (0.25, 0.11), lab["update"], fc=trained, fs=10)
     _arrow(ax, (0.60, 0.245), (0.66, 0.245))
     # loss and loop
