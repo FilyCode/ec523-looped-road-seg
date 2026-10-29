@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cache frozen-E features. --variant clean: all splits. --variant stress1001: Train stress copies.
-Variants aug_hflip / aug_vflip: Train tiles, RGB flipped (signals.flip) before encoding.
+Variants aug_hflip / aug_vflip / aug_rot90 / aug_rot180 / aug_rot270: Train tiles, RGB transformed
+(signals.dihedral) before encoding.
 
 Stress copies come from staff make_stress.generate (unchanged) with seed 1001 (never 523).
 Skips files that already exist and read back with the right key (resumable).
@@ -60,7 +61,7 @@ def main():
         with Image.open(img) as im:
             rgb = torch.from_numpy(np.asarray(im.convert("RGB"), np.float32) / 255.0).permute(2, 0, 1)[None]
         with torch.inference_mode():
-            rgb = signals.flip(rgb, AUG_VARIANTS.get(args.variant, 0))  # image and labels share signals.flip
+            rgb = signals.dihedral(rgb, AUG_VARIANTS.get(args.variant, 0))  # labels: same id
             f = ae.encode(enc, rgb.cuda())[0].half()
         cache.write(out, f, key, img_sha)
         done += 1

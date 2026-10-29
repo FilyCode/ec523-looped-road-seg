@@ -28,9 +28,13 @@ CONFIG_KEYS = frozenset({
     "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
     "aux",  # sub-keys orient_w, conn_w (SIGNAL_SUBKEYS)
     "flip_cache",  # sub-key p (SIGNAL_SUBKEYS): TileSet reads the aug_hflip / aug_vflip feature caches
+    "rot_cache",  # sub-key p: aug_rot90 / aug_rot180 / aug_rot270 caches (not with flip_cache)
 })
-# Feature-cache variant -> signals.flip type (the image is flipped before encoding; labels the same way).
-AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2}
+# Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
+AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
+FLIP_VARIANTS = ("aug_hflip", "aug_vflip")  # flip_cache chooses among these (sorted order = the v1 draw)
+ROT_VARIANTS = ("aug_rot180", "aug_rot270", "aug_rot90")  # rot_cache chooses among these (sorted)
+GRID_GROUPS = {"flip": signals.FLIPS, "d4": signals.DIHEDRAL}
 SIG_SEED_OFFSET = 1_000_003
 
 
@@ -42,10 +46,11 @@ def _kwargs_of(fn):
 SIGNAL_SUBKEYS = {
     "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset),
     "feat_mask": _kwargs_of(signals.mask_tokens), "random_k": frozenset({"kmax"}),
-    "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p"}),
-    "aux": frozenset({"orient_w", "conn_w"}), "flip_cache": frozenset({"p"}),
+    "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p", "group"}),
+    "aux": frozenset({"orient_w", "conn_w"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
 }
-REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"}}
+REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
+                    "rot_cache": {"p"}}
 
 
 def check_signals(config):
@@ -62,6 +67,12 @@ def check_signals(config):
                              f"allowed {sorted(allowed)}")
         if REQUIRED_SUBKEYS.get(key, set()) - set(v):
             raise ValueError(f"config {key}: missing {sorted(REQUIRED_SUBKEYS[key] - set(v))}")
+    group = (config.get("grid_flip") or {}).get("group", "flip")
+    if group not in GRID_GROUPS:
+        raise ValueError(f"config grid_flip group must be one of {sorted(GRID_GROUPS)}, got {group!r}")
+    if config.get("flip_cache") is not None and config.get("rot_cache") is not None:
+        raise ValueError("config flip_cache and rot_cache are mutually exclusive: TileSet draws one cached "
+                         "variant per sample from a single probability")
 
 
 class TileSet(torch.utils.data.Dataset):
@@ -74,6 +85,7 @@ class TileSet(torch.utils.data.Dataset):
         self.stress_root, self.stress_fraction, self.seed = stress_root, stress_fraction, seed
         self.epoch, self.aux = 0, aux
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
+        self.rot_p = None  # fit sets it from config["rot_cache"]["p"]; check_signals forbids both
 
     def __len__(self):
         return len(self.tiles)
@@ -88,12 +100,15 @@ class TileSet(torch.utils.data.Dataset):
         else:
             flip_t, variant = 0, "clean"
             if self.flip_p is not None and rng.random() < self.flip_p:  # per-sample rng, not the loader gens
-                variant = rng.choice(sorted(AUG_VARIANTS))
+                variant = rng.choice(sorted(FLIP_VARIANTS))
+                flip_t = AUG_VARIANTS[variant]
+            elif self.rot_p is not None and self.flip_p is None and rng.random() < self.rot_p:
+                variant = rng.choice(sorted(ROT_VARIANTS))
                 flip_t = AUG_VARIANTS[variant]
             f = cache.read(cache.path_for(self.root, self.key, t, variant), self.key, t.image_sha256)
         with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
             labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
-        labels = signals.flip(labels, flip_t)  # same transform the cached image went through
+        labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
         if self.aux:  # from the final labels (any label transform must come before this line)
             return f, labels, data.fold_of(t), targets_from_labels(labels.numpy())
         return f, labels, data.fold_of(t)
@@ -246,8 +261,9 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     check_signals(config)
     gf = config.get("grid_flip")
     if gf is not None and float(torch.rand(1, generator=sig_gen)) < float(gf.get("p", 0.5)):
-        t = int(torch.randint(1, len(signals.FLIPS), (1,), generator=sig_gen))
-        f, lab = signals.flip(f, t), signals.flip(lab, t)
+        ids = GRID_GROUPS[gf.get("group", "flip")]
+        t = int(torch.randint(1, len(ids), (1,), generator=sig_gen))  # ids[1:], identity excluded
+        f, lab = signals.dihedral(f, t), signals.dihedral(lab, t)
         if aux is not None:
             aux = (aux[0], {k: v.to(lab.device) for k, v in batch_targets(lab).items()})
     if config.get("feat_mask") is not None:
@@ -346,6 +362,8 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             train_set.aux = True
     if config.get("flip_cache") is not None and hasattr(train_set, "flip_p"):
         train_set.flip_p = float(config["flip_cache"]["p"])
+    if config.get("rot_cache") is not None and hasattr(train_set, "rot_p"):
+        train_set.rot_p = float(config["rot_cache"]["p"])
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
                                          num_workers=4, drop_last=True, generator=gen)
     if len(loader) == 0:

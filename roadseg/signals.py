@@ -119,6 +119,35 @@ def skel_recall_loss(logits, gt, valid, iters):
     return 1 - (p * s).sum() / s.sum().clamp(min=1)
 
 
+# Dihedral group D4 of the square, on the last two dims (H, W). Ids 0-2 are exactly FLIPS, so
+# dihedral(x, t) == flip(x, t) for t in FLIPS. Rotations are counter-clockwise as the image is displayed
+# (row 0 on top), i.e. torch.rot90(x, k, (-2, -1)); the other elements are the matrix transforms below.
+#   0 identity   1 hflip   2 vflip   3 rot90 ccw   4 rot180   5 rot270 ccw (= 90 cw)
+#   6 transpose (x[..., i, j] -> out[..., j, i])   7 anti-transpose (reflection in the anti-diagonal)
+DIHEDRAL = tuple(range(8))
+_INVERSE = {3: 5, 5: 3}  # every other element (identity, flips, rot180, both transposes) is an involution
+
+
+def dihedral_inverse(t):
+    """The id u with dihedral(dihedral(x, t), u) == x."""
+    if t not in DIHEDRAL:
+        raise ValueError(f"dihedral t must be one of {DIHEDRAL}, got {t!r}")
+    return _INVERSE.get(t, t)
+
+
+def dihedral(x, t):
+    """Apply element t in DIHEDRAL to the last two dims of x (rotations/transposes swap H and W)."""
+    if t not in DIHEDRAL:
+        raise ValueError(f"dihedral t must be one of {DIHEDRAL}, got {t!r}")
+    if t in FLIPS:
+        return flip(x, t)
+    if t in (3, 4, 5):
+        return torch.rot90(x, t - 2, (-2, -1))
+    if t == 6:
+        return x.transpose(-1, -2)
+    return x.flip(-1, -2).transpose(-1, -2)  # 7: out[i, j] = x[H-1-j, W-1-i]
+
+
 def flip(x, t):
     """t in FLIPS: 0 none, 1 hflip, 2 vflip, on the last two dims. Its own inverse."""
     if t not in FLIPS:
