@@ -32,8 +32,8 @@ midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
 
 - [ ] **Tzu-tong:** run G2 from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with `G2_OK`
   (`docs/GETTING_STARTED.md` §6). Tick G2 in `PROJECT_STATE.md`.
-- [ ] Team: decide whether the midway reports a holdout number; if yes, open holdout once for the main run
-  (`DECISIONS.md` D003) and record date and commit.
+- [x] Holdout number for the midway: owner decided yes (D019); v1 holdout eval job 8324044, output
+  `$TEAM/runs/refiner_v1_s11/eval_holdout/report.json`. (Claude, 28 Oct)
 - [ ] Team: fill the Result sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from the generated tables.
 - [ ] Team: update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
   2138b35; E3 revised in 569d0da) — see KL-077.
@@ -48,7 +48,8 @@ midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
 
 ## 2. After Nov 2
 
-- [ ] Staff encoder: check its grid stride and decide whether to switch (plan 2026-10-14 "Switching encoders").
+- [ ] Staff encoder (Nov 2, D019): measure its first guess (H0) on dev (about 1 h), check its grid stride, then decide
+  whether to switch (plan 2026-10-14 "Switching encoders").
 - [ ] Decide v2 and freeze the recipe by G3 (Nov 8): read `docs/SCREEN_RESULTS.md` §1 (screen, 3 seeds) and §3
   (wave 2, leave-one-out from kitchen, D018 amendment 2); pick the final recipe; one holdout check vs v1 (D003);
   port it into `cli/submission/` (KL-100). Pinhole readout (KL-094) and control seeds (KL-003) feed into it.

@@ -386,3 +386,23 @@ as in D014).
 - Exploratory, never a verdict (owner ruling 2026-10-28): `docs/SCREEN_RESULTS.md` shows each wave-1 arm's mean minus
   the pooled controls (base + both placebos, every seed, unpaired), because all 4 placebo d_s known on 2026-10-28 were
   negative (mean −0.35, n 4), which suggests a high base draw. Revisit trigger: the s13 placebos.
+
+## D019 — Midway holdout for v1, encoder check, wave 3 scope, PR timing (2026-10-28)
+
+Owner rulings of 2026-10-28 (interactive), each with the options shown to the owner:
+- **Holdout opened once for v1** (the midway model, `refiner_v1_s11`): job 8324044 from pinned worktree
+  `worktrees/holdout-d0d7f3a` (commit d0d7f3a), output `$TEAM/runs/refiner_v1_s11/eval_holdout/`. Why: the midway
+  gets one number on data never used for tuning; the final compares the winner with this same v1 number, so
+  holdout is opened once more, for the winner only (D003). Alternatives: dev only (slightly optimistic numbers);
+  ask the team first (risks the Nov 2 date). Revisit: none; a second v1 holdout eval is not allowed.
+- **Encoder (D002)**: decide on Nov 2 after measuring the staff first guess (H0) on dev (about 1 h). Alternatives:
+  keep DINOv2 (no retrain; leaderboard footing unconfirmed); switch now (about 1 GPU-day, screen verdicts may not
+  carry over). Revisit trigger: the staff encoder release.
+- **Wave 3** after wave 2, on top of the wave-2 recipe: + gridflip, + axial / mixffn variants, simpler core (depth1 /
+  noglobal), and arms from a research pass on gaining more per added step (findings
+  `.superpowers/findings/2026-10-28/ec523-research-iterative-gain.md` in the config repo). Its arms and decision rules
+  are fixed in a plan before any wave-3 eval (D009). Measured fact behind the request: kitchen's quality A rises from
+  K1 to K8 on all 3 seeds while base peaks at K1–K2 (`report.json` ordinary.<K>.overall.quality of
+  v2s_kitchen_s11..13 and v2s_base_s11..12).
+- **PR #12** merges after wave 2, with the final tables, a last local gitleaks scan and a suite job. Alternatives:
+  merge now (partial tables on main); keep open until the final (long-lived branch).
