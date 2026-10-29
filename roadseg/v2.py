@@ -7,6 +7,10 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
   plus the learned global tokens as in `initialize`).
 - gate: z' = z + sigmoid(Linear(c)) * (c - z), bias init -2; the readout uses the core output c.
 - smooth: delta += Conv3x3(delta) after the PixelShuffle, zero-init.
+- smooth_k: 3 (v1 smoother) | 5; kernel size of that smoother (only with smooth=True).
+- ytok: "plain" (v1) | "skel" (the answer tokeniser also sees a soft skeleton of sigmoid(previous
+  logits), computed on the 2x avg-pooled map and upsampled x2 nearest; Linear(2*stride^2 -> d), adds
+  stride^2*d parameters).
 - readout: "linear" (v1) | "icnr" (all 256 rows equal at init) | "convex" (RAFT-style learned 3x3
   upsampling of a per-token coarse value) |
   "twostage" (Linear -> PixelShuffle(4) -> 2 convs -> PixelShuffle(4)).
@@ -31,8 +35,12 @@ from submission.v2 import tokens as _tokens
 from torch import nn
 from torch.nn import functional as F
 
+from roadseg.losses import _soft_skel
+
 _CHOICES = {"state": ("carry", "none"), "readout": ("linear", "icnr", "convex", "twostage"),
-            "ffn": ("mlp", "mixffn"), "local": ("none", "dw7", "strip")}
+            "ffn": ("mlp", "mixffn"), "local": ("none", "dw7", "strip"), "ytok": ("plain", "skel"),
+            "smooth_k": (3, 5)}
+_SKEL_ITERS = 3  # pooled pixels: skeletonises strokes up to ~7 pooled (14 full-res) px wide
 _BOOLS = ("gate", "smooth", "axial", "placebo_param")
 
 
@@ -47,14 +55,20 @@ class V2Options:
     axial: bool = False
     cap: float = 4.0
     placebo_param: bool = False
+    smooth_k: int = 3
+    ytok: str = "plain"
 
     def __post_init__(self):
         for k, allowed in _CHOICES.items():
             if getattr(self, k) not in allowed:
                 raise ValueError(f"V2Options.{k}={getattr(self, k)!r}; expected one of {allowed}")
+        if isinstance(self.smooth_k, bool):  # True == 1 would otherwise reach the membership test as a bool
+            raise ValueError(f"V2Options.smooth_k must be 3 or 5, got {self.smooth_k!r}")
         for k in _BOOLS:
             if not isinstance(getattr(self, k), bool):
                 raise ValueError(f"V2Options.{k} must be a bool, got {getattr(self, k)!r}")
+        if self.smooth_k != 3 and not self.smooth:
+            raise ValueError(f"V2Options.smooth_k={self.smooth_k} has no effect unless smooth=True")
         if isinstance(self.cap, bool) or not isinstance(self.cap, (int, float)) or not self.cap > 0:
             raise ValueError(f"V2Options.cap must be a positive number, got {self.cap!r}")
         object.__setattr__(self, "cap", float(self.cap))
@@ -215,9 +229,11 @@ class V2Refiner(LoopRefiner):
         if opts.gate:
             self.gate = nn.Linear(d, d)
             nn.init.constant_(self.gate.bias, -2.0)
+        if opts.ytok == "skel":
+            self.ytok = nn.Linear(2 * stride * stride, d)
         self.smooth = None
         if opts.smooth:
-            self.smooth = nn.Conv2d(1, 1, 3, padding=1)
+            self.smooth = nn.Conv2d(1, 1, opts.smooth_k, padding=opts.smooth_k // 2)
             nn.init.zeros_(self.smooth.weight)
             nn.init.zeros_(self.smooth.bias)
 
@@ -226,13 +242,22 @@ class V2Refiner(LoopRefiner):
             return self.shuffle(self.readout(c).transpose(1, 2).reshape(c.shape[0], -1, h, w))
         return self.readout(c, h, w)
 
+    def _answer_input(self, previous_logits):
+        a = self.unshuffle(torch.tanh(previous_logits / 4))
+        if self.opts.ytok == "skel":
+            # s in [0,1], so tanh(s), not tanh(s/4); 2x pooled map as in soft_cldice (memory), upsampled back
+            s = _soft_skel(F.avg_pool2d(torch.sigmoid(previous_logits), 2), _SKEL_ITERS)
+            s = F.interpolate(s, scale_factor=2, mode="nearest")
+            a = torch.cat([a, self.unshuffle(torch.tanh(s))], 1)
+        return a.flatten(2).transpose(1, 2)
+
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
         h, w = features.shape[-2:]
         n, ng = h * w, self.global_tokens.shape[0]
         if state.shape[1] != n + ng:
             raise ValueError("State does not match the feature grid")
-        yt = self.ytok(self.unshuffle(torch.tanh(previous_logits / 4)).flatten(2).transpose(1, 2))
+        yt = self.ytok(self._answer_input(previous_logits))
         tokens = self._context(features) + yt
         if self.opts.state == "none":
             x = torch.cat([tokens, self.global_tokens[None].expand(tokens.shape[0], -1, -1)], 1)
