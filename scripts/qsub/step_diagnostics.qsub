@@ -1,0 +1,38 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_stepdiag
+#$ -l h_rt=04:00:00
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Per-step diagnostics (D019 wave 3; scripts/step_diagnostics.py). Dev manifest only; evaluation-only.
+#   MODE=transitions (CPU): per-run GT transition tables from the saved eval_dev masks.
+#     qsub -pe omp 8 -l mem_per_core=4G -l avx2 -v MODE=transitions,RUNS=a:b:c,OUT=$TEAM/runs/analysis_<date>/step_transitions.json \
+#       scripts/qsub/step_diagnostics.qsub
+#   MODE=perturb (1 L40S): z0-perturbation probe for one run.
+#     qsub -l gpus=1 -l gpu_type=L40S -pe omp 4 -l mem_per_core=6G -v MODE=perturb,RUN=v2s_kitchen_s11,OUT=$TEAM/runs/analysis_<date>/perturb_v2s_kitchen_s11.json \
+#       scripts/qsub/step_diagnostics.qsub
+# The -pe/-l resource flags are on the qsub line because they differ per mode (a #$ -pe here would apply to both).
+# Optional -v: LIMIT=N (first N tiles; skips the report checks), SIGMAS, DRAWS, KS.
+# A report-check mismatch writes OUT and exits 1 (no DIAG_DONE line). Last log line: DIAG_DONE <mode> <out>.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+: "${MODE:?set MODE=transitions|perturb}" "${OUT:?set OUT=<json path>}"
+mkdir -p "$(dirname "$OUT")"
+echo "commit $(git rev-parse --short HEAD) mode $MODE out $OUT cores ${NSLOTS:-?}"
+LIM=()
+[ -z "${LIMIT:-}" ] || LIM=(--limit "$LIMIT")
+case "$MODE" in
+  transitions)
+    : "${RUNS:?set RUNS=run1:run2:... (colon-separated: qsub -v splits on commas)}"
+    $PY scripts/step_diagnostics.py transitions --runs-dir "$TEAM/runs" --runs "$(echo "$RUNS" | tr : ,)" --out "$OUT" \
+      --workers "${NSLOTS:-4}" ${LIM[@]+"${LIM[@]}"} ;;
+  perturb)
+    : "${RUN:?set RUN=<run name under $TEAM/runs>}"
+    $PY scripts/step_diagnostics.py perturb --run "$TEAM/runs/$RUN" --out "$OUT" --device cuda \
+      --sigmas "${SIGMAS:-0.25,0.5,1.0}" --draws "${DRAWS:-3}" --ks "${KS:-1,2,4,8}" ${LIM[@]+"${LIM[@]}"} ;;
+  *) echo "MODE must be transitions or perturb, got $MODE" >&2; exit 2 ;;
+esac
+[ -s "$OUT" ] || { echo "DIAG_FAIL: $OUT missing or empty" >&2; exit 5; }
+echo "DIAG_DONE $MODE $OUT"

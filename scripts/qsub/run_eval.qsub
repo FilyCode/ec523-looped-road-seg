@@ -16,7 +16,7 @@
 #           ABLATION (staff --ablation for every run: none|reset-state|no-mask-feedback, default none; score is null unless none)
 #           KS (colon list of ordinary K, e.g. 1:2:4; default: the variant's list; KS=none = no ordinary K, a stress-only run; passed as --ks),
 #           STRESS_KS (colon list of stress K, e.g. 0:1:2:4; default 4; passed as --stress-ks)
-#           VARIANT (looped|untied|avgpool, default looped; untied = control C, 4 untied cores, K 0,1,2,4; avgpool = E1 control; neither is a submission)
+#           VARIANT (looped|submission|untied|avgpool|v2, default looped = refiner v1; submission = the untouched staff loader, cli/submission build_refiner, the hand-in model; v2 requires TRAIN_RUN, its config builds the model; untied = control C, 4 untied cores, K 0,1,2,4; avgpool = E1 control; neither is a submission)
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python

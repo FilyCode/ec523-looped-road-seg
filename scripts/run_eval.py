@@ -3,7 +3,7 @@
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
        [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
-       [--variant untied|avgpool]
+       [--variant looped|submission|untied|avgpool|v2 (v2 needs --train-run)]
        [--ks 0,1,2,4,6,8 | ''] [--stress-ks 4 | 0,1,2,4 | '']
 
 --ks overrides the ordinary K list ('' = none); --stress-ks (default 4) lists the K predicted on the stress
@@ -16,6 +16,12 @@ and stress K 4 with ablation none; otherwise "score" is null with a "score_note"
 diagnostic ablations, so with an ablation other than "none" report.json has "score": null and a
 "score_note"; the per-K and stress results are written as usual.
 
+--variant looped (default) evaluates refiner v1 (LoopRefiner, cli/submission/refiner.py) with
+predict.build_refiner replaced; --variant submission runs the staff runner untouched, i.e. the hand-in model
+of cli/submission/model.py build_refiner (screen arm strip since 2026-10-28). Before any directory is
+created, the checkpoint's keys and shapes are checked against the variant's model (ValueError naming the
+missing / unexpected keys), so a v1 checkpoint never reaches the staff loader under the wrong variant.
+
 --variant untied evaluates control C (roadseg/unrolled.py, 4 untied cores; a control, never a
 submission): the staff runner is run unchanged with predict.build_refiner replaced for each call,
 K is limited to 0,1,2,4, --ablation reset-state is refused (it would reset the step counter every
@@ -26,6 +32,10 @@ paired_bootstrap.py and strata.py read it unchanged.
 --variant avgpool evaluates hypothesis E1's control (roadseg/variants.py, 16x16 average-pool answer
 tokeniser; a control, never a submission) with the looped K list; report.json records "variant_note"
 and "variant_code_sha256" (the run.json source hash does not cover roadseg/variants.py).
+
+--variant v2 evaluates a roadseg/v2.py arm (looped K list): the architecture options are read from the
+config in the --train-run run.json (required; ValueError before any directory is created); report.json
+records "v2_options", "variant_note" and "variant_code_sha256" (sha256 of roadseg/v2.py).
 """
 import argparse
 import json
@@ -42,19 +52,43 @@ except ImportError:
 from common import fresh_directory, load_manifest, read_json, sha256, write_json  # staff
 from evaluate import evaluate  # staff
 from make_stress import generate as make_stress  # staff
+from safetensors import safe_open
 from score import combine  # staff
+from submission.model import build_refiner
+from submission.refiner import LoopRefiner
 
 from roadseg import active_encoder, unrolled
 from roadseg.paths import DEV_STRESS_SEED, assert_not_staff_seed
 from roadseg.runlog import git_state
+from roadseg.v2 import build_v2
 from roadseg.variants import AvgPoolRefiner
 
 _ = _bootstrap
 ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
 DEFAULT_KS = {"looped": (0, 1, 2, 4, 6, 8), "untied": (0, 1, 2, 4)}
 DEFAULT_KS["avgpool"] = DEFAULT_KS["looped"]
-# None: the staff runner's own build_refiner
-BUILDS = {"looped": None, "untied": unrolled.UntiedRefiner, "avgpool": AvgPoolRefiner}
+DEFAULT_KS["v2"] = DEFAULT_KS["submission"] = DEFAULT_KS["looped"]
+# submission: the staff runner's own build_refiner (not replaced); v2: built per run from the train-run config
+BUILDS = {"looped": LoopRefiner, "submission": build_refiner, "untied": unrolled.UntiedRefiner,
+          "avgpool": AvgPoolRefiner, "v2": None}
+
+
+def check_checkpoint(checkpoint, variant, build):
+    """ValueError unless the checkpoint's keys and shapes equal those of build(its feature channels)."""
+    with safe_open(str(checkpoint), framework="pt") as f:
+        have = {k: tuple(f.get_slice(k).get_shape()) for k in f.keys()}
+    if "fproj.0.weight" not in have:
+        raise ValueError(f"checkpoint {checkpoint} has no fproj.0.weight: not a refiner checkpoint")
+    model = build(have["fproj.0.weight"][1])
+    want = {k: tuple(v.shape) for k, v in model.state_dict().items()}
+    if have != want:
+        missing, unexpected = sorted(set(want) - set(have)), sorted(set(have) - set(want))
+        shapes = sorted(k for k in set(want) & set(have) if want[k] != have[k])
+        raise ValueError(
+            f"checkpoint {checkpoint} does not fit variant {variant!r} ({type(model).__name__}): "
+            f"{len(missing)} missing keys {missing[:3]}, {len(unexpected)} unexpected keys {unexpected[:3]}, "
+            f"{len(shapes)} wrong shapes {shapes[:3]}; "
+            "refiner v1 checkpoints use --variant looped, the hand-in model --variant submission")
 
 
 def link_inputs(manifest, dest):
@@ -93,12 +127,24 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
         if ablation == "reset-state":
             raise ValueError("variant untied refuses ablation reset-state: initialize() every step resets "
                              "the step counter, so every step would run cores[0]")
+    if variant == "v2" and not train_run:
+        raise ValueError("variant v2 needs train_run (the training run.json holding its config): "
+                         "the architecture options are not stored in the checkpoint")
     build = BUILDS[variant]
+    v2_cfg = {}
+    if variant == "v2":
+        v2_cfg = read_json(Path(train_run))["config"]
+
+        def build(fc):
+            return build_v2(fc, v2_cfg["model"], v2_cfg.get("v2", {}))
     if "holdout" in Path(manifest).name and not allow_holdout:
         raise ValueError("Holdout is opened only for midway/final numbers: pass --allow-holdout")
     loader = loader or active_encoder.load_baseline
     out = Path(out_dir)
     ckpt_sha, base_sha = sha256(checkpoint), sha256(baseline_file)
+    check_checkpoint(checkpoint, variant, build)
+    if variant == "submission":
+        build = None  # the staff runner's own loader, untouched
     for r in load_manifest(manifest):  # validate before any directory is created
         for key in ("image", "label"):
             if not Path(r[key]).exists():
@@ -121,6 +167,13 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
                                   "predict.build_refiner replaced; submission_source_sha256 in run.json "
                                   "does not cover roadseg/variants.py")
         report["variant_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "variants.py")
+    if variant == "v2":
+        report["variant_note"] = ("v2 arm, not a submission: options from the training run.json config "
+                                  "(roadseg/v2.py), run through the staff runner with predict.build_refiner "
+                                  "replaced; submission_source_sha256 in run.json does not cover "
+                                  "roadseg/v2.py")
+        report["v2_options"] = v2_cfg.get("v2", {})
+        report["variant_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "v2.py")
     inputs = link_inputs(manifest, out / "inputs")
     for k in ks:
         sec, peak = _run(checkpoint, baseline_file, inputs, out / f"pred_k{k}", k, device, loader, ablation,
@@ -196,8 +249,10 @@ def main():
     p.add_argument("--ablation", choices=ABLATIONS, default="none",
                    help="staff runner ablation for every run (score is null unless none)")
     p.add_argument("--variant", choices=unrolled.VARIANTS, default="looped",
-                   help="untied: control C (4 untied cores, K 0,1,2,4); avgpool: E1 control (16x16 avg-pool"
-                        " tokeniser, looped K list); both are controls, not submissions")
+                   help="looped: refiner v1; submission: the staff loader (cli/submission, the hand-in"
+                        " model); untied: control C (4 untied cores, K 0,1,2,4); avgpool: E1 control"
+                        " (16x16 avg-pool tokeniser, looped K list); both are controls, not submissions;"
+                        " v2: arm built from the --train-run config (required)")
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
                        allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs,

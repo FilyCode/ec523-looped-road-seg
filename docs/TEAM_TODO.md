@@ -32,12 +32,15 @@ midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
 
 - [ ] **Tzu-tong:** run G2 from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with `G2_OK`
   (`docs/GETTING_STARTED.md` §6). Tick G2 in `PROJECT_STATE.md`.
-- [ ] Team: decide whether the midway reports a holdout number; if yes, open holdout once for the main run
-  (`DECISIONS.md` D003) and record date and commit.
+- [x] Holdout at the midway: no (owner, D020, superseding D019); holdout stays unopened for the December final.
 - [ ] Team: fill the Result sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from the generated tables.
 - [ ] Team: update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
   2138b35; E3 revised in 569d0da) — see KL-077.
 - [ ] Team: say whether Outline H1 (global tokens ablation) was replaced by E1.
+- [ ] Team: hand in the strip model as the midway model (owner decision 2026-10-28, D020): code `cli/submission/`
+  (from main once PR #12 is merged), weights `$TEAM/runs/v2s_strip_s13/refiner_ema.safetensors` copied to
+  `cli/submission/model.safetensors` (not in git). Facts and checks: `docs/REPORT_FACTS.md` §8d. Ask staff how a
+  submission with its own encoder is scored.
 - [ ] Team: contribution log (who did what), required at midway.
 - [ ] Team: midway text (question, method diagram, initial results, resource plan, ablations, risks,
   contributions). Claude supplies figures and tables only (course AI policy).
@@ -45,8 +48,11 @@ midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
 
 ## 2. After Nov 2
 
-- [ ] Staff encoder: check its grid stride and decide whether to switch (plan 2026-10-14 "Switching encoders").
-- [ ] Decide v2 (pinhole readout, KL-094; seeds for controls, KL-003) and freeze the recipe by G3 (Nov 8).
+- [ ] Staff encoder (Nov 2, D019): measure its first guess (H0) on dev (about 1 h), check its grid stride, then decide
+  whether to switch (plan 2026-10-14 "Switching encoders").
+- [ ] Decide v2 and freeze the recipe by G3 (Nov 8): read `docs/SCREEN_RESULTS.md` §1 (screen, 3 seeds) and §3
+  (wave 2, leave-one-out from kitchen, D018 amendment 2); pick the final recipe; one holdout check vs v1 (D003);
+  port it into `cli/submission/` (KL-100). Pinhole readout (KL-094) and control seeds (KL-003) feed into it.
 - [ ] Spatial-block bootstrap on the surviving contrasts (KL-004, Nov 6).
 - [ ] Clean env rebuild + re-freeze (`DECISIONS.md` D005). G4 Nov 29: checkpoint frozen.
 - [ ] Open limitations before the final report: `docs/KNOWN_LIMITATIONS.md` (status `open`).

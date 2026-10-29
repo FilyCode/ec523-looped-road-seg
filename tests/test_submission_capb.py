@@ -33,12 +33,12 @@ def test_default_cap_is_4_and_bit_exact_with_frozen_refiner(setup):
     """Default-constructed submission_rrquiroz model must be bit-exact with the frozen
     cli/submission/refiner.py (no cap arg given anywhere) -- the parity claim design option A/this
     plan relies on."""
-    from submission.model import build_refiner as build_frozen  # the real, untouched file
+    from submission.refiner import LoopRefiner  # v1: the cli/submission model rrquiroz forked
 
     base, model, x = setup
     assert model.cap.item() == 4.0
     torch.manual_seed(0)
-    frozen = build_frozen(5).eval()
+    frozen = LoopRefiner(5).eval()
     with torch.no_grad():
         model.readout.weight.copy_(frozen.readout.weight)
         model.readout.bias.copy_(frozen.readout.bias)

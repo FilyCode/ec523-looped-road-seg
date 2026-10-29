@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""v2 ablation screen (DECISIONS D018 + amendment): arm table, configs, manifests, array-task stages,
+promotion and smoke helpers.
+
+Subcommands:
+  make-configs [--out DIR] [--wave 1|2]      write <arm>.json (overrides deep-merged on refiner_v1.json) into
+                                             $TEAM/runs/screen/cfg/; refuses to change an existing file
+  manifest --seeds 11[,12,13] --tag T [--arms a,b] [--exclude a,b]
+                                             write $TEAM/runs/screen/manifest_<T>.tsv (a header line,
+                                             then one row per task: arm seed config run variant
+                                             config_sha256)
+  task-line --manifest M --index N           print "arm seed config run variant" of task N (1-based) after
+                                             checking the config's sha256 against the manifest
+  train-action RUN_DIR                       print skip | resume | fresh (amendment B1)
+  prep-eval RUN_DIR                          print skip | run; moves an eval_dev without report.json to
+                                             eval_dev.partial.<epoch seconds> (amendment I3)
+  promote [--runs DIR] [--arms a,b] [--names]
+                                             s11 score >= mean(base s11-s13 score) - margin(); a missing
+                                             report (or a null score) is the state `missing`, never
+                                             promoted or dropped
+  list-arms [--wave 1|2] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
+  smoke-prep --out DIR [--arms a,b]          write <arm>_probe.json (p_k6 = 1, largest progress draw) and the
+                                             4-tile dev manifest smoke_dev4.json
+  smoke-check RUN_DIR PROBE_DIR ARM          print SMOKE_OK / SMOKE_FAIL <arm> with peak CUDA GiB
+  compare-logs RUN_A RUN_B                   M5: loss_log.json equality (and EMA weight sha256)
+
+`base` (v1, trained from 893cffe by jobs 8280322-4) is never in ARMS or a manifest. Wave 2 (plan
+docs/superpowers/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change each; its arms are picked
+by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection.
+"""
+import argparse
+import copy
+import enum
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+try:
+    from scripts import _bootstrap
+except ImportError:
+    import _bootstrap
+
+from roadseg import paths, train
+from roadseg.v2 import V2Options
+
+REPO = _bootstrap.REPO
+V1_CONFIG = REPO / "configs" / "refiner_v1.json"
+SCREEN = paths.TEAM / "runs" / "screen"
+RUNS = paths.TEAM / "runs"
+SEEDS = (11, 12, 13)
+BASE = "base"
+NON_TRAINING = frozenset({"name", "model", "v2", "variant"})  # read by the builder / run log, not by fit
+MANIFEST_COLS = ("arm", "seed", "config", "run", "variant", "config_sha256")
+
+# Arm name -> overrides, deep-merged on configs/refiner_v1.json (dicts merge, everything else replaces).
+ARMS: dict[str, dict] = {
+    # simplify (nostate: diagnostic only, D018 amendment)
+    "nostate": {"v2": {"state": "none"}},
+    "noglobal": {"model": {"n_global": 0}},
+    "depth1": {"model": {"depth": 1}},
+    "d96": {"model": {"d": 96}},
+    "window4": {"model": {"window": 4}},
+    "nocldice": {"loss_weights": [1.0, 1.0, 0.0]},
+    # readout
+    "smooth": {"v2": {"smooth": True}},
+    "icnr": {"v2": {"readout": "icnr"}},
+    "convex": {"v2": {"readout": "convex"}},
+    "twostage": {"v2": {"readout": "twostage"}},
+    # architecture additions
+    "gate": {"v2": {"gate": True}},
+    "mixffn": {"v2": {"ffn": "mixffn"}},
+    "dw7": {"v2": {"local": "dw7"}},
+    "strip": {"v2": {"local": "strip"}},
+    "axial": {"v2": {"axial": True}},
+    "global16": {"model": {"n_global": 16}},
+    "depth6": {"model": {"depth": 6}},
+    "d256": {"model": {"d": 256, "heads": 8}},
+    "cap16": {"v2": {"cap": 16.0}},
+    # training additions
+    "y0noise": {"y0_noise": {"p": 0.5}},
+    "progress": {"progress": {"m": 6, "alpha": 0.5}},
+    "edgeloss": {"edge_w": 30.0},  # owner ruling 2026-10-26 (10 measured 9.9% loss share; plan wanted 20-30%)
+    "detach": {"detach_y": True},
+    "latew": {"step_weights": [0.1, 0.2, 0.3, 0.4]},
+    "randk": {"random_k": {"kmax": 6}, "p_k6": 0.0},
+    "subset": {"answer_subset": {"pmax": 0.5}},
+    "fixedpoint": {"fixed_point_w": 0.2},
+    "orient": {"aux": {"orient_w": 0.5, "conn_w": 0.0}},
+    "conn": {"aux": {"orient_w": 0.0, "conn_w": 0.5}},
+    "skelrecall": {"skel_recall_w": 0.5},
+    "long60": {"epochs": 60},
+    "stress50": {"stress_fraction": 0.5},
+    "gridflip": {"grid_flip": {"p": 0.5}},
+    "flipcache": {"flip_cache": {"p": 0.5}},
+    "featmask": {"feat_mask": {"p": 0.5}},
+    "cldice03": {"loss_weights": [1.0, 1.0, 0.3]},
+    # combinations (reported, no verdict)
+    "kitchen": {"v2": {"smooth": True, "gate": True, "ffn": "mixffn", "local": "dw7"},
+                "y0_noise": {"p": 0.5}, "progress": {"m": 6, "alpha": 0.5}, "edge_w": 30.0,
+                "aux": {"orient_w": 0.5, "conn_w": 0.0}},
+    "big": {"model": {"d": 256, "heads": 8, "depth": 6, "n_global": 16}, "v2": {"readout": "convex"}},
+    # placebos (their d_s is the seed-paired null spread)
+    "placebo_draw": {"placebo_draw": True},
+    "placebo_param": {"v2": {"placebo_param": True}},
+}
+
+KINDS: dict[str, str] = {
+    "nostate": "diagnostic",
+    **{a: "simplify" for a in ("noglobal", "depth1", "d96", "window4", "nocldice")},
+    **{a: "readout" for a in ("smooth", "icnr", "convex", "twostage")},
+    **{a: "addition" for a in ("gate", "mixffn", "dw7", "strip", "axial", "global16", "depth6", "d256",
+                               "cap16", "y0noise", "progress", "edgeloss", "detach", "latew", "randk",
+                               "subset", "fixedpoint", "orient", "conn", "skelrecall", "long60", "stress50",
+                               "gridflip", "flipcache", "featmask", "cldice03")},
+    "kitchen": "combo", "big": "combo",
+    "placebo_draw": "placebo", "placebo_param": "placebo",
+}
+
+
+
+
+def _without(over, *path):
+    """A deep copy of `over` with the key at `path` removed (a part left out of kitchen)."""
+    out = copy.deepcopy(over)
+    node = out
+    for p in path[:-1]:
+        node = node[p]
+    del node[path[-1]]
+    return out
+
+
+# Wave 2: leave-one-out from kitchen (each = the kitchen overrides with exactly one change).
+_K = ARMS["kitchen"]
+WAVE2: dict[str, dict] = {
+    "k_nosmooth": _without(_K, "v2", "smooth"),
+    "k_nogate": _without(_K, "v2", "gate"),
+    "k_nomixffn": _without(_K, "v2", "ffn"),
+    "k_nolocal": _without(_K, "v2", "local"),
+    "k_strip": {**_K, "v2": {**_K["v2"], "local": "strip"}},
+    "k_noy0noise": _without(_K, "y0_noise"),
+    "k_noprogress": _without(_K, "progress"),
+    "k_noedge": _without(_K, "edge_w"),
+    "k_noorient": _without(_K, "aux"),
+    "k_placebo": {**_K, "placebo_draw": True},
+    # D018 amendment-2 outcome (2026-10-29): kitchen minus the removable parts (gate, edge loss); dw7 stays
+    "k_final": _without(_without(_K, "v2", "gate"), "edge_w"),
+}
+KINDS2: dict[str, str] = {**{a: "loo" for a in WAVE2}, "k_strip": "swap", "k_placebo": "placebo",
+                          "k_final": "final"}
+ALL_ARMS = {**ARMS, **WAVE2}
+
+
+def margin() -> float:
+    """D018: promotion / removability margin in score points (fixed; amendment)."""
+    return 0.25
+
+
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def variant_of(arm):
+    over = ALL_ARMS[arm]
+    return "v2" if ("model" in over or "v2" in over) else "looped"
+
+
+def make_config(arm):
+    """The full training config of `arm`; ValueError if it would not train (unknown key, bad option)."""
+    if arm not in ALL_ARMS:
+        raise ValueError(f"unknown arm {arm!r}" + (" (base is never a screen arm)" if arm == BASE else ""))
+    cfg = _merge(json.loads(V1_CONFIG.read_text()), ALL_ARMS[arm])
+    cfg["name"], cfg["variant"] = f"v2s_{arm}", variant_of(arm)
+    unknown = set(cfg) - NON_TRAINING - train.CONFIG_KEYS
+    if unknown:
+        raise ValueError(f"arm {arm}: keys fit does not read: {sorted(unknown)}")
+    train.check_signals(cfg)
+    V2Options.from_dict(cfg.get("v2", {}))
+    return cfg
+
+
+def _dump(cfg):
+    return json.dumps(cfg, indent=2, sort_keys=True) + "\n"
+
+
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _write_new_or_same(path, text):
+    path = Path(path)
+    if path.exists() and path.read_text() != text:
+        raise FileExistsError(f"{path} exists with other content; queued tasks may read it (pick a new "
+                              "directory / tag, or remove it by hand once no job uses it)")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(text)
+        tmp.replace(path)
+    return path
+
+
+def make_configs(out_dir, arms=None):
+    out_dir = Path(out_dir)
+    texts = {a: _dump(make_config(a)) for a in (arms or ARMS)}  # validate all before writing any
+    for a, text in texts.items():
+        p = out_dir / f"{a}.json"
+        if p.exists() and p.read_text() != text:
+            raise FileExistsError(f"{p} exists with other content (arm {a}); refusing to change a config "
+                                  "a manifest may reference")
+    return [_write_new_or_same(out_dir / f"{a}.json", t) for a, t in texts.items()]
+
+
+def _select(arms=None, exclude=()):
+    """arms None = every wave-1 arm; an empty list is refused (an empty --arms must never mean all)."""
+    if arms is not None and not list(arms):
+        raise ValueError("empty arm list (omit --arms for all arms)")
+    names = list(ARMS) if arms is None else list(arms)
+    dup = sorted({a for a in names if names.count(a) > 1})
+    if dup:
+        raise ValueError(f"duplicate arms {dup}")
+    for a in [*names, *exclude]:
+        if a not in ALL_ARMS:
+            raise ValueError(f"unknown arm {a!r}" + (" (base is never in a manifest)" if a == BASE else ""))
+    return [a for a in names if a not in set(exclude)]
+
+
+def manifest_rows(cfg_dir, seeds, arms=None, exclude=()):
+    """One row per (seed, arm), seed-major; each config file must equal what make_config produces now."""
+    cfg_dir = Path(cfg_dir)
+    if not list(seeds) or len(set(seeds)) != len(list(seeds)):
+        raise ValueError(f"seeds must be non-empty without duplicates, got {list(seeds)}")
+    for s in seeds:
+        paths.assert_not_staff_seed(s)
+        if s not in SEEDS:
+            raise ValueError(f"screen seeds are {SEEDS}, got {s}")
+    names = _select(arms, exclude)
+    rows = []
+    for a in names:
+        p = cfg_dir / f"{a}.json"
+        if not p.exists() or p.read_text() != _dump(make_config(a)):
+            raise ValueError(f"config of arm {a} at {p} is missing or stale: run make-configs first")
+    for s in seeds:
+        for a in names:
+            p = cfg_dir / f"{a}.json"
+            rows.append({"arm": a, "seed": int(s), "config": str(p), "run": f"v2s_{a}_s{s}",
+                         "variant": variant_of(a), "config_sha256": sha256_file(p)})
+    return rows
+
+
+def git_head():
+    return subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def write_manifest(path, rows, head=None):
+    """Line 1 records the commit the manifest was made at (task_line refuses any other HEAD)."""
+    text = f"#git_head={head or git_head()}\n#" + "\t".join(MANIFEST_COLS) + "\n" + "".join(
+        "\t".join(str(r[c]) for c in MANIFEST_COLS) + "\n" for r in rows)
+    return _write_new_or_same(path, text)
+
+
+def check_manifest_head(manifest, head=None):
+    """Lines of a manifest; ValueError unless the current git HEAD is the one it was made at."""
+    lines = Path(manifest).read_text().splitlines()
+    rec = lines[0].removeprefix("#git_head=") if lines and lines[0].startswith("#git_head=") else None
+    now = head or git_head()
+    if rec != now:
+        raise ValueError(f"manifest {manifest} was made at HEAD {rec}, this checkout is at HEAD {now}: "
+                         "run the array job from the worktree the manifest was made in")
+    return lines
+
+
+def task_line(manifest, index, head=None):
+    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config changed since or the
+    current git HEAD is not the one the manifest was made at."""
+    lines = check_manifest_head(manifest, head)
+    rows = [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
+    if not 1 <= index <= len(rows):
+        raise IndexError(f"task {index} out of range: {manifest} has {len(rows)} rows")
+    row = dict(zip(MANIFEST_COLS, rows[index - 1], strict=True))
+    row["seed"] = int(row["seed"])
+    got = sha256_file(row["config"])
+    if got != row["config_sha256"]:
+        raise ValueError(f"config sha256 mismatch for {row['config']}: manifest {row['config_sha256']}, "
+                         f"file {got}")
+    return row
+
+
+class TrainAction(enum.Enum):
+    SKIP = "skip"
+    RESUME = "resume"
+    FRESH = "fresh"
+
+
+class EvalAction(enum.Enum):
+    SKIP = "skip"
+    RUN = "run"
+
+
+def _read_json(path):
+    return json.loads(Path(path).read_text())
+
+
+def train_action(run_dir):
+    """B1: skip iff run.json has `metrics` (a finished run); else resume iff resume.pt exists."""
+    run_dir = Path(run_dir)
+    rj = run_dir / "run.json"
+    if rj.exists() and "metrics" in _read_json(rj):
+        return TrainAction.SKIP
+    return TrainAction.RESUME if (run_dir / "resume.pt").exists() else TrainAction.FRESH
+
+
+def prep_eval(run_dir, now=None, eval_name="eval_dev"):
+    """I3: skip iff <eval>/report.json exists; an eval dir without it is moved aside, then run."""
+    ev = Path(run_dir) / eval_name
+    if (ev / "report.json").exists():
+        return EvalAction.SKIP
+    if ev.exists():
+        dest = ev.with_name(f"{eval_name}.partial.{int(time.time() if now is None else now)}")
+        shutil.move(str(ev), str(dest))
+        print(f"moved partial {ev} -> {dest}", file=sys.stderr)
+    return EvalAction.RUN
+
+
+class Promotion(enum.Enum):
+    PROMOTED = "promoted"
+    DROPPED = "dropped"
+    MISSING = "missing"  # no report.json, or a report with a null score: never promoted or dropped
+    PROMOTED_BY_RULE = "promoted_by_rule"  # kinds in RULE_KINDS: s12/s13 whatever the s11 score
+
+
+# Controller ruling (ii): placebos measure the null (need 3 seeds); readout arms are judged on fill16, which
+# the staff-score gate would bias by ~0.3.
+RULE_KINDS = frozenset({"placebo", "readout"})
+GO = (Promotion.PROMOTED, Promotion.PROMOTED_BY_RULE)
+
+
+@dataclass(frozen=True)
+class PromotionResult:
+    status: Promotion
+    score: float | None
+    threshold: float
+    score_status: Promotion  # the score-based status (PROMOTED / DROPPED / MISSING), shown for every arm
+
+
+def _score(runs, run):
+    p = Path(runs) / run / "eval_dev" / "report.json"
+    if not p.exists():
+        return None
+    s = _read_json(p).get("score")
+    return None if s is None else float(s)
+
+
+def promote(runs, arms=None, seed=11):
+    """Promotion to seeds 12/13 (D018 amendment): score(arm, s11) >= mean(base s11-s13) - margin()."""
+    base = []
+    for s in SEEDS:
+        sc = _score(runs, f"v2s_{BASE}_s{s}")
+        if sc is None:
+            raise FileNotFoundError(f"no scored report for v2s_{BASE}_s{s} under {runs}: the threshold needs "
+                                    "all three base seeds")
+        base.append(sc)
+    thr = sum(base) / len(base) - margin()
+    out = {}
+    for a in _select(arms):
+        sc = _score(runs, f"v2s_{a}_s{seed}")
+        st = Promotion.MISSING if sc is None else (Promotion.PROMOTED if sc >= thr else Promotion.DROPPED)
+        out[a] = PromotionResult(Promotion.PROMOTED_BY_RULE if KINDS[a] in RULE_KINDS else st, sc, thr, st)
+    return out
+
+
+def probe_config(arm):
+    """I7 peak-memory probe: the arm config with p_k6 = 1 and, with progress, the largest draw [0, m]."""
+    cfg = make_config(arm)
+    cfg["p_k6"] = 1.0
+    if cfg.get("progress") is not None:
+        cfg["progress"] = {**cfg["progress"], "force": [0, int(cfg["progress"].get("m", 6))]}
+    train.check_signals(cfg)
+    return cfg
+
+
+def smoke_manifest(path, source=REPO / "splits" / "manifests" / "dev.json", per_domain=2):
+    rows, seen = [], {}
+    for r in _read_json(source):
+        if seen.get(r["domain"], 0) < per_domain:
+            rows.append(r)
+            seen[r["domain"]] = seen.get(r["domain"], 0) + 1
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows, indent=2) + "\n")
+    return path
+
+
+def smoke_check(run_dir, probe_dir, eval_name="eval_smoke"):
+    run_dir, probe_dir = Path(run_dir), Path(probe_dir)
+    res = {"ok": False, "peak_cuda_gib": None, "probe_peak_cuda_gib": None, "score": None, "why": []}
+    for key, d in (("peak_cuda_gib", run_dir), ("probe_peak_cuda_gib", probe_dir)):
+        rj = d / "run.json"
+        if not rj.exists() or "metrics" not in _read_json(rj):
+            res["why"].append(f"{d.name}: no finished run.json")
+        else:
+            res[key] = _read_json(rj).get("peak_cuda_gib")
+    rep = run_dir / eval_name / "report.json"
+    if not rep.exists():
+        res["why"].append(f"no {eval_name}/report.json")
+    else:
+        res["score"] = _read_json(rep).get("score")
+        if res["score"] is None:
+            res["why"].append("report score is null")
+    res["ok"] = not res["why"]
+    return res
+
+
+def compare_logs(run_a, run_b):
+    """M5: loss_log.json of two runs, entry by entry; also whether their EMA weights are byte-identical."""
+    la, lb = (_read_json(Path(r) / "loss_log.json") for r in (run_a, run_b))
+    diffs = [abs(a["loss"] - b["loss"]) for a, b in zip(la, lb, strict=False)]
+    wa, wb = (Path(r) / "refiner_ema.safetensors" for r in (run_a, run_b))
+    weq = wa.exists() and wb.exists() and sha256_file(wa) == sha256_file(wb)
+    return {"equal": la == lb, "n": (len(la), len(lb)), "max_abs_diff": max(diffs, default=None),
+            "weights_equal": weq, "ok": la == lb and weq}
+
+
+def _list(text):
+    return [x for x in (text or "").split(",") if x.strip()]
+
+
+def _arms_arg(text):
+    """--arms: omitted = all arms (None); an explicitly empty value is an error, never "all"."""
+    out = _list(text)
+    if not out:
+        raise argparse.ArgumentTypeError("empty --arms (omit the option for all arms)")
+    return out
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("make-configs")
+    c.add_argument("--out", type=Path, default=SCREEN / "cfg")
+    c.add_argument("--wave", type=int, choices=(1, 2), default=1)
+    c = sub.add_parser("manifest")
+    c.add_argument("--seeds", required=True)
+    c.add_argument("--tag", required=True)
+    c.add_argument("--arms", type=_arms_arg, default=None)
+    c.add_argument("--exclude", default="")
+    c.add_argument("--cfg", type=Path, default=SCREEN / "cfg")
+    c.add_argument("--out-dir", type=Path, default=SCREEN)
+    c = sub.add_parser("task-line")
+    c.add_argument("--manifest", type=Path, required=True)
+    c.add_argument("--index", type=int, required=True)
+    for name in ("train-action", "prep-eval"):
+        sub.add_parser(name).add_argument("run_dir", type=Path)
+    c = sub.add_parser("promote")
+    c.add_argument("--runs", type=Path, default=RUNS)
+    c.add_argument("--arms", type=_arms_arg, default=None)
+    c.add_argument("--names", action="store_true", help="print only the promoted arms, comma-separated")
+    c = sub.add_parser("list-arms")
+    c.add_argument("--wave", type=int, choices=(1, 2), default=1)
+    c.add_argument("--arms", type=_arms_arg, default=None)
+    c.add_argument("--exclude", default="")
+    c = sub.add_parser("smoke-prep")
+    c.add_argument("--out", type=Path, required=True)
+    c.add_argument("--arms", type=_arms_arg, default=None)
+    c = sub.add_parser("smoke-check")
+    c.add_argument("run_dir", type=Path)
+    c.add_argument("probe_dir", type=Path)
+    c.add_argument("arm")
+    c = sub.add_parser("compare-logs")
+    c.add_argument("run_a", type=Path)
+    c.add_argument("run_b", type=Path)
+    a = p.parse_args(argv)
+
+    if a.cmd == "make-configs":
+        for path in make_configs(a.out, list(WAVE2) if a.wave == 2 else None):
+            print(path)
+    elif a.cmd == "manifest":
+        rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)], a.arms, _list(a.exclude))
+        out = write_manifest(a.out_dir / f"manifest_{a.tag}.tsv", rows)
+        print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6)")
+    elif a.cmd == "task-line":
+        r = task_line(a.manifest, a.index)
+        print(r["arm"], r["seed"], r["config"], r["run"], r["variant"])
+    elif a.cmd == "train-action":
+        print(train_action(a.run_dir).value)
+    elif a.cmd == "prep-eval":
+        print(prep_eval(a.run_dir).value)
+    elif a.cmd == "promote":
+        res = promote(a.runs, a.arms)
+        missing = [arm for arm, r in res.items() if r.status is Promotion.MISSING]
+        if missing:
+            print(f"missing ({len(missing)}): {','.join(missing)}", file=sys.stderr)
+        if a.names:  # stdout stays empty on failure, so "$(promote --names)" can never become a manifest
+            names = [arm for arm, r in res.items() if r.status in GO]
+            if missing or not names:
+                print("promote --names: " + ("score-gated arms lack an s11 report" if missing
+                                             else "no arm promoted"), file=sys.stderr)
+                return 1
+            print(",".join(names))
+        else:
+            thr = next(iter(res.values())).threshold if res else float("nan")
+            print(f"# threshold = mean(base s11-s13) - margin() = {thr:.4f} (margin {margin()})")
+            print("# arm\tkind\tstatus\tscore_status\ts11_score")
+            for arm, r in res.items():
+                sc = "NA" if r.score is None else f"{r.score:.4f}"
+                print(f"{arm}\t{KINDS[arm]}\t{r.status.value}\t{r.score_status.value}\t{sc}")
+    elif a.cmd == "list-arms":
+        arms = a.arms if a.arms is not None else (list(WAVE2) if a.wave == 2 else None)
+        print(" ".join(_select(arms, _list(a.exclude))))
+    elif a.cmd == "smoke-prep":
+        for arm in _select(a.arms):
+            path = a.out / f"{arm}_probe.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(_dump(probe_config(arm)))
+        print(smoke_manifest(a.out / "smoke_dev4.json"))
+    elif a.cmd == "smoke-check":
+        r = smoke_check(a.run_dir, a.probe_dir)
+        tag = "SMOKE_OK" if r["ok"] else "SMOKE_FAIL"
+        print(f"{tag} {a.arm} peak_cuda_gib={r['peak_cuda_gib']} "
+              f"probe_peak_cuda_gib={r['probe_peak_cuda_gib']} score={r['score']}"
+              + ("" if r["ok"] else f" why={'; '.join(r['why'])}"))
+        return 0 if r["ok"] else 1
+    elif a.cmd == "compare-logs":
+        r = compare_logs(a.run_a, a.run_b)
+        print(f"{'M5_OK' if r['ok'] else 'M5_FAIL'} loss_log_equal={r['equal']} n={r['n']} "
+              f"max_abs_diff={r['max_abs_diff']} ema_weights_equal={r['weights_equal']}")
+        return 0 if r["ok"] else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

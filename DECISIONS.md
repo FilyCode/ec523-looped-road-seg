@@ -319,3 +319,121 @@ post-hoc hole filling (a change to the submitted predictor, not an honest model 
 
 **Revisit**: G3 (Nov 8).
 
+
+## D018 — v2 screen: one-change arms, seed staging and decision rules (2026-10-25)
+
+**Decision** (owner-approved 2026-10-25): test 38 one-change arms against `base` (v1 retrained from clean 893cffe,
+seeds 11–13, jobs 8280322–4); design `docs/superpowers/specs/2026-10-25-v2-screen-design.md`, plan
+`docs/superpowers/plans/2026-10-25-v2-screen.md`. Seed 11 first; an arm gets seeds 12 and 13 if its s11 dev score is
+≥ score(base_s11) − margin. With d_s = score(arm, s) − score(base, s): an addition **passes** if d_s > 0 on 3/3 seeds and
+is **confirmed** if the paired tile-bootstrap CI of A4 also excludes 0 on 3/3 (D013, D014); a simplification is
+**removable** if mean d_s ≥ −margin and no seed is below −2·margin. Margin 0.25 score points (half the main seed range
+49.16–49.71, dataset-specific), recomputed from base's own s11–s13 range before round 2. Wave 2 = base + passing
+additions − removable parts, retested under the same rules. Eval at K 0, 1, 2, 4, 8 and stress K4, dev only; at most 6
+jobs at once.
+
+**Why**: v1's weak points are measured (A4 − A1 ≈ 0, BoundaryIoU 0.073 with the pinhole lattice, empty first guess on
+rural tiles), and many candidate fixes exist (`docs/IMPROVEMENT_IDEAS.md`). One change at a time against a retrained
+control shows which earn their place; simplification arms keep the final model no larger than it needs to be. The seed
+rule follows D014 (s11 is the best main seed). D017 assumed the staff encoder forces a retrain; under D002 the switch
+is optional, so screen results on the stand-in y0 are not discarded by default.
+
+**Alternatives**: a factorial design (too many runs for the interactions it would resolve); all 3 seeds at once
+(owner chose staging); single-seed screening without the 3-seed rule (rejected by D014).
+
+**Best practice**: one-factor ablations against a re-run control with multiple seeds (Bouthillier et al., MLSys 2021,
+as in D014).
+
+**Revisit**: when base s11–s13 are evaluated (margin), and before wave 2.
+
+**D018 amendment (2026-10-25, owner-approved before any screen-arm evaluation; base evals 8280473–5 only)**
+— after the plan-critique wave (config repo `.superpowers/findings/2026-10-25/ec523-v2plan-*.md`):
+- Arms: 38 = 36 arms with one change each + 2 combinations (`kitchen`, `big`: kind *combo*, reported, no verdict),
+  plus 2 placebo arms (`placebo_draw`: one extra unused draw from the training generator per batch; `placebo_param`:
+  one unused parameter, which shifts the init stream). Their d_s measures the real seed-paired null spread; arm
+  definitions live in the plan (`docs/superpowers/plans/2026-10-25-v2-screen.md`, Task 6).
+- `nostate` is diagnostic only: the handout requires the state to carry the previous computation, so it is never
+  removed in wave 2.
+- Promotion to seeds 12/13: s11 score ≥ mean(base s11–s13 score) − 0.25 (not base s11, the best seed).
+- Margin fixed at 0.25: training is bit-deterministic (base s11/s12 loss logs equal main's, max |diff| 0.0 over 183
+  points; base dev scores 49.713/49.384/49.164 equal main's), so a recomputed base range adds nothing; the placebos
+  give the real spread.
+- "Passes" means "not excluded": at 3/3 signs a null arm passes with probability 1/8, about 4 of 32 additions. Wave 2
+  admits every passing addition, then drops each part once (leave-one-out) and keeps it only if the drop costs score.
+- Readout arms (`smooth`, `icnr`, `convex`, `twostage`): the verdict uses the hole-filled (fill16) score, because the
+  staff score rewards the pinhole lattice by about 0.3 points (`pinholes.json`, main s11: A 0.4986 raw vs 0.4961
+  fill16 at K4); what ships is decided on the staff score.
+- The wave-2 dev gain is selection-biased (best of many arms) and is never quoted as the improvement; the winner and v1
+  are compared once on holdout (D003).
+- If no addition passes, v1 ships (the readout fix question stays with D017).
+- Verdicts for y0 and readout arms hold for the stand-in encoder; if the team switches encoders (D002), they are
+  re-screened.
+
+**D018 amendment 2 (2026-10-28, owner-approved before any wave-2 evaluation; wave-2 array 8314640 at f121516)**
+— wave 2 is leave-one-out from `kitchen` instead of "admit every passing addition":
+- Why: kitchen (8 changes) is the strongest arm on seeds 11/12 and the only one with A4 − A1 clearly above 0, while
+  some of its parts fail alone (edgeloss dropped at s11, progress negative at s11); a stack of single passers would
+  miss that interaction. Alternatives: passers only (the original rule; loses kitchen's gain), both side by side
+  (about 40 runs, more false passes). Plan: `docs/superpowers/plans/2026-10-28-wave2-loo.md`.
+- Arms (`scripts/screen.py` WAVE2): kitchen minus one part each (smooth, gate, mixffn, dw7, y0noise, progress, edge
+  loss, orientation head), `k_strip` (dw7 → strip; both pass alone, they are one option), `k_placebo`. Seeds 11–13;
+  reference = the screen's kitchen runs, same seed.
+- Rules, d = score(arm, s) − score(kitchen, s), staff score: a part **earns its place** if d < 0 on 3/3 seeds;
+  **removable** if mean d ≥ −0.25 and no seed below −0.5; otherwise **unclear** and kept. `k_strip` replaces dw7 if
+  d > 0 on 3/3. k_placebo has no verdict (null spread). A null part shows "earns" 1 time in 8.
+- Final recipe = kitchen − every removable part (+ strip if it passes). If it differs from kitchen it is trained on 3
+  seeds and must pass the removable rule against kitchen; then winner vs v1 once on holdout (D003), port (KL-100).
+- Exploratory, never a verdict (owner ruling 2026-10-28): `docs/SCREEN_RESULTS.md` shows each wave-1 arm's mean minus
+  the pooled controls (base + both placebos, every seed, unpaired), because all 4 placebo d_s known on 2026-10-28 were
+  negative (mean −0.35, n 4), which suggests a high base draw. Revisit trigger: the s13 placebos.
+
+## D019 — Midway holdout for v1, encoder check, wave 3 scope, PR timing (2026-10-28)
+
+Owner rulings of 2026-10-28 (interactive), each with the options shown to the owner:
+- **Holdout opened once for v1** (the midway model, `refiner_v1_s11`): job 8324044 from pinned worktree
+  `worktrees/holdout-d0d7f3a` (commit d0d7f3a), output `$TEAM/runs/refiner_v1_s11/eval_holdout/`. Why: the midway
+  gets one number on data never used for tuning; the final compares the winner with this same v1 number, so
+  holdout is opened once more, for the winner only (D003). Alternatives: dev only (slightly optimistic numbers);
+  ask the team first (risks the Nov 2 date). Revisit: none; a second v1 holdout eval is not allowed.
+- **Encoder (D002)**: decide on Nov 2 after measuring the staff first guess (H0) on dev (about 1 h). Alternatives:
+  keep DINOv2 (no retrain; leaderboard footing unconfirmed); switch now (about 1 GPU-day, screen verdicts may not
+  carry over). Revisit trigger: the staff encoder release.
+- **Wave 3** after wave 2, on top of the wave-2 recipe: + gridflip, + axial / mixffn variants, simpler core (depth1 /
+  noglobal), and arms from a research pass on gaining more per added step (findings
+  `.superpowers/findings/2026-10-28/ec523-research-iterative-gain.md` in the config repo). Its arms and decision rules
+  are fixed in a plan before any wave-3 eval (D009). Measured fact behind the request: kitchen's quality A rises from
+  K1 to K8 on all 3 seeds while base peaks at K1–K2 (`report.json` ordinary.<K>.overall.quality of
+  v2s_kitchen_s11..13 and v2s_base_s11..12).
+- **PR #12** merges after wave 2, with the final tables, a last local gitleaks scan and a suite job. Alternatives:
+  merge now (partial tables on main); keep open until the final (long-lived branch).
+
+## D020 — Midway model = strip s13; no holdout at the midway (2026-10-28)
+
+**Decision** (owner, interactive): the midway submission is screen arm `strip`, seed 13 (refiner v1 + strip local
+mixer), ported into `cli/submission/` (ca3f301, b478a82). Holdout is not opened at the midway; this supersedes the
+D019 holdout bullet (the v1 holdout job 8324044 was deleted before it started; no holdout output exists).
+
+**Why**: the owner wants a model that works well and is robust but is not the best one, leaving room for the
+December final. `strip` is `confirmed` on 3/3 seeds (D018) with the smallest seed spread among the confirmed arms;
+seed 13 is its median seed. Alternatives shown: dw7 (also confirmed, lower mean), keep v1 (no visible progress), a
+wave-2 model (near the best; larger port). Holdout alternatives: midway model only; both v1 and the midway model.
+
+**Consequences**: variant names change meaning safely: `looped` = refiner v1 everywhere, `submission` = whatever
+`build_refiner` builds; `run_eval.check_checkpoint` refuses a checkpoint that does not fit its variant. Verified:
+staff-loader dev re-evaluation reproduces the screen score exactly (job 8324848); suite 559 passed, staff suite OK,
+hand-in dry run OK (job 8324847). Revisit: none for the midway; the final port replaces the recipe (KL-100).
+
+## D021 — Wave-3 verdicts against pooled controls; PR #12 before the midway; midway figures (2026-10-29)
+
+Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
+- **Wave-3 rules**: two placebo arms (`w3_placebo_draw`, `w3_placebo_param`) and verdicts against the pooled controls
+  (R + both placebos, seeds 11–13, n 9, unpaired); rules in `docs/superpowers/plans/2026-10-28-wave3.md` §3. Why:
+  placebos fell below their reference in the screen (5 of 6 d_s) and in wave 2 (3 of 3), so seed-paired d > 0 is a
+  moving bar (KL-104). Alternatives: D018 rules + a placebo column; "beat the one placebo on 3/3". Revisit: if the
+  pooled-control sd differs from the screen's (0.233, n 9) by more than 2x.
+- **PR #12** merges now (before the Nov 2 hand-in), after a full-suite job at 40a5807 (job 8338528) and a local
+  gitleaks scan; it supersedes the D019 "after wave 2" timing because main must hold the verified midway model.
+- **Wave 3** code and the 3 rotation caches start now; training runs start once the wave-2 recipe verdict (k_final vs
+  kitchen) fixes R.
+- **Midway figures** (facts only): K-curve v1 vs strip vs kitchen, screen overview, per-step diagnostics, and a model
+  architecture figure.

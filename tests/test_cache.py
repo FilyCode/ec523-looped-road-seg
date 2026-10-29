@@ -29,3 +29,17 @@ def test_mismatch_refused(tmp_path, key, img):
 def test_write_refuses_non_fp16(tmp_path):
     with pytest.raises(ValueError):
         cache.write(tmp_path / "x.safetensors", torch.zeros(2, 2, 2), KEY, "img")
+
+
+def test_aug_variant_tags_separate_paths_and_script_accepts_them():
+    from pathlib import Path
+
+    from roadseg import data
+    from roadseg.train import AUG_VARIANTS
+    t = data.Tile("train", "urban", "000.png", Path("i"), Path("m"), "s", "s")
+    paths = {v: cache.path_for("/r", KEY, t, v) for v in ("clean", "stress1001", *AUG_VARIANTS)}
+    assert AUG_VARIANTS == {"aug_hflip": 1, "aug_vflip": 2}
+    assert len(set(paths.values())) == 4
+    assert all(v in p.parts for v, p in paths.items())
+    src = (Path(__file__).resolve().parents[1] / "scripts" / "build_cache.py").read_text()
+    assert "*AUG_VARIANTS" in src and "signals.flip(rgb, AUG_VARIANTS.get(args.variant, 0))" in src
