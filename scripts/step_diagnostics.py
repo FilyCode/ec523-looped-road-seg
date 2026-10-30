@@ -43,9 +43,23 @@ within 1e-4
 submission
 path. Only dev manifests are accepted (a manifest named *holdout* is refused).
 
+trainfit (GPU; P1 of docs/superpowers/plans/2026-10-29-iterative-gain.md): staff A per K (0 = y0 >= 0, plus
+--ks) on the tiles the refiner trained on (--split train: the Train tiles via train.TileSet with no stress /
+flip / rot cache, y0 from the out-of-fold heads, train.oof_y0) or on dev (--split dev: as perturb, full-Train
+H0 baseline y0), overall and per domain. `--split dev` is the positive control: A per K must be within 0.002
+(absolute) of report.json ordinary.<K>.overall.quality or the exit status is 1 (the train numbers are then not
+to be reported).
+
+gt_injection (GPU; P3, a stability probe): for inject_at j in --inject-at and lambda in --lambdas the y fed to
+step j is (1 - lambda) * y + lambda * 4 * (2 * road - 1) (road = label 3; ignore = background), plus one
+setting at the tile's own mean |y0| logit scale; A of the injected y and of the step-k outputs up to max(ks),
+pooled over dev tiles.
+
 Usage: step_diagnostics.py transitions --runs-dir R --runs a,b --out OUT.json [--workers N] [--limit N]
        step_diagnostics.py perturb --run R/<run> --sigmas 0.25,0.5,1.0 --draws 3 --ks 1,2,4,8 --out
          OUT.json
+       step_diagnostics.py trainfit --run R/<run> --split train|dev --ks 1,2,4,8 --out OUT.json
+       step_diagnostics.py gt_injection --run R/<run> --inject-at 1,2,4 --lambdas 0.25,0.5,1.0 --out OUT.json
 """
 import argparse
 import sys
@@ -73,6 +87,7 @@ KS = (0, 1, 2, 4, 8)
 DOMAINS = ("rural", "urban")
 QUALITY_TOL = 1e-9      # transitions: pooled A vs report.json (counts must also be exactly equal)
 SIGMA0_TOL = 1e-4       # perturb: sigma=0 A vs report.json
+CONTROL_TOL = 0.002     # trainfit --split dev: A per K vs report.json (absolute)
 DRAW_SEED_BASE = 10_000
 DEFAULT_MANIFEST = _bootstrap.REPO / "splits" / "manifests" / "dev.json"
 FIELDS = list(Counts.__dataclass_fields__)
@@ -225,13 +240,19 @@ def run_transitions(runs_dir, runs, manifest, workers, limit=None):
 
 # ---- perturb ------------------------------------------------------------------------------------
 
-def step_masks(model, f, y0, ks, sigma=0.0, generator=None):
+def step_masks(model, f, y0, ks, sigma=0.0, generator=None, inject=None):
     """{k: bool mask [B,1,H,W]} after k steps from initialize(f, y0), state optionally noised.
 
     sigma > 0: state += sigma * std(state over all its elements, per sample) * randn (needs a generator).
     Steps feed back the previous logits like cli/predict.py:predict_tensor; mask = sigmoid(logits) >= 0.5.
+    inject: {j: Tensor or callable(y) -> Tensor}: the y fed to step j (1-based) is replaced by the tensor (or
+    by the callable applied to the y step j would have received); the state is not reset. None = unchanged.
     """
     import torch
+    inject = inject or {}
+    bad = [j for j in inject if not 1 <= j <= max(ks)]
+    if bad:
+        raise ValueError(f"inject steps must lie in 1..max(ks)={max(ks)}, got {sorted(bad)}")
     out = {}
     with torch.inference_mode():
         state = model.initialize(f.clone(), y0.clone())
@@ -243,6 +264,8 @@ def step_masks(model, f, y0, ks, sigma=0.0, generator=None):
                                                       dtype=state.dtype)
         y = y0.clone()
         for t in range(1, max(ks) + 1):
+            if t in inject:
+                y = inject[t](y) if callable(inject[t]) else inject[t].clone()
             state, y = model.step(f.clone(), state, y)
             if t in ks:
                 out[t] = (y.sigmoid() >= 0.5)
@@ -258,21 +281,36 @@ def _quality(total):
     return summarize(Counts(**{f: int(v) for f, v in zip(FIELDS, total, strict=True)}))["quality"]
 
 
-def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_file=None, loader=None):
-    import torch
+def _load_refiner(run_dir, feature_channels, device):
+    """The run's refiner (EMA weights, eval mode), built from run.json["config"] as run_eval.py does."""
     from safetensors.torch import load_file
 
-    from roadseg import active_encoder, unrolled
+    from roadseg import unrolled
+    run_dir = Path(run_dir)
+    model = unrolled.builder(read_json(run_dir / "run.json")["config"], feature_channels)().to(device)
+    weights = load_file(str(run_dir / "refiner_ema.safetensors"), device=str(device))
+    model.load_state_dict(weights, strict=True)
+    return model.eval()
+
+
+def _read_tile(row):
+    with Image.open(row["image"]) as im:
+        arr = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
+    with Image.open(row["label"]) as im:
+        labels = np.asarray(im)
+    return arr, labels
+
+
+def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_file=None, loader=None):
+    import torch
+
+    from roadseg import active_encoder
     run_dir = Path(run_dir)
     rows = load_rows(manifest, limit)
-    cfg = read_json(run_dir / "run.json")["config"]
     loader = loader or active_encoder.load_baseline
     baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)
     base = loader(baseline_file, device)
-    model = unrolled.builder(cfg, base.feature_channels)().to(device)
-    weights = load_file(str(run_dir / "refiner_ema.safetensors"), device=str(device))
-    model.load_state_dict(weights, strict=True)
-    model.eval()
+    model = _load_refiner(run_dir, base.feature_channels, device)
     seeds = [DRAW_SEED_BASE + d for d in range(draws)]
     if 523 in seeds:
         raise ValueError("seed 523 is the staff stress seed")
@@ -282,10 +320,7 @@ def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_fi
     pooled = {c: {k: np.zeros(len(FIELDS), dtype=np.int64) for k in ks} for c in conditions}
     t0 = time.time()
     for row in rows:
-        with Image.open(row["image"]) as im:
-            arr = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
-        with Image.open(row["label"]) as im:
-            labels = np.asarray(im)
+        arr, labels = _read_tile(row)
         x = torch.from_numpy(arr.copy()).permute(2, 0, 1)[None].to(device)
         with torch.inference_mode():
             f, y0 = base(x)
@@ -324,6 +359,188 @@ def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_fi
             "note": "A = staff quality pooled over tiles; A_sd is over draws; sigma 0.0 is one run"}
 
 
+# ---- trainfit (P1) and gt_injection (P3) ---------------------------------------------------------
+
+def _pooled_quality(counts):
+    """Staff quality of pooled counts, or None when no valid pixel was counted."""
+    return _quality(counts) if counts[FIELDS.index("valid")] else None
+
+
+def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, baseline_file=None,
+                 loader=None, fold_heads=None, tiles=None, key=None):
+    """P1: staff A of a trained refiner on the tiles it was trained on (split "train") or on dev, per K.
+
+    K0 (mask = y0 >= 0) is always added to ks. split "train": the 2522 Train tiles through train.TileSet with
+    no stress, flip or rotation cache; each tile's y0 is the out-of-fold head's (train.oof_y0, heads from
+    gpu_checks._fold_heads), features from the cache. split "dev": images through the full-Train H0 baseline
+    adapter, as run_perturb and scripts/run_eval.py do. Overall and per-domain A (domain from
+    splits/roadseg_v1.csv). Dev is the positive control: its A per K must be within CONTROL_TOL (0.002,
+    absolute) of report.json ordinary.<K>.overall.quality; res["control"]["failures"] lists the misses
+    (skipped with limit). If dev does not reproduce report.json, the train numbers are not to be reported.
+    """
+    import torch
+
+    from roadseg import active_encoder, data, train
+    if split not in ("train", "dev"):
+        raise ValueError(f"split must be train or dev, got {split!r}")
+    run_dir, ks = Path(run_dir), sorted({0, *ks})
+    steps = [k for k in ks if k > 0]
+    pooled = {d: {k: np.zeros(len(FIELDS), dtype=np.int64) for k in ks} for d in DOMAINS}
+
+    def score(model, f, y0, labels, domain):
+        masks = {0: y0 >= 0, **(step_masks(model, f, y0, steps) if steps else {})}
+        for k in ks:
+            pooled[domain][k] += _staff_counts(masks[k][0, 0].cpu().numpy(), labels)
+
+    t0 = time.time()
+    if split == "dev":
+        rows = load_rows(manifest, limit)
+        base = (loader or active_encoder.load_baseline)(Path(baseline_file or active_encoder.BASELINE_FILE),
+                                                          device)
+        model = _load_refiner(run_dir, base.feature_channels, device)
+        n_tiles, source = len(rows), "full-Train H0 via the baseline adapter (active_encoder.load_baseline)"
+        for row in rows:
+            arr, labels = _read_tile(row)
+            x = torch.from_numpy(arr.copy()).permute(2, 0, 1)[None].to(device)
+            with torch.inference_mode():
+                f, y0 = base(x)
+            score(model, f, y0, labels, row["domain"])
+    else:
+        if tiles is None:
+            tiles = [t for t in data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
+                     if t.split == "train"]
+        if limit:
+            tiles = tiles[:limit]
+        not_train = [t.name for t in tiles if t.split != "train"]
+        if not_train:
+            raise ValueError(f"trainfit split train reads Train tiles only; got non-Train {not_train[:3]}")
+        if fold_heads is None:
+            try:
+                from scripts import gpu_checks
+            except ImportError:
+                import gpu_checks
+            fold_heads = gpu_checks._fold_heads(device)
+        from roadseg import paths
+        ts = train.TileSet(tiles, key or active_encoder.cache_key(), paths.TEAM / "features",
+                           stress_root=None, stress_fraction=0.0)
+        n_tiles, source = len(tiles), "train.oof_y0: out-of-fold heads fold0/fold1 (gpu_checks._fold_heads)"
+        model = None
+        for i, t in enumerate(tiles):
+            f, labels, fold = ts[i][:3]
+            f = f[None].to(device).float()
+            if model is None:
+                model = _load_refiner(run_dir, f.shape[1], device)
+            with torch.inference_mode():
+                y0 = train.oof_y0(fold_heads, f, torch.tensor([fold]), labels.shape[-2:])
+            score(model, f, y0, labels.numpy(), t.domain)
+    total = {k: sum(pooled[d][k] for d in DOMAINS) for k in ks}
+    A = {"overall": {str(k): _pooled_quality(total[k]) for k in ks},
+         **{d: {str(k): _pooled_quality(pooled[d][k]) for k in ks} for d in DOMAINS}}
+    control = ({"status": "not_applicable", "failures": []} if split == "train" else
+               _control(run_dir / "eval_dev" / "report.json", A["overall"], limit))
+    return {**git_state(), "run": str(run_dir), "split": split, "n_tiles": n_tiles, "limit": limit, "ks": ks,
+            "y0_source": source, "seconds": round(time.time() - t0, 1), "A": A, "control": control,
+            "note": f"A = staff quality pooled over tiles; control tolerance {CONTROL_TOL} absolute"}
+
+
+def _control(report_path, A, limit):
+    """The dev positive control: every K's A against report.json ordinary.<K>.overall.quality."""
+    if limit:
+        return {"status": "skipped_limit", "failures": [], "checks": {}}
+    if not report_path.exists():
+        msg = f"no report.json at {report_path}: the control cannot run"
+        return {"status": "no_report", "failures": [msg], "checks": {}}
+    ordinary = read_json(report_path)["ordinary"]
+    checks, failures = {}, []
+    for k, got in A.items():
+        if k not in ordinary:
+            checks[k] = {"status": "no_report_k"}
+            failures.append(f"K={k}: report.json has no ordinary.{k}; the control cannot check it")
+            continue
+        want = ordinary[k]["overall"]["quality"]
+        ok = got is not None and abs(got - want) <= CONTROL_TOL
+        checks[k] = {"status": "ok" if ok else "MISMATCH", "A": got, "report_A": want}
+        if not ok:
+            failures.append(f"K={k}: recomputed A {got:.4f} vs report.json {want:.4f} "
+                            f"(tolerance {CONTROL_TOL})")
+    status = "ok" if not failures else ("MISMATCH" if any(c["status"] == "MISMATCH" for c in checks.values())
+                                        else "no_report_k")
+    return {"status": status, "failures": failures, "checks": checks}
+
+
+def inject_target(y, road, lam, scale):
+    """(1 - lam) * y + lam * scale * (2 * road - 1): lam 1 is the GT at logit +-scale."""
+    return (1 - lam) * y + lam * scale * (2 * road.to(y.dtype) - 1)
+
+
+def gt_injection_tile(model, f, y0, labels, inject_ats, lambdas, ks):
+    """Staff counts of one tile: {(j, setting): {"inj": counts, k: counts for k >= j}, "uninjected": {k: ..}}.
+
+    setting is "lam<l>" (injected y = inject_target(y_in, road, l, 4)) or "y0scale" (lam 1 at the tile's own
+    mean |y0| logit scale). road = labels == 3; label 0 (ignore) is background in the injected y, not scored.
+    "inj" scores the injected y itself (mask y >= 0); k scores the step-k output after injecting at step j.
+    """
+    import torch
+    road = torch.from_numpy(labels == 3).to(y0.device)[None, None]
+    settings = [(f"lam{lam}", lam, 4.0) for lam in lambdas] + [("y0scale", 1.0, float(y0.abs().mean()))]
+    res = {"uninjected": {k: _staff_counts(m[0, 0].cpu().numpy(), labels)
+                          for k, m in step_masks(model, f, y0, ks).items()}}
+    for j in inject_ats:
+        for name, lam, scale in settings:
+            seen = []
+
+            def fn(y, lam=lam, scale=scale, seen=seen):
+                seen.append(inject_target(y, road, lam, scale))
+                return seen[0]
+            masks = step_masks(model, f, y0, ks, inject={j: fn})
+            res[(j, name)] = {"inj": _staff_counts((seen[0] >= 0)[0, 0].cpu().numpy(), labels),
+                              **{k: _staff_counts(m[0, 0].cpu().numpy(), labels) for k, m in masks.items()
+                                 if k >= j}}
+    return res
+
+
+def run_gt_injection(run_dir, manifest, inject_ats, lambdas, ks, limit, device, baseline_file=None,
+                     loader=None):
+    """P3 (a stability probe): feed the GT back as the answer at step j and measure how long it survives.
+
+    For each inject_at j and lambda the y fed to step j is inject_target(y, road, lambda, 4); one more setting
+    uses the tile's own mean |y0| as the logit scale. A is pooled over dev tiles: of the injected y itself
+    ("injected") and of the step-k outputs k >= j up to max(ks); "A_uninjected" is the plain run. Dev only.
+    """
+    import torch
+
+    from roadseg import active_encoder
+    rows = load_rows(manifest, limit)
+    ks = sorted(ks)
+    baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)
+    base = (loader or active_encoder.load_baseline)(baseline_file, device)
+    model = _load_refiner(run_dir, base.feature_channels, device)
+    pooled, t0 = {}, time.time()
+    for row in rows:
+        arr, labels = _read_tile(row)
+        x = torch.from_numpy(arr.copy()).permute(2, 0, 1)[None].to(device)
+        with torch.inference_mode():
+            f, y0 = base(x)
+        for key, cells in gt_injection_tile(model, f, y0, labels, inject_ats, lambdas, ks).items():
+            for name, c in cells.items():
+                acc = pooled.setdefault(key, {}).setdefault(name, np.zeros(len(FIELDS), dtype=np.int64))
+                acc += c
+    A = {}
+    for key, cells in pooled.items():
+        if key == "uninjected":
+            continue
+        j, name = key
+        A.setdefault(str(j), {})[name] = {
+            "injected": _pooled_quality(cells["inj"]),
+            "k": {str(k): _pooled_quality(c) for k, c in cells.items() if k != "inj"}}
+    return {**git_state(), "run": str(run_dir), "manifest": str(manifest), "n_tiles": len(rows),
+            "limit": limit, "inject_ats": inject_ats, "lambdas": lambdas, "ks": ks,
+            "seconds": round(time.time() - t0, 1),
+            "A": A, "A_uninjected": {str(k): _pooled_quality(c) for k, c in pooled["uninjected"].items()},
+            "note": "A = staff quality pooled over tiles; injected y = (1-lam)*y + lam*4*(2*road-1); "
+                    "y0scale uses the tile's mean |y0|; ignore pixels are background in the injected y"}
+
+
 def _ints(s):
     return [int(x) for x in s.split(",") if x]
 
@@ -348,8 +565,30 @@ def main(argv=None):
     q.add_argument("--limit", type=int, default=None)
     q.add_argument("--device", default="cuda")
     q.add_argument("--baseline", type=Path, default=None)
+    for name in ("trainfit", "gt_injection"):
+        g = sub.add_parser(name)
+        g.add_argument("--run", type=Path, required=True)
+        g.add_argument("--ks", default="1,2,4,8")
+        g.add_argument("--out", type=Path, required=True)
+        g.add_argument("--limit", type=int, default=None)
+        g.add_argument("--device", default="cuda")
+        g.add_argument("--baseline", type=Path, default=None)
+        g.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+        if name == "trainfit":
+            g.add_argument("--split", choices=("train", "dev"), required=True)
+        else:
+            g.add_argument("--inject-at", default="1,2,4")
+            g.add_argument("--lambdas", default="0.25,0.5,1.0")
     a = p.parse_args(argv)
-    if a.cmd == "transitions":
+    if a.cmd == "trainfit":
+        res = run_trainfit(a.run, a.split, a.limit, _ints(a.ks), a.device, a.manifest, a.baseline)
+        bad, label = res["control"]["failures"], "POSITIVE CONTROL FAILED"
+    elif a.cmd == "gt_injection":
+        lambdas = [float(x) for x in a.lambdas.split(",") if x]
+        res = run_gt_injection(a.run, a.manifest, _ints(a.inject_at), lambdas, _ints(a.ks), a.limit, a.device,
+                               a.baseline)
+        bad, label = [], ""
+    elif a.cmd == "transitions":
         runs = [r for r in a.runs.split(",") if r]
         res, bad = run_transitions(a.runs_dir, runs, a.manifest, a.workers, a.limit)
         label = "REPORT MISMATCH"
