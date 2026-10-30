@@ -464,3 +464,39 @@ Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
 - **Revisit:** if the realised seed sd of the r2 arms is more than 1.5 × 0.190, re-check whether any cut arm
   could have passed.
 - **Audit script:** session scratch `audit_r2.py`, to be copied to `scripts/` if it is ever re-run.
+
+## D022 — Iterative-gain pre-registration: two bases, gate G1, probes first (2026-10-30)
+
+Owner rulings of 2026-10-30 (interactive, options with pros and cons shown), after the plan-critique wave
+(`architect-setup-overlapping-claude-copilot-useage/.superpowers/findings/2026-10-30/ec523-ig-plan-*.md`). Plan:
+`docs/superpowers/plans/2026-10-29-iterative-gain.md` revision 2. Fixed before any ig eval (D009).
+
+- **Two bases, paired (OD1).** Arms run on B = `k_nogate` (`ig_*`) and N = `k_noedge` (`ign_*`). Evidence: mean
+  dev `score` s11–13 N 50.769, k_final 50.520, B 50.395 (`v2s_*/eval_dev/report.json`); N beats B on 3/3 paired
+  seeds. `score` uses K1, K2, K4 and stress K4, not K8.
+- **Verdicts.** D021 rules unchanged, per base: controls = base s11–13 + its two placebos s11–13 (n 9, unpaired);
+  NOT_EXCLUDED if every seed > C and m − C > 0.25; CONFIRMED if also m − C > 2·SE; REMOVABLE if m ≥ C − 0.25 and no
+  seed < C − 0.5. An arm is judged only against its own base's pool. Passing against B is not beating the best
+  recipe (N).
+- **K-curve columns are report-only (OD4):** A0/A1/A2/A4/A8; share_k1 = (A1 − A0)/(A4 − A0), a diagnostic, not a
+  quality signal; the K1 + K2 score contribution; per-term (IoU, clDice, BIoU) K8 − K4 signs, n positive of 3. No
+  `monotone` column: B's K4 → K8 quality gains (+.0021, +.0008, +.0055) are inside seed noise.
+- **Gate G1 (OD3)**, read after the P1/P3 probes, before the arm table is built. Inputs: the token-resolution
+  ceiling A 0.8097 (n 1112 dev tiles, job 8356570, `$TEAM/probes/ceil_token_full.txt`) and P1 (train A4 vs dev A4,
+  per base, per domain, after the dev positive control reproduces `report.json` within 0.002 A).
+  - (a) train − dev > 0.03 on both bases: build the augall arm; roles only if the owner keeps it; denoise only
+    after its register fixes (KL-107).
+  - (b) gap ≤ 0.03 and train A4 far below 0.81: cut roles and denoise; augall only; report the fit limit to the
+    owner (encoder question).
+  - (c) gap 0.02–0.04 or the bases disagree: augall only; the owner decides the rest.
+  - (d) P3 at lambda 1: A after the steps < A of the injected input on both bases: cut denoise.
+- **Encoder (OD2):** the team sends the staff email; no encoder work under this plan.
+- **Why.** Three review seats rate the roles/denoise priors low (similar signals failed: y0 noise, answer subset,
+  fixed_point_w, late weights); the token ceiling (~81) shows the 1/16 grid is not what holds the score at ~51;
+  probes cost about one GPU-day against 25–40 GPU-h of arms.
+- **Alternatives:** one base only (B, owner's earlier pick; or N, best score); build all arms in parallel; drop
+  roles/denoise now; keep the 40–60 % K1-share target (domain estimate: costs 0.2–0.5 points at equal K4).
+- **Thresholds:** G1 gap 0.03 A is a declared single choice (domain-reviewer suggestion), dataset-specific; its
+  grey zone defaults to "augall only". Margin 0.25 as D018; n 9 as D021.
+- **Best practice:** Bouthillier et al. 2021 (as D014); pre-registered stopping gates as in D021 amendment 1.
+- **Revisit:** if P1 lands in the grey zone; if the encoder switches; if the staff answer allows an RGB branch.
