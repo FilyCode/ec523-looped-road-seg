@@ -437,3 +437,30 @@ Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
   kitchen) fixes R.
 - **Midway figures** (facts only): K-curve v1 vs strip vs kitchen, screen overview, per-step diagnostics, and a model
   architecture figure.
+
+**D021 amendment 1 (2026-10-30, owner ruling, before any seed-12/13 wave-3 run): futility cut of the r2 stage.**
+
+- **Scope.** After seed 11, 30 of 32 arms cleared the promotion bar (mean(k_final s11–13) − 0.25 = 50.27; promote
+  output 2026-10-30). Seeds 12/13 run for 21 arms:
+  - the two placebos;
+  - window4, gridd4, gridflip, znoise, smooth5, skeltok, d96, stress50, noglobal, axial, twostage;
+  - rotcache, big, flipcache, dirfield, skelrecall, d256;
+  - the identification pair ktrain, karch.
+- **Not run: featmask, resid, global16, icnr, conn, depth6, y0strong, cldice07, subsetroad, convex.**
+  - Each has an estimated pass probability ≤ 0.03. Together that is about 0.2 expected passes.
+  - The probability is the predictive chance that the mean of seeds 12/13 reaches what the rule needs, with x =
+    the s11 score.
+  - Assumptions: pooled within-arm seed sd 0.190 (49 arms with 3 seeds); control mean estimated as 50.589 from 5
+    control runs; flat prior.
+  - The estimate is optimistic: it ignores the "every seed > C" condition and the seed-11 offset of +0.086, and
+    readout arms were estimated on the staff score, not fill16.
+  - These arms are reported as "seed 11 only: futility cut", with no verdict.
+- **Why.** The owner asked for an efficiency audit before a 2-day GPU block. The cut saves about 33 GPU-h, and
+  the GPUs go to the iterative-gain arms (spec `docs/superpowers/specs/2026-10-29-iterative-gain-design.md`).
+- **Alternatives:**
+  - all 60 runs as registered (about 100 GPU-h);
+  - tier A only (26 runs).
+- **Best practice:** futility stopping in group-sequential designs, fixed before the next stage's data.
+- **Revisit:** if the realised seed sd of the r2 arms is more than 1.5 × 0.190, re-check whether any cut arm
+  could have passed.
+- **Audit script:** session scratch `audit_r2.py`, to be copied to `scripts/` if it is ever re-run.
