@@ -220,6 +220,31 @@ LocalRefiner path.
 - [ ] **Step 5: Commit**: "signals/train: nested mask corruption and denoise loss (R-denoise, training only);
   ig_denoise arm".
 
+### Task 4b: combined augmentation arm `ig_augall` (owner ruling 2026-10-30)
+
+**Files:**
+- Modify: `roadseg/train.py`: `check_signals` (the flip_cache / rot_cache exclusion) and `TileSet.__getitem__`.
+- Modify: `scripts/screen.py`: the `ig_augall` arm.
+- Test: `tests/test_wave3_signals.py`.
+
+**Interfaces:**
+- Produces config key `aug_cache = {"p": float}`. With prob p, a sample is drawn uniformly from all re-encoded
+  variants (`sorted(FLIP_VARIANTS | ROT_VARIANTS)`), with labels through the same `signals.dihedral`. It is
+  mutually exclusive with flip_cache and rot_cache: check_signals refuses `aug_cache` together with either.
+  `fit` sets `TileSet.aug_p` the way it sets `flip_p`.
+- `ig_augall` = `{"grid_flip": {"p": 0.5, "group": "d4"}, "aug_cache": {"p": 0.5}, "stress_fraction": 0.4}`, kind
+  `addition`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `test_aug_cache_draws_all_variants`: over 400 indices with p = 1, every one of the 5 variants appears, and
+    labels equal `dihedral(label, AUG_VARIANTS[v])`.
+  - `test_aug_cache_off_is_bit_identical`: without the key, the TileSet item sequence is unchanged; this pins
+    the rng draw order.
+  - `test_check_signals_refuses_aug_with_flip_or_rot`.
+- [ ] **Step 2: Run** the tests; they FAIL. **Step 3: Implement.** **Step 4: Run** `$PY -m pytest
+  tests/test_wave3_signals.py tests/test_train.py tests/test_screen.py -q`; they pass.
+- [ ] **Step 5: Commit**: "train: aug_cache draws from all re-encoded variants; ig_augall arm".
+
 ### Task 5: screen_table §5 (ig verdicts and K-curve columns)
 
 **Files:**
@@ -262,17 +287,17 @@ LocalRefiner path.
 ### Task 6: smoke and launch (caller-owned jobs)
 
 - [ ] **Step 1:** Pin a worktree at the Task-5 commit (`worktrees/ig-<sha>`). Run `screen.py make-configs --wave
-  ig`; expect 5 configs.
+  ig`; expect 6 configs.
 - [ ] **Step 2: Probes now.** These need only Task 2 and existing checkpoints.
   - `MODE=trainfit RUN=v2s_k_nogate_s11` and `RUN=v2s_k_final_s11`;
   - `MODE=oracle RUN=v2s_k_nogate_s11` and `RUN=v2s_k_final_s11`;
   - outputs go to `$TEAM/runs/analysis_<date>/`;
   - artifact check: the JSON exists with mtime after submit, and the K1/K2/K4/K8 values of the trainfit dev
     comparison come from `eval_k*.json`.
-- [ ] **Step 3: Smoke** `ARMS=ig_roles:ig_denoise:ig_oneshot_big SKIP_M5=1 qsub -V scripts/qsub/screen_smoke.qsub`.
-  Expected: SMOKE_OK for 3 of 3, with the probe peak under 40 GiB.
-- [ ] **Step 4: Launch** seeds 11–13 for ig_placebo_draw, ig_placebo_param, ig_roles, ig_denoise (12 runs), and
-  ig_oneshot_big s11 only. Manifest `manifest_ig.tsv`; `qsub -t 1-13 -tc <6 − running wave-3 tasks>`. This runs
+- [ ] **Step 3: Smoke** `ARMS=ig_roles:ig_denoise:ig_augall:ig_oneshot_big SKIP_M5=1 qsub -V scripts/qsub/screen_smoke.qsub`.
+  Expected: SMOKE_OK for 4 of 4, with the probe peak under 40 GiB.
+- [ ] **Step 4: Launch** seeds 11–13 for ig_placebo_draw, ig_placebo_param, ig_roles, ig_denoise, ig_augall (15 runs), and
+  ig_oneshot_big s11 only. Manifest `manifest_ig.tsv`; `qsub -t 1-16 -tc <6 − running wave-3 tasks>`. This runs
   after the wave-3 r2 submission, unless the owner says otherwise.
 - [ ] **Step 5: Render** §5 when complete. Report the probes and the §5 table to the owner; numbers are quoted with
   n, column and artifact.
@@ -283,6 +308,9 @@ LocalRefiner path.
   - the denoise and role constants are untuned single choices.
 
 ## Not in this plan (spec items deferred, by condition)
+
+- Final model on Train + Dev (owner ruling 2026-10-30): after wave 4 freezes the recipe; its own plan (H0 folds
+  and refiner retrained on 3634 tiles, one holdout check against the Train-only model).
 
 - R-mono hinge / K-to-8 arm: spec §9 condition not met (B rises to K8 on 3/3). Revisit if a redesign arm falls at
   K8.

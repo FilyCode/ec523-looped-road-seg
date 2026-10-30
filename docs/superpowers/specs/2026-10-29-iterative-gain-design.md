@@ -182,3 +182,11 @@ All arms must:
 - K-curve numbers are reported both on staff masks and on fill16 (KL-094 pinholes grow with K).
 - R-mono's first arm is B itself. The extra hinge and K-to-8 arm is built only if B still falls at K8 on any seed.
 - The wave-3 r1 results do not change B; they feed wave 4.
+
+## 10. Owner rulings 2026-10-30
+
+- Add `ig_augall` to this wave: d4 grid symmetries + re-encoded mirrors and rotations together + stress fraction
+  0.4, on B, 3 seeds. Plan Task 4b.
+- Final December model: once wave 4 freezes the recipe, retrain H0 and the refiner on Train + Dev (2522 + 1112 =
+  3634 tiles, `splits/roadseg_v1.csv`). Check it once on holdout (557 tiles) against the Train-only model.
+  Cross-validation is not used to add data; it gives estimates, not training data.
