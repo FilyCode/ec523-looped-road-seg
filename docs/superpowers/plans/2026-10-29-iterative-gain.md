@@ -36,6 +36,38 @@ LocalRefiner path.
 - Queue order: wave-3 r2 first, unless the owner says otherwise. ig runs use `-tc` so that wave 3 plus ig use at
   most 6 GPUs.
 
+## Calibration
+
+- **Vision context:** this plan serves the refiner-loop layer only. Inside the frozen-encoder setup (DINOv2-B/14,
+  our H0; D002) it aims for a higher dev score and a K-curve that does not fall to K8. It is not responsible for:
+  - the encoder choice (Nov 2);
+  - the Train + Dev final model;
+  - stacking the wave-3 passers (wave 4);
+  - the 80% owner target. Phase 0 measures how far the setup can go; this plan does not promise it.
+- **Realistic target:** at most one or two arms pass D021 against the pooled controls (m − C > 0.25). UNMEASURED,
+  based on the precedent that single changes moved the s11 score by at most about +0.6 (wave 3 r1, gridd4 51.36 vs
+  k_final s11 50.75). The K-curve stays monotone to K8 (B does this on 3/3 seeds; quality K4 → K8 s11 .5097 → .5118,
+  s12 .5047 → .5055, s13 .5081 → .5136, `v2s_k_nogate_s1*/eval_dev/eval_k*.json`). The share of the gain at K1
+  falls below the current 80% (k_final s11). Reaching the owner's 40–60% band is UNMEASURED and not assumed.
+- **General limits vs ours:** no field-wide limit is claimed; every limit below is OURS until P1/P2 measure it.
+  - Features at 1/16 resolution: ours (encoder choice, D002).
+  - The boundary metric: a property of the staff metric (`cli/metrics.py`, 3 px bands; our synthetic check found a
+    1 px shift costs 0.24 BIoU, `docs/IMPROVEMENT_IDEAS.md` §2), not of the field.
+  - The readout decode side: not the limit (KL-053, PCA upper bound only).
+  - Road IoU near 0.65–0.70 for strong published models is a recollection, uncited, and NOT used as a limit.
+- **Standard:** SegRefiner (https://arxiv.org/abs/2312.12425, Table 5a as summarised by our research pass in
+  `docs/IMPROVEMENT_IDEAS.md` §1): naive feedback ≈ one pass, while a stochastic refinement process improves over
+  steps. That is the bar the denoise arm borrows. Numbers in that table were not re-read for this plan:
+  UNVERIFIED.
+- **Does the standard already do this?** SegRefiner is a separate model that takes the RGB image and a coarse mask,
+  with a known diffusion step index. It cannot be used as-is under our contract: no RGB input, no step index, one
+  shared core. Only its training principle (learn to undo graded damage) is borrowed. The progress loss (Bansal
+  2022) and y0 noise already in the recipe are partial versions of the same idea.
+- **Thresholds:**
+  - margin 0.25: dataset-specific (D018, from base seed spread);
+  - ROLES and DENOISE constants: declared single untuned choices, dataset-specific, recorded in D022;
+  - n = 9 controls: a design constant (D021).
+
 ## Review Focus
 
 1. **A tile with no road pixel**, in `corrupt_mask` and in the oracle probe. Expected: no crash. `corrupt_mask`
