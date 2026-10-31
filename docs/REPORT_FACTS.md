@@ -228,6 +228,34 @@ Must not quote:
   (professor, D002); a switch means retraining. How staff score a submission that brings its own encoder is still to
   confirm with staff: their runner takes `--baseline <file>` (`cli/README.md`).
 
+## 8e. Diagnostic probes of 2026-10-30 (where the remaining error is; added 2026-10-31)
+
+Descriptive measurements, not between-model contrasts: each is one trained run (seed 11) or no training at all, so
+the D014 seed rule does not apply, and none is a verdict. A = staff quality 0.5·IoU + 0.3·clDice + 0.2·BIoU, pooled
+over tiles, clean images. Probe code: `scripts/step_diagnostics.py` (git 57c56be on `feat/wave3`, modes `trainfit`
+and `gt_injection`); token ceiling: `$TEAM/probes/ceil_token.py` (not in git).
+
+| Probe | Result | n | Artifact |
+|---|---|---|---|
+| Token-grid ceiling: the true mask average-pooled to the 16-px token grid and upsampled bilinearly | A 0.8097 (IoU .909, clDice .879, BIoU .459); nearest upsampling A 0.7182; 8-px grid A 0.9348 | 1112 dev tiles | job 8356570, `$TEAM/probes/ceil_token_full.txt` |
+| Fit on own training tiles vs dev (P1), A at K4 | Train: k_final .662, k_noedge .646, k_nogate .681, w3_big .717; dev (k_nogate) .510 | Train 2522 (first guess from the out-of-fold heads), dev 1112 | `$TEAM/runs/analysis_2026-10-30/trainfit_{train,dev}_v2s_*_s11.json` |
+| Same, first guess only (K0), per domain | Train rural .575 / urban .562; dev rural .356 / urban .523 | same | same files, `A.rural`, `A.urban` |
+| Same, K0 → K4 gain | Train .571 → .662 (k_final); dev .465 → .510 (k_nogate) | same | same |
+| Ground truth injected as the first guess (P3, lambda 1, at step 1) | A 1.0 at K1 → .735 / .698 / .635 at K2 / K4 / K8 (k_nogate); .764 / .692 / .657 (k_noedge) | 1112 dev tiles | `$TEAM/runs/analysis_2026-10-30/gt_injection_v2s_{k_nogate,k_noedge}_s11.json` |
+
+May quote (with n, seed and artifact):
+- the token-grid ceiling as an upper bound for a perfect answer at token resolution with bilinear upsampling (not
+  what any model reaches);
+- that the refiner fits its training tiles clearly better than dev (A4 .65–.72 vs .51, seed 11), and that the
+  first-guess gap is mostly rural (.575 vs .356);
+- that the refiner does not keep a perfect first guess: A drops from 1.0 to about .70 by K4.
+
+Must not quote:
+- why the Train/dev gap exists: district shift (KL-004) and neighbouring Train tiles in both folds (the out-of-fold
+  first guess is optimistic) are both open; neither is measured;
+- the P1 Train numbers as the refiner's quality: they use out-of-fold first guesses on tiles the refiner trained on;
+- the w3_big Train number as a gain: w3_big is a wave-3 arm with dev score in line with the others.
+
 ## 9. Limitations to state (register: `docs/KNOWN_LIMITATIONS.md`)
 
 | KL | In one line |
