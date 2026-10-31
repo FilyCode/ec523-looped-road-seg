@@ -129,6 +129,16 @@ class TileSet(torch.utils.data.Dataset):
         return f, labels, data.fold_of(t)
 
 
+def loader_workers(env=None):
+    """DataLoader workers = granted SGE slots - 1 (the main process uses one), at most 4.
+
+    Training reads cached features, so it uses about 1.25 cores on average (qacct, 221 jobs, Oct 2026);
+    the qsub scripts request 3 slots (D023 amendment 2). Outside SGE (no NSLOTS) it falls back to 2.
+    """
+    env = os.environ if env is None else env
+    return max(0, min(4, int(env.get("NSLOTS", "3")) - 1))
+
+
 def require_aug_caches(config, train_set):
     """FileNotFoundError naming the missing directory when flip_cache / rot_cache is configured but a variant
     cache dir it draws from is absent (they were deleted on 2026-10-31, D023)."""
@@ -421,7 +431,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     if config.get("rot_cache") is not None and hasattr(train_set, "rot_p"):
         train_set.rot_p = float(config["rot_cache"]["p"])
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
-                                         num_workers=4, drop_last=True, generator=gen)
+                                         num_workers=loader_workers(), drop_last=True, generator=gen)
     if len(loader) == 0:
         raise ValueError(f"No full batch: {len(train_set)} tiles < batch_size={config['batch_size']} "
                          "with drop_last=True")

@@ -2,7 +2,7 @@
 #$ -P ec523kb
 #$ -N rs_eval
 #$ -l h_rt=04:00:00
-#$ -pe omp 8
+#$ -pe omp 3
 #$ -l gpus=1
 #$ -l gpu_type=L40S
 #$ -j y

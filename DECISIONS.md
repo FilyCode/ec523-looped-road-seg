@@ -538,3 +538,11 @@ dirs in 6 eval folders (v2s_base_s11–13, v2s_strip_s13/eval_dev_submission, re
 masks; KL-112 corrected) and evaluations re-run exactly at about 0.16 GPU-h. Kept: the 2 capb eval folders (files
 owned by rrquiroz). `scripts/qsub/run_eval.qsub` now keeps no probabilities unless `KEEP` is set. Alternative: keep
 until Nov 6 (owner chose delete now). Revisit: an analysis that needs probabilities re-runs that evaluation.
+
+**Amendment 2 (2026-10-31, owner, interactive):** request only the cores a job uses. The team held 2378 of the
+class's 2736 used SUs; over 30 days our jobs reserved about 4700 core-hours and used about 950 (qacct). GPU training,
+eval, smoke and H0 qsubs go from 8 to 3 cores (DataLoader workers = NSLOTS - 1, `roadseg/train.loader_workers`; the
+dataset's random draws are keyed by seed, epoch and tile, so the worker count does not change results); screen_boot and
+disk_cleanup from 4 to 1; the waiting tasks of array 8376975 were qalter'ed to 1 core. Memory is not tight on SCC.
+Best practice: workspace skill `running-sge-jobs` (1 core for non-parallel work). Unmeasured scripts: KL-113.
+Revisit: a GPU job whose time per epoch rises against k_final s11.

@@ -2,7 +2,7 @@
 #$ -P ec523kb
 #$ -N rs_cleanup
 #$ -l h_rt=04:00:00
-#$ -pe omp 4
+#$ -pe omp 1
 #$ -j y
 #$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
 #$ -cwd

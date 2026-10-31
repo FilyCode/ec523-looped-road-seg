@@ -2,7 +2,7 @@
 #$ -P ec523kb
 #$ -N rs_screenboot
 #$ -l h_rt=04:00:00
-#$ -pe omp 4
+#$ -pe omp 1
 #$ -l mem_per_core=4G
 #$ -l avx2
 #$ -j y

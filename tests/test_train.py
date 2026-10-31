@@ -786,3 +786,11 @@ def test_fit_names_a_deleted_aug_cache_dir_before_training(tmp_path):
         train.fit({**V1, "flip_cache": {"p": 0.5}}, ts, heads, "cpu", tmp_path / "r2",
                   lambda: build_refiner(8), max_steps=1)
     train.require_aug_caches({**V1}, ts)  # no flip_cache / rot_cache configured: never checks the dirs
+
+
+def test_loader_workers_follows_sge_slots():
+    from roadseg.train import loader_workers
+    assert loader_workers({"NSLOTS": "3"}) == 2
+    assert loader_workers({"NSLOTS": "1"}) == 0
+    assert loader_workers({"NSLOTS": "16"}) == 4
+    assert loader_workers({}) == 2

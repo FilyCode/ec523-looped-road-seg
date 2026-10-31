@@ -2,7 +2,7 @@
 #$ -P ec523kb
 #$ -N rs_screen_smoke
 #$ -l h_rt=08:00:00
-#$ -pe omp 8
+#$ -pe omp 3
 #$ -l mem_per_core=4G
 #$ -l gpus=1
 #$ -l gpu_type=L40S
