@@ -1,3 +1,5 @@
+import shutil
+
 import numpy as np
 import pytest
 import torch
@@ -771,3 +773,16 @@ def test_flip_cache_key_registered_and_validated():
     for bad in ({"flip_cache": {}}, {"flip_cache": {"q": 1}}, {"flip_cache": 0.5}):
         with pytest.raises(ValueError):
             train.check_signals(bad)
+
+
+def test_fit_names_a_deleted_aug_cache_dir_before_training(tmp_path):
+    ts, _ = flip_tileset(tmp_path)  # caches: clean, aug_hflip, aug_vflip; no rotation caches
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    with pytest.raises(FileNotFoundError, match=r"aug_rot180.*deleted on 2026-10-31.*VARIANT=aug_rot180"):
+        train.fit({**V1, "rot_cache": {"p": 0.5}}, ts, heads, "cpu", tmp_path / "r1",
+                  lambda: build_refiner(8), max_steps=1)
+    shutil.rmtree(cache.path_for(tmp_path / "feat", ts.key, ts.tiles[0], "aug_vflip").parents[1])
+    with pytest.raises(FileNotFoundError, match="aug_vflip"):
+        train.fit({**V1, "flip_cache": {"p": 0.5}}, ts, heads, "cpu", tmp_path / "r2",
+                  lambda: build_refiner(8), max_steps=1)
+    train.require_aug_caches({**V1}, ts)  # no flip_cache / rot_cache configured: never checks the dirs

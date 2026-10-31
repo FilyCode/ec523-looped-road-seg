@@ -129,6 +129,25 @@ class TileSet(torch.utils.data.Dataset):
         return f, labels, data.fold_of(t)
 
 
+def require_aug_caches(config, train_set):
+    """FileNotFoundError naming the missing directory when flip_cache / rot_cache is configured but a variant
+    cache dir it draws from is absent (they were deleted on 2026-10-31, D023)."""
+    if config.get("flip_cache") is not None:
+        variants = FLIP_VARIANTS
+    elif config.get("rot_cache") is not None:
+        variants = ROT_VARIANTS
+    else:
+        return
+    if not getattr(train_set, "tiles", None):
+        return
+    for v in variants:
+        d = cache.path_for(train_set.root, train_set.key, train_set.tiles[0], v).parents[1]
+        if not d.is_dir():
+            raise FileNotFoundError(
+                f"aug cache {d} deleted on 2026-10-31 (disk cleanup, D023); re-encode with "
+                f"`qsub -v VARIANT={v} scripts/qsub/build_cache.qsub` to use flip_cache/rot_cache")
+
+
 def pick_weights(gen, config, sig_gen=None):
     """v1: K=6 weights with prob p_k6, else the K=4 weights. With config["random_k"] = {"kmax": n}:
     K ~ U{1..n}, weights 1/K each, drawn from sig_gen; the main generator still makes its one draw, so
@@ -396,6 +415,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         if hasattr(train_set, "aux"):
             train_set.aux = True
             train_set.aux_dir = float(config["aux"].get("dir_w", 0)) > 0
+    require_aug_caches(config, train_set)
     if config.get("flip_cache") is not None and hasattr(train_set, "flip_p"):
         train_set.flip_p = float(config["flip_cache"]["p"])
     if config.get("rot_cache") is not None and hasattr(train_set, "rot_p"):

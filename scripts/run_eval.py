@@ -9,7 +9,8 @@ Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.j
 --ks overrides the ordinary K list ('' = none); --stress-ks (default 4) lists the K predicted on the stress
 set, written as pred_stress_k{K}/ and eval_stress_k{K}.json, summarised in report["stress_by_k"][K]
 (report["stress"] stays the K=4 entry, null if K=4 not run).
-The stress set is generated once. The score needs ordinary K 1, 2, 4
+The stress set is generated once (shared across runs under --stress-root, default $TEAM/stress; see
+ensure_shared_stress; --no-shared-stress writes it into --out). The score needs ordinary K 1, 2, 4
 and stress K 4 with ablation none; otherwise "score" is null with a "score_note".
 
 --ablation is passed to the staff runner for every K and the stress run. Staff score.combine refuses
@@ -58,7 +59,7 @@ from submission.model import build_refiner
 from submission.refiner import LoopRefiner
 
 from roadseg import active_encoder, unrolled
-from roadseg.paths import DEV_STRESS_SEED, assert_not_staff_seed
+from roadseg.paths import DEV_STRESS_SEED, TEAM, assert_not_staff_seed
 from roadseg.runlog import git_state
 from roadseg.v2 import build_v2
 from roadseg.variants import AvgPoolRefiner
@@ -91,6 +92,52 @@ def check_checkpoint(checkpoint, variant, build):
             "refiner v1 checkpoints use --variant looped, the hand-in model --variant submission")
 
 
+STRESS_ROOT = TEAM / "stress"
+
+
+def shared_stress_name(manifest, seed):
+    return f"eval_{sha256(manifest)[:12]}_seed{int(seed)}"
+
+
+def ensure_shared_stress(manifest, seed, root):
+    """The staff stress set for (manifest bytes, seed), generated once under root/eval_<sha12>_seed<seed>/.
+
+    Built in a temp sibling and renamed into place; a job that loses the rename race discards its copy and
+    uses the winner's. An existing set is reused only if its manifest.json sha256 equals the .sha256 written
+    at creation (ValueError otherwise; nothing is regenerated over it)."""
+    root = Path(root)
+    final = root / shared_stress_name(manifest, seed)
+    if not final.exists():
+        root.mkdir(parents=True, exist_ok=True)
+        tmp = root / f".tmp_{final.name}_{os.getpid()}_{int(time.time())}"
+        try:
+            made = make_stress(manifest, tmp, seed)
+            (tmp / ".sha256").write_text(sha256(made) + "\n")
+            try:
+                os.rename(tmp, final)
+            except OSError:
+                if not final.exists():
+                    raise
+        finally:
+            if tmp.exists():
+                shutil.rmtree(tmp)
+    recorded = (final / ".sha256").read_text().strip() if (final / ".sha256").is_file() else None
+    if recorded is None or sha256(final / "manifest.json") != recorded:
+        raise ValueError(f"shared stress set {final}: manifest.json does not match the sha256 recorded at "
+                         "creation (.sha256); delete the directory to regenerate it")
+    return final
+
+
+def use_shared_stress(manifest, seed, root, stress_dir):
+    """Per-run stress_data/ = a copy of the shared manifest.json (rows unchanged, image paths relative) and
+    an images symlink to the shared images, so every consumer of <out>/stress_data keeps working."""
+    shared = ensure_shared_stress(manifest, seed, root)
+    stress_dir = fresh_directory(stress_dir)
+    shutil.copyfile(shared / "manifest.json", stress_dir / "manifest.json")
+    os.symlink(shared / "images", stress_dir / "images")
+    return stress_dir / "manifest.json"
+
+
 def link_inputs(manifest, dest):
     for row in read_json(manifest):
         link = dest / f"{row['id']}.png"
@@ -112,7 +159,8 @@ def _run(checkpoint, baseline_file, inputs, pred_dir, k, device, loader, ablatio
 
 def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, device,
                  ks=None, loader=None, allow_holdout=False, train_run=None,
-                 keep_probs=(0, 1, 4), ablation="none", variant="looped", stress_ks=(4,)):
+                 keep_probs=(0, 1, 4), ablation="none", variant="looped", stress_ks=(4,),
+                 stress_root=None):
     assert_not_staff_seed(stress_seed)
     if ablation not in ABLATIONS:
         raise ValueError(f"ablation must be one of {ABLATIONS}, got {ablation!r}")
@@ -183,7 +231,9 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
         report["ordinary"][str(k)] = {"overall": ev["overall"], "by_domain": ev["by_domain"]}
         report["runs"][f"ordinary_k{k}"] = {"seconds": sec, "peak_cuda_bytes": peak}
     evs = {}
-    if stress_ks:  # generated once per out dir, before any stress K
+    if stress_ks and stress_root is not None:  # one shared set per (manifest, seed); out/stress_data links it
+        stress_manifest = use_shared_stress(manifest, stress_seed, stress_root, out / "stress_data")
+    elif stress_ks:  # generated once per out dir, before any stress K
         stress_manifest = make_stress(manifest, out / "stress_data", stress_seed)
     for k in stress_ks:
         sec, peak = _run(checkpoint, baseline_file, out / "stress_data" / "images", out / f"pred_stress_k{k}",
@@ -244,6 +294,12 @@ def main():
                    help="comma list of ordinary K (default: the variant's list; '' = none)")
     p.add_argument("--stress-ks", type=parse_ks, default=(4,),
                    help="comma list of K to predict on the stress set (default 4; '' = none)")
+    p.add_argument("--stress-root", type=Path, default=STRESS_ROOT,
+                   help="shared stress sets live in ROOT/eval_<manifest sha12>_seed<seed>/ (default"
+                        " $TEAM/stress);"
+                        " out/stress_data/ gets the manifest and an images symlink")
+    p.add_argument("--no-shared-stress", action="store_true",
+                   help="generate the stress set inside --out (1.4 GB per run), as before")
     p.add_argument("--allow-holdout", action="store_true")
     p.add_argument("--train-run", help="path of the training run.json this checkpoint came from")
     p.add_argument("--ablation", choices=ABLATIONS, default="none",
@@ -256,7 +312,8 @@ def main():
     a = p.parse_args()
     rep = evaluate_all(a.checkpoint, a.baseline, a.manifest, a.out, a.stress_seed, a.device,
                        allow_holdout=a.allow_holdout, train_run=a.train_run, keep_probs=a.keep_probs,
-                       ablation=a.ablation, variant=a.variant, ks=a.ks, stress_ks=a.stress_ks)
+                       ablation=a.ablation, variant=a.variant, ks=a.ks, stress_ks=a.stress_ks,
+                       stress_root=None if a.no_shared_stress else a.stress_root)
     score = None if rep["score"] is None else round(rep["score"], 3)
     print(json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["ordinary"].items()}),
           "stress", json.dumps({k: round(v["overall"]["quality"], 4) for k, v in rep["stress_by_k"].items()}),
