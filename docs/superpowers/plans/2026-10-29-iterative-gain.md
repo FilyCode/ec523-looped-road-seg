@@ -1,5 +1,12 @@
 # Iterative gain: implementation plan
 
+**Outcome (2026-10-31).** Tasks 1a, 2 and 2-run are done (D022, 57c56be; probes in
+`$TEAM/runs/analysis_2026-10-30/`). Gate G1 read branches (a) and (d): Train A4 − dev A4 is 0.14–0.17 on seed 11
+(Train .646 k_noedge, .681 k_nogate vs dev .510), far above 0.03; injected ground truth decays to A .698 / .692 at
+K4 on both bases. The owner then chose to skip Task 3 (roles), and D023 stopped refiner architecture screening,
+so Tasks 1b, 3, 4, 4b, 5 and 6 are not built. The work moves to
+`docs/superpowers/specs/2026-10-31-data-h0-encoder-design.md` (first guess, region folds, encoder A/B).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Revision 2 (2026-10-30), after the plan-critique wave.** Findings files:
