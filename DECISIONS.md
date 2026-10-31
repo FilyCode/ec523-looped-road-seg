@@ -531,3 +531,10 @@ Owner rulings of 2026-10-31 (interactive, options with pros and cons shown), aft
 - **Best practice:** on-the-fly random augmentation, intermediates deleted (TA; Karpathy 2019 recipe).
 - **Revisit:** if a cache-based arm is ever needed again (re-encode on the fly, or a 15 GB cache built and
   deleted within one job).
+
+**Amendment 1 (2026-10-31, owner, interactive):** probability maps deleted, not packed. 18 `pred_k*/probabilities`
+dirs in 6 eval folders (v2s_base_s11–13, v2s_strip_s13/eval_dev_submission, refiner_v1_s12/s13 eval_dev_e2stress):
+83.96 GB, log `$TEAM/cleanup_log_2026-10-31_probmaps.tsv`. Why: no script reads them (`paired_bootstrap.py` reads
+masks; KL-112 corrected) and evaluations re-run exactly at about 0.16 GPU-h. Kept: the 2 capb eval folders (files
+owned by rrquiroz). `scripts/qsub/run_eval.qsub` now keeps no probabilities unless `KEEP` is set. Alternative: keep
+until Nov 6 (owner chose delete now). Revisit: an analysis that needs probabilities re-runs that evaluation.
