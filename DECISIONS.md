@@ -500,3 +500,34 @@ Owner rulings of 2026-10-30 (interactive, options with pros and cons shown), aft
   grey zone defaults to "augall only". Margin 0.25 as D018; n 9 as D021.
 - **Best practice:** Bouthillier et al. 2021 (as D014); pre-registered stopping gates as in D021 amendment 1.
 - **Revisit:** if P1 lands in the grey zone; if the encoder switches; if the staff answer allows an RGB branch.
+
+## D023 — Disk cleanup: one shared stress set, aug caches deleted, refiner screening stopped (2026-10-31)
+
+Owner rulings of 2026-10-31 (interactive, options with pros and cons shown), after the course TA flagged our
+575 GB (class total 2292 of 2300 GB; other student folders mean 29 GB, median 9 GB, `pquota -u ec523kb`).
+
+- **One shared dev stress set.** `scripts/run_eval.py` writes the staff stress set (dev manifest, seed 1002)
+  once to `$TEAM/stress/eval_<manifest-sha12>_seed1002/` and links each run's `stress_data/images` to it; each
+  run keeps its own `manifest.json` (b80ba83). 242 per-run copies proven identical (manifest equal ignoring image
+  paths, every image size equal) were deleted: 325.4 GiB (dry run `cleanup_candidates_2026-10-31.tsv`, apply
+  log `$TEAM/cleanup_log_2026-10-31.tsv`). 52 smoke stress sets with another manifest and 4 dirs owned by
+  rrquiroz were kept.
+- **Re-encoded aug caches deleted** (`features/…/aug_{hflip,vflip,rot90,rot180,rot270}`, 79.3 GB, log
+  `$TEAM/cleanup_log_2026-10-31_aug_caches.tsv`). Why: random d4 flips of the cached feature grid beat them
+  (dev score mean s11–13: w3_gridd4 51.28, w3_rotcache 50.82, w3_flipcache 50.51, k_final 50.52) and stored
+  augmentation is static (TA advice). The owner overrode the script's refusal while CPU analysis jobs ran (they
+  do not read features). `train.fit` now names the deleted dir and the re-encode command
+  (`qsub -v VARIANT=<v> scripts/qsub/build_cache.qsub`).
+- **Also deleted:** `resume.pt` of 234 finished runs (6.4 GiB; a run with `metrics` is never resumed,
+  `screen.train_action`) and weights/masks of smoke-test dirs (7.0 GiB; their JSON and logs kept).
+- **Not done:** packing prediction folders (55 GiB, 12 of them the probability maps of v2s_base and the midway
+  model `v2s_strip_s13` read by `paired_bootstrap.py`); about 10 analysis scripts cannot read packed runs.
+- **Refiner architecture screening stops.** About 80 arms fall within 48.7–51.3 at seed SD 0.2–0.4; only gridd4
+  cleared the placebos (findings `.superpowers/findings/2026-10-31/ec523-bestpractice-internal.md` F2). The new
+  reference recipe is k_final + gridd4. GPU time goes to the first guess H0, region-based folds, the encoder A/B
+  and the Train+Dev final model (spec to follow).
+- **Alternatives:** keep everything (class disk full); pack predictions too; re-encode augmentation each epoch
+  (a DINOv2-B pass per tile per epoch, slower than any run).
+- **Best practice:** on-the-fly random augmentation, intermediates deleted (TA; Karpathy 2019 recipe).
+- **Revisit:** if a cache-based arm is ever needed again (re-encode on the fly, or a 15 GB cache built and
+  deleted within one job).
