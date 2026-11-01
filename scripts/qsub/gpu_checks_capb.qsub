@@ -11,6 +11,7 @@
 #$ -cwd
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 # Control B cert (plan Task 13): prefix bit-exactness + cap-move regression + overfit8, all at
 # cap=16, against submission_rrquiroz. Does not touch $TEAM/runs/gpu_checks/ (the main cert).

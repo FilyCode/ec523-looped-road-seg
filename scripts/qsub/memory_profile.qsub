@@ -11,6 +11,7 @@
 #$ -cwd
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 # Training peak memory at 512 and 1024 px (batch 8, 6 and 4 steps); needs h0_fold{0,1} and the clean cache.
 # Read the MEMPROF lines (4 sizes x steps rows) and MEMPROF_DONE. Result: team_shared/runs/memory_profile/result.json

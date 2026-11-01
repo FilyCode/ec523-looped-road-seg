@@ -24,6 +24,7 @@
 # KS, INJECT_AT, LAMBDAS) are colon-separated in the trainfit and gt_injection modes too (-v splits on commas).
 # A report-check mismatch writes OUT and exits 1 (no DIAG_DONE line). Last log line: DIAG_DONE <mode> <out>.
 set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 TEAM=/projectnb/ec523kb/students/phitro/team_shared
 : "${MODE:?set MODE=transitions|perturb|trainfit|gt_injection}" "${OUT:?set OUT=<json path>}"
