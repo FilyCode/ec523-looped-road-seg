@@ -14,5 +14,6 @@
 # aug_caches is refused while an rs_screen* job of yours is queued/running. Restore packed masks with
 #   $PY scripts/disk_cleanup.py unpack <run dir>
 set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 $PY scripts/disk_cleanup.py ${ONLY:+--only "$ONLY"} ${MAKE_SHARED:+--make-shared-stress} ${APPLY:+--apply}

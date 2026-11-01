@@ -491,7 +491,9 @@ CTRL = {"n": 9, "mean": 49.0, "sd": 0.75}  # SE of an arm with s = 0 is sqrt(0.7
     ("simplify", [48.5, 49.5, 49.5], W3.REMOVABLE),     # a seed at exactly C - 2 margin
     ("simplify", [48.4, 49.6, 49.6], W3.FAILS),         # a seed below C - 2 margin
     ("simplify", [48.7, 48.7, 48.7], W3.FAILS),         # mean below C - margin
-    ("simplify", [50.0, 51.0, 50.5], W3.REMOVABLE),     # better than the controls is also removable
+    ("simplify", [50.0, 51.0, 50.5], W3.REMOVABLE_GAIN),  # also clears the addition "confirmed" bar
+    ("simplify", [49.4, 49.4, 49.4], W3.REMOVABLE),     # above C but m - C <= 2 SE: no gain claimed
+    ("simplify", [48.9, 51.0, 51.0], W3.REMOVABLE),     # a seed below C: no gain claimed
     ("placebo", [40.0, 60.0, 50.0], W3.PLACEBO),
     ("ident", [40.0, 60.0, 50.0], W3.IDENT),
     ("addition", [51.0, 51.0, U], W3.INCOMPLETE),

@@ -19,6 +19,7 @@
 # Then: python scripts/screen_table.py render   (writes docs/SCREEN_RESULTS.md)
 # Artifacts: $TEAM/runs/<run>/eval_dev/{bootstrap,strata,fill16}.json; log line BOOT_DONE <run>.
 set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 TEAM=/projectnb/ec523kb/students/phitro/team_shared
 MAN=splits/manifests/dev.json

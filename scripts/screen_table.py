@@ -137,6 +137,7 @@ class Wave3Verdict(enum.Enum):
     NOT_EXCLUDED = "not excluded"  # addition/readout: every seed > C and m - C > margin
     CONFIRMED = "confirmed"        # ... and m - C > 2 SE
     REMOVABLE = "removable"        # simplify: m >= C - margin and no seed below C - 2 margin
+    REMOVABLE_GAIN = "removable + gain"  # simplify that also clears the CONFIRMED bar (2026-11-01)
     FAILS = "fails"
     INCOMPLETE = "incomplete"      # fewer than 3 arm seeds, an unreadable value, or fewer than 9 controls
     PLACEBO = "placebo"            # a control: no verdict
@@ -160,14 +161,17 @@ def verdict_wave3(kind, vals, ctrl, margin):
     if ctrl["n"] != N_CONTROLS or not known(ctrl["sd"]):
         return Wave3Verdict.INCOMPLETE
     c, m = ctrl["mean"], statistics.fmean(vals)
+    above = all(x > c for x in vals) and m - c > margin
+    confirmed = above and m - c > 2 * math.sqrt(ctrl["sd"] ** 2 / ctrl["n"]
+                                                 + statistics.stdev(vals) ** 2 / len(vals))
     if kind == SIMPLIFY:
-        ok = m >= c - margin and not any(x < c - 2 * margin for x in vals)
-        return Wave3Verdict.REMOVABLE if ok else Wave3Verdict.FAILS
-    if kind in STAGES:
-        if not (all(x > c for x in vals) and m - c > margin):
+        if not (m >= c - margin and not any(x < c - 2 * margin for x in vals)):
             return Wave3Verdict.FAILS
-        se = math.sqrt(ctrl["sd"] ** 2 / ctrl["n"] + statistics.stdev(vals) ** 2 / len(vals))
-        return Wave3Verdict.CONFIRMED if m - c > 2 * se else Wave3Verdict.NOT_EXCLUDED
+        return Wave3Verdict.REMOVABLE_GAIN if confirmed else Wave3Verdict.REMOVABLE
+    if kind in STAGES:
+        if not above:
+            return Wave3Verdict.FAILS
+        return Wave3Verdict.CONFIRMED if confirmed else Wave3Verdict.NOT_EXCLUDED
     raise ValueError(f"unknown wave-3 kind {kind!r}")
 
 
@@ -588,6 +592,7 @@ def wave3_section(runs, margin):
             "seeds, SE = sqrt(s_C^2 / n_C + s^2 / n_arm). **not excluded** (additions and readout arms) = "
             f"every seed > C and m - C > {cell(margin, 2)}; **confirmed** = also m - C > 2 SE; **removable** "
             f"(simplify) = m >= C - {cell(margin, 2)} and no seed below C - {cell(2 * margin, 2)}; "
+            "**removable + gain** = removable and also passes the confirmed bar; "
             f"**incomplete** = fewer than 3 seeds or fewer than {N_CONTROLS} controls (never judged on a "
             "partial control sample); ident arms carry no verdict. Readout arms use fill16 for the arm and "
             "the controls. d vs ref (report-only) = the seed-paired score difference to "

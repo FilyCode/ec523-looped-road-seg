@@ -14,7 +14,7 @@ never touched. Categories (--only takes a comma list):
                  (else kept_mismatch). Each run keeps its manifest.json. The shared set is $TEAM/stress/
                  eval_<dev manifest sha12>_seed<stress seed> (scripts/run_eval.py ensure_shared_stress); if it
                  does not exist the script stops and says so; --make-shared-stress creates it first.
-  aug_caches     features/dinov2_b14_896-fc36ed41d8f5/aug_{hflip,vflip,rot90,rot180,rot270}; refused while a
+  aug_caches     features/<active encoder>-fc36ed41d8f5/aug_{hflip,vflip,rot90,rot180,rot270}; refused while a
                  queued/running job of this user has a name starting rs_screen (or if qstat fails).
   resume_state   <run>/resume.pt of runs whose eval_dev/report.json exists.
   smoke_heavy    *.safetensors, *.pt and pred_* dirs inside runs/v2smoke_* and runs/smoke*; json/log/txt stay.
@@ -43,11 +43,14 @@ except ImportError:
     import _bootstrap
 from common import read_json  # staff
 
+from roadseg import active_encoder
 from roadseg.paths import DEV_STRESS_SEED, TEAM
 
 CATEGORIES = ("stress_images", "aug_caches", "resume_state", "smoke_heavy", "pred_pack")
 ACTED = ("delete", "pack")  # every other action is only listed
-AUG_ENCODER_DIR = "dinov2_b14_896-fc36ed41d8f5"
+# the aug caches were built for this encoder and cache-key hash (scripts/build_cache.py); pinned so a
+# later encoder switch never widens what this category deletes
+AUG_ENCODER_DIR = f"{active_encoder.NAME}-fc36ed41d8f5"
 AUG_NAMES = ("aug_hflip", "aug_vflip", "aug_rot90", "aug_rot180", "aug_rot270")
 SCREEN_JOB_PREFIX = "rs_screen"
 ANALYSIS_FILES = ("bootstrap.json", "strata.json", "fill16.json")
