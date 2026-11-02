@@ -5,7 +5,7 @@ seed 13 (`REPORT_FACTS.md` §8d), unchanged.
 
 ## The package
 
-Code on branch `feat/midway-handin` (worktree `worktrees/midway-handin`; f90c716 plus fixes 7017ab7 and the
+Code on branch `feat/midway-handin` (the worktree `worktrees/midway-handin` is removed, the code stays on the branch; f90c716 plus fixes 7017ab7 and the
 miniconda-unload fix, then 68e7405 for the staff coding FAQ of 2026-11-01):
 
 | Path | Role |

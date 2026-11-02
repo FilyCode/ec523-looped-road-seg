@@ -9,6 +9,8 @@
 #$ -j y
 #$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
 #$ -cwd
+# LEGACY: the wave 1-3 smoke. Its M5 check needs the worktree v2-base-893cffe, which has been removed: run with
+# SKIP_M5=1. Wave 4 uses scripts/qsub/w4_option_smoke.qsub.
 # v2 screen smoke (plan Task 6 + amendments I7, M5). For every arm (default: all but flipcache):
 #   1. train_refiner.py --overfit 8 --max-steps 20 (batch 8) with the arm's real config -> v2smoke_<arm>_j<JOB_ID>
 #   2. peak probe: 2 steps with p_k6 = 1 and, with progress, the largest draw force=[0, m]
