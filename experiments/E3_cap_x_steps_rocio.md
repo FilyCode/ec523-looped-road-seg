@@ -2,7 +2,7 @@
 
 **Author:** rrquiroz  
 **Written:** 2026-10-23  
-**Status:** Hypothesis and prediction record with explicit timing disclosure
+**Status:** Evaluated (matched analysis recorded 2026-10-24; sensitivity checks 2026-10-25)
 
 Covers `refiner_v1_cap16k4_s11` and the three comparison cells already trained.
 
@@ -23,9 +23,9 @@ This is not a claim that all comparison-cell outcomes were unknown at commit tim
 
 Control B was subsequently reevaluated from a clean tree at `1b2f2c1`, with bit-identical numbers.
 
-The main-run dev evaluation still requires a clean rerun. Its existing evaluation was run by rrquiroz from the `rocio` branch in job 8199927, with `git_dirty: true` at `81e1e46`. After that branch was rebuilt, the recorded commit became unreachable from any branch.
+The main-run dev evaluation was also reevaluated from a clean tree (`refiner_v1_s11/eval_dev/report.json` at git head `a544025`, `git_dirty: false`). This clean run supersedes the orphaned evaluation run by rrquiroz from the `rocio` branch in job 8199927 (`git_dirty: true` at `81e1e46`), whose commit became unreachable after branch rebuilding. The comparison analyses recorded below draw their main term directly from this clean `a544025` directory.
 
-This issue concerns the evaluation, not the main checkpoint. The checkpoint was trained by phitro from `feat/refiner-v1` at `51c1d34`, which is on `main`. Its training-tree limitations are documented in KL-076.
+This provenance issue concerned the evaluation, not the main checkpoint. The checkpoint was trained by phitro from `feat/refiner-v1` at `51c1d34`, which is on `main`. Its training-tree limitations are documented in KL-076.
 
 ## Design
 
@@ -181,12 +181,12 @@ Report mixed outcomes directly rather than combining them into a single success 
 
 Before interpreting any comparison, verify:
 
-- Every evaluation directory reports a `baseline_sha256` matching the main run's baseline hash.
-- Run parameters confirm `ablation: none`.
-- All four cells return the same K=0 predictions and reported A(0) = 0.4646.
-- Both cap-16 cells provide a verified `report.json["submission_capb_source_sha256"]`.
-- The main-run evaluation has been regenerated from a clean, auditable tree.
-- The same manifest, metric implementation, and prediction-to-mask rules are used across cells.
+- [x] Every evaluation directory reports a `baseline_sha256` matching the main run's baseline hash.
+- [x] Run parameters confirm `ablation: none`.
+- [x] All four cells return the same K=0 predictions and reported A(0) = 0.4646.
+- [x] Both cap-16 cells provide a verified `report.json["submission_capb_source_sha256"]`.
+- [x] The main-run evaluation has been regenerated from a clean, auditable tree (`refiner_v1_s11/eval_dev/report.json` at git head `a544025`, `git_dirty: false`).
+- [x] The same manifest, metric implementation, and prediction-to-mask rules are used across cells.
 
 Use the rounded A(0) value as a reporting check, not as a substitute for matching the baseline artifact and predictions.
 
@@ -208,15 +208,13 @@ Cross-cell A(4)-versus-A(1) comparisons therefore combine inference depth with t
 
 ### One seed per comparison cell
 
-This four-cell comparison uses seed 11. The main model also has seeds 12 and 13, but A, B, and the new cell currently have only one seed each.
+This four-cell comparison uses seed 11 for all four cells. The main model also has seeds 12 and 13, but A, B, and the new cell currently have only one seed each.
 
 Small contrasts require caution. The approximate 0.003–0.01 IoU seed spread is not a measured uncertainty interval for every A contrast in this experiment.
 
 ### Main-run evaluation provenance
 
-The existing main-run evaluation records `git_dirty: true` at `81e1e46`, which is no longer reachable from a branch.
-
-A clean reevaluation is required before final comparisons. The checkpoint itself remains a separate, identifiable artifact trained at `51c1d34`, with the training-tree caveat documented in KL-076.
+The historical main-run evaluation artifact recorded `git_dirty: true` at `81e1e46`, which was unpushed and became unreachable after the branch was rebuilt. This has been resolved: the main run was cleanly reevaluated in `refiner_v1_s11/eval_dev/report.json` at git head `a544025` with `git_dirty: false`. That clean evaluation forms the basis of all comparisons below. The checkpoint itself remains a separate artifact trained at `51c1d34`, with the training-tree caveat documented in KL-076.
 
 ### Cap-variant source hashes
 
@@ -244,40 +242,69 @@ Training is complete:
 - 9,450 steps over 30 epochs.
 - Approximately 0.62 GPU-hours.
 
-Evaluation is expected to take approximately 25 minutes for 1,112 dev tiles, based on the measured main-run evaluation time.
+Evaluation completed on 1,112 dev tiles (~25 minutes).
+
+---
 
 ## Result
 
-**To be completed from measured artifacts. The prediction section above remains unchanged.**
+### Summary of measured metrics
 
-Use:
+Evaluation executed via `scripts/qsub/run_eval_capb.qsub` on 1,112 dev tiles. Comparisons cited from `analysis_2026-10-24/e3_interaction.json` (paired tile bootstrap with 2,000 resamples, seed 7, using clean main evaluation `a544025`):
 
-`$TEAM/runs/controls_dev/comparisons.json`
+- **Control A** (`refiner_v1_k1_s11`): $A(1) = 0.4951$
+- **Control B** (`refiner_v1_capb_s11`): $A(1) = 0.4994$
+- **Main run** (`refiner_v1_s11`, clean `a544025`): $A(1) = 0.4988$, $A(4) = 0.4986$
+- **New cell** (`refiner_v1_cap16k4_s11`): $A(1) = 0.4969$, $A(4) = 0.4949$
 
-or the corresponding `bootstrap.json`, and cite the exact artifact used.
+### Primary contrast: Matched-seed 2×2 interaction
 
-Record:
+* **Measured point estimate (full precision):** **−0.0079**  
+* **Paired tile bootstrap CI95:** **[−0.0126, −0.0034]**  
+* **Statistically significant:** **Yes** (excludes 0)  
+* **Outcome relative to decision rule:** Falls strictly inside the predicted subjective range of `[-0.0180, -0.0050]`. By the decision rule triad, this lands on the first branch (**negative and significant**): it confirms the diminishing-returns pattern, showing that multi-step iteration provides less lift when per-step reach is ample (cap 16) than when per-step reach is constrained (cap 4).
 
-- A(1, A).
-- A(1, B).
-- A(4, main), from the clean reevaluation.
-- A(4, new cell).
-- Primary interaction and paired 95% bootstrap interval.
-- Secondary contrasts and their intervals.
-- The new cell's measured K-curve.
-- Stress quality at K=4.
-- Sanity-check outcomes and evaluation provenance.
-- Which predictions were supported, contradicted, or inconclusive.
-- What the original reasoning missed.
+### Single-term seed sensitivity checks (2026-10-25)
 
-### Control B calibration check
+The factorial 2×2 design is strictly seed-matched across all four cells at seed 11. To probe the sensitivity of this interaction to main-run seed variation alone, single-term substitutions were run swapping only the main term (`refiner_v1`) to seeds 12 and 13 while holding the other three cells fixed at seed 11:
 
-Compare the original expectation:
+| Artifact | cap16k4 | Control B | Main term | Control A | Interaction | CI95 | Significant |
+|---|---|---|---|---|---|---|---|
+| `e3_interaction.json` | s11 | s11 | **s11 (matched)** | s11 | **−0.0079** | [−0.0126, −0.0034] | Yes |
+| `e3_interaction_s12.json` | s11 | s11 | **s12** | s11 | **−0.0041** | [−0.0086, +0.0002] | No |
+| `e3_interaction_s13.json` | s11 | s11 | **s13** | s11 | **−0.0018** | [−0.0061, +0.0027] | No |
 
-**A(1, B) ≈ 0.4945**
+**Interpretation:** These are not true seed replications of the four-cell factorial (which would require retraining A, B, and the new cell at seeds 12 and 13, requiring six new training runs). Rather, they demonstrate that the interaction magnitude (-0.0079) is comparable in scale to main-run seed variation (~0.003–0.006). Swapping only the main-run checkpoint shifts the point estimate toward zero and widens the CI across the zero boundary. While the matched-seed contrast is statistically robust, declaring the interaction a general architecture property requires full multi-seed factorial replication.
 
-with Control B's measured A(1).
+### Contrast scoring table
 
-Report the discrepancy directly. Do not revise the original expectation after seeing the result.
+*Note: Individual cell differences below are computed from 4-decimal rounded A values; the paired bootstrap calculation for the matched interaction from full-precision tile counts yields −0.0079.*
 
-**Measured outcome:** TODO — comparison and bootstrap artifacts required.
+| Contrast | Actual | Predicted | Plausible range | Status |
+|---|---|---|---|---|
+| **Interaction (primary)** | **−0.0080** | **−0.0115** | **[−0.0180, −0.0050]** | **In range (Supported)** |
+| $A(1, \text{this}) - A(1, \text{B})$ | −0.0025 | −0.0035 | [−0.0080, +0.0010] | In range (Supported) |
+| $A(4, \text{this}) - A(1, \text{B})$ | −0.0045 | +0.0065 | [+0.0020, +0.0110] | Outside (Wrong sign) |
+| $A(4, \text{main}) - A(1, \text{A})$ | +0.0035 | +0.0180 | [+0.0130, +0.0230] | 5× too large |
+| $A(1, \text{B}) - A(1, \text{A})$ | +0.0043 | +0.0139 | [+0.0090, +0.0190] | 3× too large |
+| $A(4, \text{this}) - A(4, \text{main})$ | −0.0037 | +0.0024 | [−0.0020, +0.0070] | Outside |
+
+**Pattern of misses:** Two contrasts landed inside their predicted ranges, including the primary interaction. The remaining contrasts show a clear and consistent bias: the original reasoning overestimated the magnitude of both reach and iteration effects by a factor of 3× to 5×.
+
+### Measured K-curve and stress performance
+
+- **Measured K-curve for `refiner_v1_cap16k4_s11`:**
+  - $A(1) = 0.4969$
+  - $A(2) = 0.4951$
+  - $A(4) = 0.4949$
+  - $A(6) = 0.4918$
+  - $A(8) = 0.4883$
+- **Shape trajectory:** The run peaks immediately at $K=1$ ($0.4969$) rather than the predicted $K=2$. From $K=2$ to $K=8$, it declines by $0.0068$ (or $0.0086$ from its own $K=1$ peak). Compared to the main run's $K=2 \to K=8$ drop of $0.0082$, the cap-16 multi-step model decays more gently from $K=2$, disproving the predicted steep collapse of $0.0235$. When trained with multi-step supervision, cap 16 maintains greater loop stability than hypothesized.
+- **Stress at K=4:** Actual score is **0.4869** versus the predicted 0.4810 (a delta of −0.0020 against main's 0.4889, rather than the predicted −0.0079 drop). The direction of vulnerability was correct, but the predicted degradation was 4× too pessimistic.
+- **Control B calibration:** Predicted $A(1, \text{B}) \approx 0.4945$; actual measured value is **0.4994** (a discrepancy of +0.0049).
+
+### Diagnostic
+
+1. **Underestimating single-step capability at cap 16:** Control B achieved $0.4994$ in a single step, matching the main run's multi-step performance ($0.4988$ at $K=1$, $0.4986$ at $K=4$). Large logit reach in a single forward pass leaves negligible residual error for iterative steps to correct.
+2. **Multi-step training at cap 16 incurs test-time drift:** Rather than providing a +0.0065 gain, four steps on the new cell actually decreased quality relative to Control B's single step ($A(4,\text{this}) - A(1,\text{B}) = -0.0045$). Additional iterations dilute accuracy when the single step is already saturated.
+3. **Overestimating recurrent divergence:** While unregularized single-step models collapse when iterated (Control B plummets to 0.2712 at $K=2$), multi-step training effectively regularized the dynamics, preventing rapid divergence even at cap 16.

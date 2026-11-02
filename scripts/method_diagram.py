@@ -5,7 +5,11 @@ Every label comes from configs/refiner_v1.json or from the code: the LoopRefiner
 config and its modules are inspected (stride, token widths, depth, heads, window, shifts, global
 tokens); the update cap and the tanh scaling are parsed out of LoopRefiner.step; the encoder name from
 roadseg.active_encoder. A label that cannot be derived raises instead of falling back to a typed value.
-Usage: method_diagram.py [--config configs/refiner_v1.json] [--out-dir docs/figures]
+With --model submission the submitted midway model (cli/submission/model.py RECIPE: v1 plus the strip local
+mixer before attention in every block, cli/submission/v2.py) is drawn instead, to
+method_diagram_submission.{png,pdf}; model sizes then come from RECIPE and a LocalRefiner built from it.
+Without the flag the output is the v1 figure.
+Usage: method_diagram.py [--config configs/refiner_v1.json] [--out-dir docs/figures] [--model v1|submission]
 """
 import argparse
 import inspect
@@ -23,7 +27,9 @@ try:
     from scripts import _bootstrap
 except ImportError:
     import _bootstrap
+from submission.model import RECIPE  # noqa: E402
 from submission.refiner import LoopRefiner  # noqa: E402  (staff cli/ on the path via _bootstrap)
+from submission.v2 import LOCAL_KERNELS, LocalRefiner  # noqa: E402
 
 from roadseg import active_encoder  # noqa: E402
 
@@ -45,18 +51,25 @@ def _step_constants():
     return tok.group(1), upd.group(1)
 
 
-def labels(cfg):
-    """Label strings of the diagram, keyed by box; derived from cfg and from a LoopRefiner built from it."""
-    m = cfg["model"]
-    net = LoopRefiner(feature_channels=8, d=m["d"], depth=m["depth"], heads=m["heads"], window=m["window"],
-                      n_global=m["n_global"])
+def _n_params(module):
+    return sum(p.numel() for p in module.parameters())
+
+
+def labels(cfg, submission=False):
+    """Label strings of the diagram, keyed by box; derived from cfg and from a LoopRefiner built from it.
+    submission=True: sizes from RECIPE and a LocalRefiner; adds the keys mix / attn / mlp / core_title."""
+    m = RECIPE["model"] if submission else cfg["model"]
+    cls = LocalRefiner if submission else LoopRefiner
+    extra = {"local": RECIPE["v2"]["local"]} if submission else {}
+    net = cls(feature_channels=8, d=m["d"], depth=m["depth"], heads=m["heads"], window=m["window"],
+              n_global=m["n_global"], **extra)
     blocks = net.core.blocks
     stride = net.stride
     tok_scale, cap = _step_constants()
     shifts = sorted({b.shift for b in blocks})
     lw = cfg["loss_weights"]
     k_a, k_b = len(cfg["step_weights"]), len(cfg["step_weights_k6"])
-    return {
+    lab = {
         "image": "image x",
         "encoder": f"frozen encoder E\n{active_encoder.VIT_NAME}\nfeatures at 1/{stride} resolution",
         "feat": "features f",
@@ -80,6 +93,21 @@ def labels(cfg):
                  f"with p(K={k_b})={cfg['p_k6']:g}: w_t = {_fmt(cfg['step_weights_k6'])}"),
         "znext": "z(t+1)",
     }
+    if submission:
+        kh = LOCAL_KERNELS[RECIPE["v2"]["local"]]
+        blk = blocks[0]
+        lab["core_title"] = (f"shared core R_theta (same weights at every step): {len(blocks)} blocks, "
+                             f"d={net.d}, {_n_params(net.core) / 1e6:.2f} M parameters")
+        lab["mix"] = (f"strip local mixer (grid tokens)\nLayerNorm\n"
+                      f"depthwise {kh[0][0]}x{kh[0][1]} + {kh[1][0]}x{kh[1][1]}\n"
+                      f"zero-init Linear(d, d), residual\n"
+                      f"{_n_params(blk.local) / 1e3:.0f} k parameters per block")
+        lab["attn"] = (f"window attention\n{blk.h} heads, window {m['window']}\n"
+                       f"shift {shifts[-1]} on odd blocks\n"
+                       f"+ {net.global_tokens.shape[0]} global tokens\nresidual")
+        lab["mlp"] = f"MLP\nd to {blk.mlp[0].out_features}\nto d\nresidual"
+        lab["core"] = "\n".join((lab["core_title"], lab["mix"], lab["attn"], lab["mlp"]))
+    return lab
 
 
 def _box(ax, xy, wh, text, fc="#e8eef7", ec="#33415c", fs=9, bold=False):
@@ -96,7 +124,28 @@ def _arrow(ax, p, q, rad=0.0, color="#33415c", ls="-"):
                                  connectionstyle=f"arc3,rad={rad}", shrinkA=0, shrinkB=0))
 
 
-def draw(lab):
+def _core_blocks(ax, lab, trained):
+    """Submitted model: the core as a container with one block's three stages (mixer, attention, MLP)."""
+    _box(ax, (0.17, 0.33), (0.50, 0.21), "", fc="#fdf5e6")
+    ax.text(0.42, 0.515, lab["core_title"] + "\nevery block: strip mixer, then attention, then MLP",
+            ha="center", va="center", fontsize=8.5, linespacing=1.3)
+    for x, w, key in ((0.18, 0.15, "mix"), (0.35, 0.18, "attn"), (0.555, 0.10, "mlp")):
+        _box(ax, (x, 0.345), (w, 0.13), lab[key], fc=trained, fs=6.8)
+    _arrow(ax, (0.335, 0.41), (0.35, 0.41))
+    _arrow(ax, (0.535, 0.41), (0.555, 0.41))
+
+
+def _state_feedback(ax, lab):
+    """Submitted model: the core output (after the last block and the final norm) feeds the readout and, as
+    z(t+1), the carried-state box that enters the core at the next step (LoopRefiner.step returns z, y)."""
+    y = 0.315
+    ax.plot([0.58], [y], "o", color="#33415c", ms=4)  # branch point on the core-output arrow
+    ax.plot([0.58, 0.075], [y, y], ls="--", lw=1.4, color="#33415c")
+    _arrow(ax, (0.075, y), (0.075, 0.35), ls="--")
+    ax.text(0.09, y - 0.008, lab["znext"] + " = core output", fontsize=8.5, va="top", ha="left")
+
+
+def draw(lab, submission=False):
     fig, ax = plt.subplots(figsize=(15, 8.5))
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -118,16 +167,26 @@ def draw(lab):
     _arrow(ax, (0.47, 0.84), (0.34, 0.72))              # f to fproj
     _arrow(ax, (0.84, 0.84), (0.80, 0.72))              # y0 to the answer tokeniser (first step)
     # row 3: core with carried state
-    _box(ax, (0.17, 0.35), (0.50, 0.15), lab["core"], fc=trained, bold=False, fs=10)
-    _arrow(ax, (0.29, 0.62), (0.29, 0.50))
-    _arrow(ax, (0.76, 0.62), (0.60, 0.50), rad=0.0)
+    if submission:
+        _core_blocks(ax, lab, trained)
+    else:
+        _box(ax, (0.17, 0.35), (0.50, 0.15), lab["core"], fc=trained, bold=False, fs=10)
+    top = 0.54 if submission else 0.50
+    _arrow(ax, (0.29, 0.62), (0.29, top))
+    _arrow(ax, (0.76, 0.62), (0.60, top), rad=0.0)
     _box(ax, (0.02, 0.35), (0.11, 0.15), lab["state"], fc="white", fs=8)
     _arrow(ax, (0.13, 0.425), (0.17, 0.425))
-    _arrow(ax, (0.30, 0.35), (0.30, 0.28), rad=0.0, ls="--")
-    ax.text(0.31, 0.30, lab["znext"], fontsize=9, va="center")
+    if submission:
+        _state_feedback(ax, lab)
+    else:
+        _arrow(ax, (0.30, 0.35), (0.30, 0.28), rad=0.0, ls="--")
+        ax.text(0.31, 0.30, lab["znext"], fontsize=9, va="center")
     # row 4: readout and update
     _box(ax, (0.40, 0.19), (0.20, 0.11), lab["readout"], fc=trained)
-    _arrow(ax, (0.50, 0.35), (0.50, 0.30))
+    if submission:
+        _arrow(ax, (0.58, 0.345), (0.58, 0.30))  # core output (last block, final norm)
+    else:
+        _arrow(ax, (0.50, 0.35), (0.50, 0.30))
     _box(ax, (0.66, 0.19), (0.25, 0.11), lab["update"], fc=trained, fs=10)
     _arrow(ax, (0.60, 0.245), (0.66, 0.245))
     # loss and loop
@@ -150,13 +209,16 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, default=REPO / "configs" / "refiner_v1.json")
     p.add_argument("--out-dir", type=Path, default=REPO / "docs" / "figures")
+    p.add_argument("--model", choices=("v1", "submission"), default="v1")
     a = p.parse_args(argv)
     cfg = json.loads(a.config.read_text())
-    fig = draw(labels(cfg))
+    sub = a.model == "submission"
+    fig = draw(labels(cfg, submission=sub), submission=sub)
+    stem = "method_diagram_submission" if sub else "method_diagram"
     a.out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for ext in ("png", "pdf"):
-        path = a.out_dir / f"method_diagram.{ext}"
+        path = a.out_dir / f"{stem}.{ext}"
         fig.savefig(path, dpi=200, bbox_inches="tight")
         written.append(path)
     plt.close(fig)
