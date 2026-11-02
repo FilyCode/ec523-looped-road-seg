@@ -1,0 +1,97 @@
+"""On-the-fly input enrichment (wave 4, T6; D023: augment in the training code, never store the results).
+
+config["enrich"] = {"brightness", "contrast", "saturation", "hue", "noise", "blur"}: every training sample,
+every time it is drawn, gets the whole chain below, each step with its own random magnitude drawn uniformly
+from a range that contains the identity (all six keys are required, so run.json records every range):
+
+  d4         element t ~ U{0..7} of signals.DIHEDRAL on image and labels (no key; always on)
+  brightness rgb * b,                     b ~ U(1 - m, 1 + m)
+  contrast   blend with the mean luma,    c ~ U(1 - m, 1 + m)
+  saturation blend with the pixel luma,   s ~ U(1 - m, 1 + m)
+  hue        rotation of the YIQ chroma plane by h turns, h ~ U(-m, m)
+  blur       separable Gaussian, sigma ~ U(0, m) pixels (reflect padding)
+  noise      + sigma * N(0, 1) per pixel and channel, sigma ~ U(0, m)
+
+applied in that order, clamped to [0, 1] after each photometric step. A step whose drawn value is its identity
+is skipped, so zero ranges with t = 0 return the input unchanged. The draws come from a per-sample
+random.Random seeded by (run seed, epoch, index) in TileSet, so they are reproducible and independent of the
+DataLoader worker count; the training generators (gen, sig_gen) are not touched.
+"""
+import math
+
+import torch
+from torch.nn import functional as F
+
+from roadseg import signals
+
+KEYS = ("brightness", "contrast", "saturation", "hue", "noise", "blur")
+# Largest allowed range per key: factors 1 +- m must stay positive; a hue turn beyond 0.5 repeats.
+LIMITS = {"brightness": 1.0, "contrast": 1.0, "saturation": 1.0, "hue": 0.5,
+          "noise": math.inf, "blur": math.inf}
+LUMA = (0.299, 0.587, 0.114)
+_YIQ = torch.tensor([[0.299, 0.587, 0.114], [0.596, -0.274, -0.322], [0.211, -0.523, 0.312]],
+                    dtype=torch.float64)
+
+
+def check(cfg):
+    """ValueError unless every key in KEYS is a number with 0 <= m < LIMITS[key] (0 <= m for noise/blur)."""
+    for k in KEYS:
+        m = cfg[k]
+        if isinstance(m, bool) or not isinstance(m, (int, float)) or not 0 <= m < LIMITS[k]:
+            bound = f"< {LIMITS[k]}" if math.isfinite(LIMITS[k]) else "finite"
+            raise ValueError(f"config enrich {k} must be a number with 0 <= {k} and {k} {bound}, got {m!r}")
+
+
+def draw(rng, cfg):
+    """One sample's parameters from random.Random `rng` and the ranges in `cfg` (see module docstring)."""
+    return {"t": rng.randrange(len(signals.DIHEDRAL)),
+            "brightness": 1 + rng.uniform(-cfg["brightness"], cfg["brightness"]),
+            "contrast": 1 + rng.uniform(-cfg["contrast"], cfg["contrast"]),
+            "saturation": 1 + rng.uniform(-cfg["saturation"], cfg["saturation"]),
+            "hue": rng.uniform(-cfg["hue"], cfg["hue"]),
+            "blur": rng.uniform(0, cfg["blur"]),
+            "noise": rng.uniform(0, cfg["noise"]),
+            "noise_seed": rng.getrandbits(63)}
+
+
+def _luma(rgb):
+    return (rgb * rgb.new_tensor(LUMA).view(3, 1, 1)).sum(0, keepdim=True)
+
+
+def _hue_matrix(h):
+    a = 2 * math.pi * h
+    rot = torch.tensor([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]],
+                       dtype=torch.float64)
+    return torch.linalg.inv(_YIQ) @ rot @ _YIQ
+
+
+def _blur(rgb, sigma):
+    r = max(1, math.ceil(3 * sigma))
+    x = torch.arange(-r, r + 1, dtype=torch.float64)
+    k = torch.exp(-x * x / (2 * sigma * sigma))
+    k = (k / k.sum()).to(rgb.dtype)
+    out = F.pad(rgb[None], (r, r, r, r), mode="reflect")
+    out = F.conv2d(out, k.view(1, 1, 1, -1).expand(3, 1, 1, -1), groups=3)
+    return F.conv2d(out, k.view(1, 1, -1, 1).expand(3, 1, -1, 1), groups=3)[0]
+
+
+def apply(rgb, labels, p):
+    """(rgb, labels) after the chain with parameters `p` (from draw). rgb: float [3, H, W] in [0, 1];
+    labels: [H, W]. The geometric step moves both the same way; the photometric steps touch rgb only."""
+    rgb, labels = signals.dihedral(rgb, p["t"]), signals.dihedral(labels, p["t"])
+    if p["brightness"] != 1:
+        rgb = (rgb * p["brightness"]).clamp(0, 1)
+    if p["contrast"] != 1:
+        m = _luma(rgb).mean()
+        rgb = ((rgb - m) * p["contrast"] + m).clamp(0, 1)
+    if p["saturation"] != 1:
+        g = _luma(rgb)
+        rgb = ((rgb - g) * p["saturation"] + g).clamp(0, 1)
+    if p["hue"] != 0:
+        rgb = torch.einsum("ij,jhw->ihw", _hue_matrix(p["hue"]).to(rgb.dtype), rgb).clamp(0, 1)
+    if p["blur"] > 0:
+        rgb = _blur(rgb, p["blur"]).clamp(0, 1)
+    if p["noise"] > 0:
+        gen = torch.Generator().manual_seed(p["noise_seed"])
+        rgb = (rgb + p["noise"] * torch.randn(rgb.shape, generator=gen, dtype=rgb.dtype)).clamp(0, 1)
+    return rgb.contiguous(), labels.contiguous()
