@@ -1,0 +1,60 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w4_option_smoke
+#$ -l h_rt=03:00:00
+#$ -pe omp 3  # cores: main + 2 DataLoader workers (RGB PNG decode)
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Wave-4 refiner-option smoke (plan 2026-11-02-wave4 T5 RGB readout, T4 step counter). For every arm in ARMS
+# (default: the 10-epoch reference w4s_ref, then w4s_rgb, so the peak-memory cost of the option is the difference):
+#   1. train_refiner.py --max-steps 100 on the full Train split (real loader: cached features + RGB PNG decode)
+#      -> w4smoke_<arm>_j<JOB_ID>; TRAIN_PROGRESS lines give the seconds for 100 steps
+#   2. peak probe: 2 steps with p_k6 = 1 (K 6) and the largest progress draw force=[0, 6], batch 8
+#      -> w4smoke_<arm>_probe_j<JOB_ID>; run.json peak_cuda_gib must stay <= 32 (training target)
+#   3. 4-tile dev eval (2 rural + 2 urban) at K 0,1,2,4,8 + stress K4 -> <run>/eval_smoke
+#      (run_eval wraps the loader in RGBFeatures for rgb_readout; report.json "rgb_features")
+#   4. SMOKE_OK|SMOKE_FAIL <arm> peak_cuda_gib=.. probe_peak_cuda_gib=.. score=..
+# Exit 0 iff every arm is SMOKE_OK and every probe peak is <= 32 GiB.
+# usage: qsub scripts/qsub/w4_option_smoke.qsub
+#        qsub -v ARMS=w4s_ref,w4s_stepcount scripts/qsub/w4_option_smoke.qsub
+set -uo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+J=${JOB_ID:-local}
+SM=$TEAM/runs/screen/w4smoke_j$J
+ARMS=${ARMS:-w4s_ref,w4s_rgb}
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l) arms=$ARMS"
+LIST=$($PY scripts/screen.py list-arms --arms "$ARMS") || { echo "SMOKE_FAIL list-arms"; exit 2; }
+$PY scripts/screen.py make-configs --out "$SM/cfg" --wave 4 > /dev/null || { echo "SMOKE_FAIL make-configs"; exit 2; }
+$PY scripts/screen.py smoke-prep --out "$SM" --arms "$ARMS" || { echo "SMOKE_FAIL smoke-prep"; exit 2; }
+FAIL=0; N=0
+for ARM in $LIST; do
+  N=$((N + 1))
+  NAME=w4smoke_${ARM}_j$J; RUN=$TEAM/runs/$NAME; PROBE=w4smoke_${ARM}_probe_j$J
+  echo "=== $ARM"
+  $PY scripts/train_refiner.py --config "$SM/cfg/$ARM.json" --name "$NAME" --max-steps 100 \
+    || echo "train failed: $ARM"
+  $PY scripts/train_refiner.py --config "$SM/${ARM}_probe.json" --name "$PROBE" --overfit 8 --max-steps 2 \
+    || echo "probe failed: $ARM"
+  if [ -s "$RUN/refiner_ema.safetensors" ]; then
+    $PY scripts/run_eval.py --checkpoint "$RUN/refiner_ema.safetensors" --manifest "$SM/smoke_dev4.json" \
+      --out "$RUN/eval_smoke" --device cuda --ks 0,1,2,4,8 --stress-ks 4 --variant v2 \
+      --train-run "$RUN/run.json" || echo "eval failed: $ARM"
+  fi
+  $PY scripts/screen.py smoke-check "$RUN" "$TEAM/runs/$PROBE" "$ARM" || FAIL=$((FAIL + 1))
+  PEAK=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1])).get("peak_cuda_gib"))' \
+    "$TEAM/runs/$PROBE/run.json" 2>/dev/null || echo None)
+  if $PY -c 'import sys; p = sys.argv[1]; sys.exit(0 if p != "None" and float(p) <= 32 else 1)' "$PEAK"; then
+    echo "PROBE_PEAK_OK $ARM probe_peak_cuda_gib=$PEAK"
+  else
+    echo "PROBE_PEAK_FAIL $ARM probe_peak_cuda_gib=$PEAK (> 32 GiB or missing)"; FAIL=$((FAIL + 1))
+  fi
+done
+echo "SMOKE_SUMMARY arms=$N failed=$FAIL"
+[ "$FAIL" -eq 0 ]

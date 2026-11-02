@@ -1,6 +1,7 @@
 # Port the wave-2 recipe into `cli/submission/` (plan, 2026-10-28; closes KL-100)
 
-Status: DRAFT. Start only after the midway hand-in (Nov 2): until then `cli/submission/` is the midway model
+Status: Done 2026-11-02 (24f4994, merge 5054c83); bit-exact job 8396638 pending.
+Original status: DRAFT. Start only after the midway hand-in (Nov 2): until then `cli/submission/` is the midway model
 (refiner v1, `docs/REPORT_FACTS.md` §8d) and stays unchanged. Recipe input: the wave-2 verdicts
 (`docs/SCREEN_RESULTS.md` §3, D018 amendment 2).
 

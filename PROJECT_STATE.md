@@ -1,21 +1,17 @@
 # Project state
 
-**Last updated**: 2026-10-29
-**Phase**: Week 4, before the midway (Nov 2). All runs are trained and evaluated on dev with clean evaluations: main
-s11–13, avgpool s11–13 (E1), controls A, B, 2c, C and the E3 cell cap16k4. Generated results: `docs/RESULTS_TABLES.md`
-and `docs/figures/`; facts for the report: `docs/REPORT_FACTS.md`. E0 is a retrospective record (D009 amendment);
-B, E1, E2 and E3 are the registered tests. The 2026-10-25 review found that contrasts excluding zero hold for
-main s11 only (seed-swap rows in RESULTS_TABLES §5b) and a pinhole artefact in the masks (KL-094); plan
-`docs/superpowers/plans/2026-10-25-report-readiness.md`. Holdout is unopened. G1 is done; G2 waits on tblst800.
-**Midway model (owner, 2026-10-28, D020):** screen arm `strip` seed 13 (v1 + strip local mixer), ported into
-`cli/submission/` (b478a82) and verified to reproduce its dev score exactly (`docs/REPORT_FACTS.md` §8d); holdout
-unopened; kitchen and waves 2–4 are for the December final.
-**v2 screen (D018 + amendments 1–2):** done on 3 seeds for every promoted arm (verdicts `docs/SCREEN_RESULTS.md`
-§1). Wave 2 (leave-one-out from `kitchen`, §3) is done: gate and edge loss are removable, strip does not replace
-dw7; the resulting recipe `k_final` (kitchen − gate − edge loss) trains on seeds 11–13 (array 8338202, worktree
-`worktrees/w2final-3df0794`) and is judged against kitchen by the removable rule. Wave 3 (32 arms on that
-recipe, for the December final): plan `docs/superpowers/plans/2026-10-28-wave3.md`. Per-step diagnostics:
-`$TEAM/runs/analysis_2026-10-28/` (perturbation probe) and `analysis_2026-10-29/` (transitions).
+**Last updated**: 2026-11-02
+**Phase**: Midway submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`). Wave 4 is running
+(`docs/superpowers/plans/2026-11-02-wave4.md`, D025): every allowed idea, cheapest first, confirmed ones combined; no
+fixed recipe-freeze date; a fixed model in about 2–3 weeks; final Dec 14–18. All labelled data may be used (professor
+2026-11-02, D030): final candidates by neighbourhood k-fold CV, final model on all data. G1 done; G2 waits on tblst800.
+**Submission code:** `cli/submission/model.py`: `RECIPE` = k_final (KL-100, merge 5054c83; bit-exact job 8396638),
+`MIDWAY` = strip s13 (D020).
+**Allowed by the TA (2026-11-01, D024):** RGB image as features, step count in z, post-processing (ship raw: D029).
+**Reference recipe:** w3_gridd4 = k_final + random d4 grid flips, dev mean 51.279 (`docs/SCREEN_RESULTS.md` §4).
+Refiner architecture screening stopped (D023). Wave-4 status per track: the plan; ideas: `docs/IMPROVEMENT_IDEAS.md`.
+Earlier history (v1, controls, hypotheses, waves 1–3): `docs/REPORT_FACTS.md`, `docs/RESULTS_TABLES.md`,
+`docs/history/plans/`.
 
 ## What exists
 
@@ -31,6 +27,8 @@ recipe, for the December final): plan `docs/superpowers/plans/2026-10-28-wave3.m
   auxiliary heads, read by `roadseg/train.py`), `scripts/screen.py` (arm table, manifests, promotion),
   `scripts/screen_table.py` (D018 verdicts), `scripts/qsub/screen_{run,smoke,boot}.qsub`; flip caches
   `aug_hflip`/`aug_vflip` (jobs 8282620/1).
+- Wave 4: `roadseg/enrich.py` (D027), RGB readout and step counter options in `cli/submission/v2.py` (D024),
+  `scripts/postproc_sweep.py` (D029), region folds on branch feat/w4-folds (D028).
 - Handout (`handout/project_a.tex/.pdf`) and team outline (`handout/EC523_ProjectA_Outline.*`).
 - Docs: `CLAUDE.md`, `DECISIONS.md`, `docs/GETTING_STARTED.md` (§6: first day / G2), `docs/KNOWN_LIMITATIONS.md`,
   generated `docs/DATA_AUDIT.md` and `docs/MEMORY_TABLE.md`, plan and spec under `docs/superpowers/`.
@@ -69,9 +67,9 @@ the midterm — D002.) The data package is in use
 |------|------|-----------|--------|
 | G1 | Oct 11 | Data audit + memory table in repo | **Audit done 2026-10-16 (late)**: job 8140985, `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, commit `aae1d06` (D007); crop size = full tile (D008). 512 and 1024 px memory profile done (job 8149459). **G1 done 2026-10-16.** |
 | G2 | Oct 18 | End-to-end run passes for all 3 members | Owner done (job 8140986, `G2_OK`). rrquiroz [x] (job 8152342: 113 passed, staff OK, `G2_OK`). Pending: tblst800 [ ] — each runs `qsub scripts/qsub/g2_smoke.qsub` from their own clone (`docs/GETTING_STARTED.md` §6) and ticks here |
-| — | Nov 2 | Proposal + midway report | Training and dev evaluation done; E0 retrospective; registered tests analysed; midway model = strip s13 (REPORT_FACTS §8d); team writes the text |
-| G3 | Nov 8 | Training recipe frozen | screen seeds 12/13 running (D018); wave 2 = leave-one-out from kitchen queued (D018 amendment 2) |
-| G4 | Nov 29 | Checkpoint frozen | Not started |
+| — | Nov 2 | Proposal + midway report | **Submitted 2026-11-02** (`docs/MIDWAY_HANDIN.md`; model strip s13, D020) |
+| G3 | — | Training recipe frozen | No fixed date (owner 2026-11-02, D025); wave 4 running |
+| G4 | — | Checkpoint frozen | Set by the owner after the final recipe (D030: final model on all data) |
 | Final | Dec 14–18 | Presentation, report, code, weights | Not started |
 
 ## Open decisions (owner)

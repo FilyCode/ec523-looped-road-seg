@@ -468,3 +468,119 @@ def test_wave2_section_rendered(tmp_path):
     assert "| replaces dw7 |" in lines["k_strip"] and "| incomplete |" in lines["k_noedge"]
     assert "kitchen (reference) score per seed 11 / 12 / 13: 50.000 / 49.000 / 48.000" in sec
     assert base  # base is only the wave-1 reference
+
+
+# --- wave 3 section: pooled controls (D021, plan 2026-10-28-wave3 §3) --------------------------------------
+
+W3 = st.Wave3Verdict
+CTRL = {"n": 9, "mean": 49.0, "sd": 0.75}  # SE of an arm with s = 0 is sqrt(0.75^2 / 9) = 0.25 (exact)
+
+
+@pytest.mark.parametrize("kind,vals,want", [
+    ("addition", [49.4, 49.4, 49.4], W3.NOT_EXCLUDED),  # m - C 0.4 > margin, <= 2 SE (0.5)
+    ("addition", [49.6, 49.6, 49.6], W3.CONFIRMED),     # m - C 0.6 > 2 SE
+    ("addition", [49.5, 49.5, 49.5], W3.NOT_EXCLUDED),  # m - C == 2 SE: not strictly above
+    ("addition", [49.25, 49.25, 49.25], W3.FAILS),      # m - C == margin: not strictly above
+    ("addition", [49.0, 50.0, 50.0], W3.FAILS),         # a seed equal to C
+    ("addition", [48.9, 51.0, 51.0], W3.FAILS),         # a seed below C although the mean is far above
+    ("addition", [49.1, 49.2, 49.1], W3.FAILS),         # all seeds above C, mean gain under the margin
+    ("readout", [49.4, 49.4, 49.4], W3.NOT_EXCLUDED),
+    ("readout", [49.6, 49.6, 49.6], W3.CONFIRMED),
+    ("readout", [49.0, 50.0, 50.0], W3.FAILS),
+    ("simplify", [48.75, 48.75, 48.75], W3.REMOVABLE),  # m == C - margin
+    ("simplify", [48.5, 49.5, 49.5], W3.REMOVABLE),     # a seed at exactly C - 2 margin
+    ("simplify", [48.4, 49.6, 49.6], W3.FAILS),         # a seed below C - 2 margin
+    ("simplify", [48.7, 48.7, 48.7], W3.FAILS),         # mean below C - margin
+    ("simplify", [50.0, 51.0, 50.5], W3.REMOVABLE_GAIN),  # also clears the addition "confirmed" bar
+    ("simplify", [49.4, 49.4, 49.4], W3.REMOVABLE),     # above C but m - C <= 2 SE: no gain claimed
+    ("simplify", [48.9, 51.0, 51.0], W3.REMOVABLE),     # a seed below C: no gain claimed
+    ("placebo", [40.0, 60.0, 50.0], W3.PLACEBO),
+    ("ident", [40.0, 60.0, 50.0], W3.IDENT),
+    ("addition", [51.0, 51.0, U], W3.INCOMPLETE),
+    ("addition", [51.0, 51.0], W3.INCOMPLETE),
+    ("placebo", [51.0, 51.0], W3.INCOMPLETE),
+])
+def test_wave3_verdicts(kind, vals, want):
+    assert st.verdict_wave3(kind, vals, CTRL, M) is want
+
+
+@pytest.mark.parametrize("kind", ["addition", "readout", "simplify"])
+@pytest.mark.parametrize("ctrl", [{**CTRL, "n": 8}, {**CTRL, "n": 6}, {**CTRL, "sd": U}])
+def test_wave3_partial_controls_are_never_judged_against(kind, ctrl):
+    assert st.verdict_wave3(kind, [52.0, 52.0, 52.0], ctrl, M) is W3.INCOMPLETE
+
+
+def test_wave3_unknown_kind_is_an_error():
+    with pytest.raises(ValueError, match="unknown wave-3 kind"):
+        st.verdict_wave3("loo", [50.0, 50.0, 50.0], CTRL, M)
+
+
+def _w3_fixture(runs, arms, ref=(50.0, 49.0, 48.0), placebos=None, fill_gap=1.0):
+    """k_final + both placebos (controls: C = 49, s_C = 0.866, n_C = 9 by default) and the wave-3 arms in
+    `arms` {arm: [score per seed or None]}; fill16 of every run = score - fill_gap unless a (score, fill)
+    pair."""
+    placebos = placebos or {a: ref for a in st.W3_PLACEBOS}
+    for arm, scs in {screen.W3_REF: ref, **placebos, **arms}.items():
+        for s, sc in zip(st.SEEDS, scs, strict=True):
+            if sc is None:
+                continue
+            score, fill = sc if isinstance(sc, tuple) else (sc, sc - fill_gap)
+            put(runs, arm, s, score, fill=fill)
+    return st.build_wave3(runs, M)
+
+
+def test_wave3_rows_from_fixture_runs(tmp_path):
+    ref, ctrl, rows = _w3_fixture(tmp_path, {
+        "w3_gridflip": [50.5, 50.6, 50.4],               # confirmed
+        "w3_featmask": [49.6, 49.3, 49.5],               # not excluded (m - C 0.47 < 2 SE)
+        "w3_conn": [50.5, 50.6, 48.9],                   # a seed below C
+        "w3_depth1": [48.5, 49.5, 49.5],                 # removable
+        "w3_icnr": [(40.0, 48.4), (40.0, 48.4), (40.0, 48.4)],  # staff far below C, fill16 above C_fill 48.0
+        "w3_ktrain": [47.0, 47.0, 47.0],
+        "w3_d96": [49.0, 49.0, None],                    # two seeds
+    })
+    got = {r["arm"]: r for r in rows}
+    assert ctrl["score"]["n"] == 9 and ctrl["score"]["mean"] == pytest.approx(49.0)
+    assert ctrl["score"]["sd"] == pytest.approx(0.75 ** 0.5)  # sample sd of {50, 49, 48} x 3 = sqrt(6/8)
+    assert ctrl["fill16"]["mean"] == pytest.approx(48.0)
+    assert got["w3_gridflip"]["verdict"] is W3.CONFIRMED
+    assert got["w3_featmask"]["verdict"] is W3.NOT_EXCLUDED
+    assert got["w3_conn"]["verdict"] is W3.FAILS
+    assert got["w3_depth1"]["verdict"] is W3.REMOVABLE
+    assert got["w3_icnr"]["verdict"] is W3.NOT_EXCLUDED and got["w3_icnr"]["key"] == "fill16"
+    assert got["w3_ktrain"]["verdict"] is W3.IDENT
+    assert [got[a]["verdict"] for a in st.W3_PLACEBOS] == [W3.PLACEBO, W3.PLACEBO]
+    assert got["w3_d96"]["verdict"] is W3.INCOMPLETE and got["w3_d96"]["m"] == 49.0
+    assert got["w3_gridd4"]["verdict"] is W3.INCOMPLETE and got["w3_gridd4"]["m"] is U
+    g = got["w3_gridflip"]
+    assert g["m"] == pytest.approx(50.5) and g["m_minus_c"] == pytest.approx(1.5)
+    assert g["sd"] == pytest.approx(0.1)
+    assert g["se"] == pytest.approx((0.75 / 9 + 0.01 / 3) ** 0.5)
+    assert g["d_ref"] == pytest.approx([0.5, 1.6, 2.4])  # report-only seed-paired difference to k_final
+    assert got["w3_gridd4"]["d_ref"] == [U, U, U]
+
+
+def test_wave3_partial_controls_make_every_judged_arm_incomplete(tmp_path):
+    placebos = {"w3_placebo_draw": (50.0, 49.0, 48.0), "w3_placebo_param": (50.0, 49.0, None)}  # 8 controls
+    _, ctrl, rows = _w3_fixture(tmp_path, {"w3_gridflip": [55.0, 55.0, 55.0], "w3_depth1": [55.0, 55.0, 55.0],
+                                           "w3_icnr": [55.0, 55.0, 55.0], "w3_ktrain": [55.0, 55.0, 55.0]},
+                                placebos=placebos)
+    got = {r["arm"]: r for r in rows}
+    assert ctrl["score"]["n"] == 8
+    for arm in ("w3_gridflip", "w3_depth1", "w3_icnr"):
+        assert got[arm]["verdict"] is W3.INCOMPLETE, arm
+    assert got["w3_ktrain"]["verdict"] is W3.IDENT
+    assert got["w3_placebo_param"]["verdict"] is W3.INCOMPLETE  # only two seeds
+
+
+def test_wave3_section_rendered(tmp_path):
+    _w3_fixture(tmp_path, {"w3_gridflip": [50.5, 50.6, 50.4]})
+    text = st.render(tmp_path, today="2026-01-01")
+    sec = text.split("## 4. Wave 3 (pooled controls, D021)")[1]
+    assert "staff score: C 49.000, s_C 0.866, n_C 9" in sec
+    assert "fill16 score (readout arms): C 48.000, s_C 0.866, n_C 9" in sec
+    lines = {ln.split("|")[1].strip(): ln for ln in sec.splitlines() if ln.startswith("| w3_")}
+    assert set(lines) == set(screen.WAVE3)
+    assert "| confirmed |" in lines["w3_gridflip"] and "+0.500 / +1.600 / +2.400" in lines["w3_gridflip"]
+    assert "| incomplete |" in lines["w3_gridd4"] and "| placebo |" in lines["w3_placebo_draw"]
+    assert "unknown" in lines["w3_gridd4"]  # an unread value is shown as unknown, never as a number

@@ -18,6 +18,7 @@
 # scripts/run_predict_capb.py); cli/submission/ is never touched on disk.
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 : "${CKPT:?set CKPT}" "${OUT:?set OUT}"
 EXTRA=()

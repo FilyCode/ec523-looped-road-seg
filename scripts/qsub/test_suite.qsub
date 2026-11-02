@@ -1,0 +1,22 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_test_suite
+#$ -l h_rt=01:00:00
+#$ -l avx2
+#$ -pe omp 1
+#$ -l mem_per_core=8G
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Full CPU gates (CLAUDE.md "Engineering"): staff unittest suite (27 tests), our pytest suite, ruff.
+# Run from the worktree to test: cd <worktree> && qsub scripts/qsub/test_suite.qsub
+# Prints SUITE_OK or SUITE_FAIL staff=<rc> pytest=<rc> ruff=<rc>; exit 0 iff all three pass.
+set -uo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+ENV=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+(cd cli && $ENV/python -m unittest discover -s tests); STAFF=$?
+$ENV/python -m pytest tests -q -p no:cacheprovider; PYTEST=$?
+$ENV/ruff check .; RUFF=$?
+if [ "$STAFF" -eq 0 ] && [ "$PYTEST" -eq 0 ] && [ "$RUFF" -eq 0 ]; then echo SUITE_OK; exit 0; fi
+echo "SUITE_FAIL staff=$STAFF pytest=$PYTEST ruff=$RUFF"; exit 1

@@ -13,6 +13,7 @@
 # Pass = the log ends with a line starting G2_OK (the job also exits non-zero on any failure).
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 $PY -m pytest tests -q
 (cd cli && $PY -m unittest discover -s tests)

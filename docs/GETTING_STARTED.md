@@ -274,9 +274,8 @@ $PY env/check_env.py           # prints ENV_OK, or names what drifted and exits 
 **Never** run `pip install` or `conda install` by hand in the env (drift incident 2026-10-10). To add a
 package: edit `environment.yml` (or `cli/requirements.txt`), commit, and phitro rebuilds with
 `qsub env/build_env.qsub`. That script builds at `/projectnb/ec523kb/students/$USER/envs/ec523-roadseg`,
-so only phitro's run replaces the shared env; the same `$USER` path is in `env/check_gpu.qsub`. No rebuild
-before midway; the clean rebuild and re-freeze of `env/requirements-lock.txt` is planned for 2026-11-03
-(`PROJECT_STATE.md` O4). `environment.yml` reuses the staff pins in `cli/requirements.txt` and adds
+so only phitro's run replaces the shared env; the same `$USER` path is in `env/check_gpu.qsub`. The clean rebuild and
+re-freeze of `env/requirements-lock.txt` has no date yet (owner and date open, `PROJECT_STATE.md` O4; the midway is submitted). `environment.yml` reuses the staff pins in `cli/requirements.txt` and adds
 plotting/analysis tools; exact versions: `env/requirements-lock.txt`.
 
 Verified 2026-10-06 (job 7897712): Python 3.12.15, torch 2.6.0+cu124, 27/27 tests OK,
@@ -288,7 +287,7 @@ L40S found, demo refiner runs under deterministic mode, K=2 vs K=4 prefix bit-id
 The staff encoder is not released. Until then we use a frozen DINOv2-B/14 at 896 px as a stand-in
 (`DECISIONS.md` D002). The professor confirmed (2026-10-16) that pretrained encoders from anywhere are allowed, or a self-trained one;
 the staff baseline encoder may be used after the midterm if we want (D002). The encoder is named in `roadseg/active_encoder.py` (`NAME = "dinov2_b14_896"`); switching is not
-yet a one-file edit (D002; plan: "Switching encoders" in `docs/superpowers/plans/2026-10-14-refiner-v1.md`).
+yet a one-file edit (D002; plan: "Switching encoders" in `docs/history/plans/2026-10-14-refiner-v1.md`).
 A switch means rerunning the feature cache, H0 and refiner training.
 
 ### Team folder
@@ -408,12 +407,15 @@ Where to look:
 - What is decided and why: `DECISIONS.md`. Where we are, open items, measured results: `PROJECT_STATE.md`.
 - Every known limitation, with its fix trigger: `docs/KNOWN_LIMITATIONS.md`.
 - The data: `docs/DATA_AUDIT.md`. Memory and compute numbers: `docs/MEMORY_TABLE.md`.
-- Step-by-step plan with commands per task: `docs/superpowers/plans/2026-10-14-refiner-v1.md`; design: `docs/superpowers/specs/`.
+- Step-by-step plan with commands per task: `docs/history/plans/2026-10-14-refiner-v1.md`; design: `docs/superpowers/specs/`.
 - Rules for code and runs: `CLAUDE.md`.
 
 ## 9. What to do next
 
-Now: tblst800 runs G2 (§6; rrquiroz is done). Then the plan's Task 11 in `docs/superpowers/plans/2026-10-14-refiner-v1.md`:
+Note 2026-11-02: the list below is the 18 Oct state (v1 and the midway). Current work: `docs/superpowers/plans/2026-11-02-wave4.md`;
+open team items: `docs/TEAM_TODO.md`; open G2 for tblst800: §6.
+
+Now: tblst800 runs G2 (§6; rrquiroz is done). Then the plan's Task 11 in `docs/history/plans/2026-10-14-refiner-v1.md`:
 1. Team pre-registration `experiments/E0_refiner_v1_midway.md`, committed before any dev evaluation
    (`DECISIONS.md` D009); it covers the main run and the controls A, 2c and C.
    The main run, A, 2c and C are already trained (jobs 8149369, 8149370, 8171438, 8171751); none is evaluated.
@@ -452,8 +454,9 @@ G2 status: owner passed (job 8140986); rrquiroz passed (job 8152342); tblst800 p
 
 ### Then
 
-Week 3 first real training + K-sweep; Week 4 proposal and midway (Nov 2); switch to the staff
-baseline when released; recipe frozen Nov 8; checkpoint frozen Nov 29; final Dec 14–18.
+Midway submitted 2026-11-02. Wave 4 (`docs/superpowers/plans/2026-11-02-wave4.md`) tests every allowed idea; there is
+no fixed recipe-freeze date (the Nov 8 "G3" was the team's own outline); a fixed model is planned in about 2–3 weeks;
+final Dec 14–18 (checkpoint-freeze date to be set by the owner).
 
 ### Things to get right in model.py (from reading the plan against the runner)
 

@@ -1,0 +1,101 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_enrich_smoke
+#$ -l h_rt=01:00:00
+#$ -pe omp 3  # cores: main + 2 DataLoader workers decoding PNGs and augmenting
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Wave 4 T6 smoke: cost of on-the-fly enrichment (config "enrich") against the cached recipe it replaces.
+#   1. configs: w3_gridd4 (screen.py make-configs --wave 3) and the same with grid_flip replaced by enrich
+#   2. loader only: seconds per batch of the enrich TileSet with loader_workers() workers (CPU side, no GPU)
+#   3. train_refiner.py --max-steps $STEPS on the full Train split (stress 0.25 as in the recipe), cached
+#      -> t6smoke_cached_j<JOB_ID>, then enrich -> t6smoke_enrich_j<JOB_ID>
+#   4. T6_SMOKE line: s/step of each run (TRAIN_PROGRESS sec / steps), ratio, peak_cuda_gib (run.json),
+#      loss finite (every loss_log.json entry). Exit 0 iff both runs finished with finite losses.
+# usage: qsub -v STEPS=100 scripts/qsub/enrich_smoke.qsub   (STEPS defaults to 100)
+set -uo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+J=${JOB_ID:-local}
+STEPS=${STEPS:-100}
+OUT=$TEAM/runs/t6smoke_j$J  # configs and the loader timing; the runs are siblings under $TEAM/runs
+mkdir -p "$OUT/cfg"
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l) steps=$STEPS"
+$PY scripts/screen.py make-configs --wave 3 --out "$OUT/cfg" > /dev/null || { echo "T6_SMOKE_FAIL make-configs"; exit 2; }
+$PY - "$OUT/cfg/w3_gridd4.json" "$OUT/enrich.json" <<'EOF' || { echo "T6_SMOKE_FAIL enrich config"; exit 2; }
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg.pop("grid_flip")
+cfg["enrich"] = {"brightness": 0.2, "contrast": 0.2, "saturation": 0.3, "hue": 0.05, "noise": 0.03, "blur": 1.0}
+cfg["name"] = "t6smoke_enrich"
+json.dump(cfg, open(sys.argv[2], "w"), indent=2, sort_keys=True)
+print("enrich config", json.dumps(cfg["enrich"]))
+EOF
+
+echo "=== loader only (CPU): enrich TileSet, 20 batches"
+$PY - "$OUT/enrich.json" <<'EOF' || echo "loader timing failed"
+import json, sys, time
+sys.path.insert(0, "scripts")
+import _bootstrap  # noqa: F401
+import torch
+from roadseg import active_encoder as ae, data, paths, train
+cfg = json.load(open(sys.argv[1]))
+tiles = [t for t in data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv") if t.split == "train"]
+ts = train.TileSet(tiles, ae.cache_key(), paths.TEAM / "features", paths.TEAM / "stress" / "train_seed1001",
+                   cfg["stress_fraction"], cfg["seed"])
+ts.enrich = cfg["enrich"]
+dl = torch.utils.data.DataLoader(ts, batch_size=cfg["batch_size"], shuffle=True, drop_last=True,
+                                 num_workers=train.loader_workers(), generator=torch.Generator().manual_seed(0))
+it, n = iter(dl), 20
+next(it)  # worker start-up excluded
+t0 = time.time()
+for _ in range(n):
+    next(it)
+print(f"LOADER workers={train.loader_workers()} s_per_batch={(time.time() - t0) / n:.3f} batch={cfg['batch_size']}")
+EOF
+
+FAIL=0
+for ARM in cached enrich; do
+  if [ $ARM = cached ]; then CFG=$OUT/cfg/w3_gridd4.json; else CFG=$OUT/enrich.json; fi
+  NAME=t6smoke_${ARM}_j$J
+  echo "=== $ARM: $CFG -> $TEAM/runs/$NAME"
+  $PY scripts/train_refiner.py --config "$CFG" --name "$NAME" --max-steps "$STEPS" 2>&1 | tee "$OUT/$ARM.out" \
+    || { echo "train failed: $ARM"; FAIL=1; }
+done
+
+$PY - "$TEAM/runs" "$J" "$STEPS" "$OUT" <<'EOF' || FAIL=1
+import json, math, re, sys
+from pathlib import Path
+runs, j, steps, out = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), Path(sys.argv[4])
+res, ok = {}, True
+for arm in ("cached", "enrich"):
+    run = runs / f"t6smoke_{arm}_j{j}"
+    try:
+        rec = json.loads((run / "run.json").read_text())
+        log = json.loads((run / "loss_log.json").read_text())
+        sec = int(re.findall(r"TRAIN_PROGRESS .* sec=(\d+)", (out / f"{arm}.out").read_text())[-1])
+    except (OSError, ValueError, IndexError) as e:
+        print(f"T6_SMOKE_FAIL {arm}: {e!r}")
+        ok = False
+        continue
+    finite = bool(log) and all(math.isfinite(e["loss"]) for e in log)
+    ok &= finite and "peak_cuda_gib" in rec
+    res[arm] = {"s_per_step": sec / steps, "peak_cuda_gib": rec.get("peak_cuda_gib"), "loss_finite": finite,
+                "first_loss": log[0]["loss"] if log else None, "last_loss": log[-1]["loss"] if log else None}
+    print(arm, json.dumps(res[arm]))
+if ok:
+    r = res["enrich"]["s_per_step"] / res["cached"]["s_per_step"]
+    print(f"T6_SMOKE steps={steps} cached_s_per_step={res['cached']['s_per_step']:.3f} "
+          f"enrich_s_per_step={res['enrich']['s_per_step']:.3f} ratio={r:.2f} "
+          f"peak_cached={res['cached']['peak_cuda_gib']:.2f} peak_enrich={res['enrich']['peak_cuda_gib']:.2f} "
+          f"loss_finite=True")
+(out / "t6smoke.json").write_text(json.dumps(res, indent=2) + "\n")
+sys.exit(0 if ok else 1)
+EOF
+[ "$FAIL" -eq 0 ]

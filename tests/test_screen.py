@@ -384,3 +384,232 @@ def test_wave2_final_recipe_is_kitchen_minus_gate_and_edge():
     assert "gate" not in f["v2"] and "edge_w" not in f
     del k["v2"]["gate"], k["edge_w"]
     assert {**f, "name": "v2s_kitchen"} == k
+
+
+# --- wave 3: the reference recipe with one change each (plan 2026-10-28-wave3, D021) ----------------------
+
+def _flat(d, prefix=()):
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, dict):
+            out.update(_flat(v, (*prefix, k)))
+        else:
+            out[(*prefix, k)] = v
+    return out
+
+
+def _changed(cfg, ref):
+    """{leaf path: value in cfg} for every leaf of cfg that is absent from ref or differs; ref-only leaves are
+    reported as None, so a dropped key shows up."""
+    a, b = _flat({k: v for k, v in cfg.items() if k not in ("name", "variant")}), \
+        _flat({k: v for k, v in ref.items() if k not in ("name", "variant")})
+    return {**{p: v for p, v in a.items() if b.get(p, object()) != v}, **{p: None for p in b if p not in a}}
+
+
+# arm -> the leaves that differ from the reference (identification arms: from v1, see test below)
+W3_CHANGE = {
+    "w3_gridflip": {("grid_flip", "p"): 0.5},
+    "w3_gridd4": {("grid_flip", "p"): 0.5, ("grid_flip", "group"): "d4"},
+    "w3_flipcache": {("flip_cache", "p"): 0.5},
+    "w3_rotcache": {("rot_cache", "p"): 0.5},
+    "w3_featmask": {("feat_mask", "p"): 0.5},
+    "w3_y0strong": {("y0_noise", "p"): 0.8, ("y0_noise", "erase_px"): [48, 192],
+                    ("y0_noise", "gap_px"): [6, 24], ("y0_noise", "blob_px"): [24, 96],
+                    ("y0_noise", "width"): [6, 18]},
+    "w3_subsetroad": {("answer_subset", "pmax"): 0.5, ("answer_subset", "mode"): "road"},
+    "w3_znoise": {("state_noise", "p"): 0.5, ("state_noise", "sigma"): 0.5},
+    "w3_resid": {("resid_focus", "lam"): 1.0},
+    "w3_stress50": {("stress_fraction",): 0.5},
+    "w3_conn": {("aux", "conn_w"): 0.5},
+    "w3_dirfield": {("aux", "dir_w"): 0.5},
+    "w3_skelrecall": {("skel_recall_w",): 0.5},
+    "w3_skeltok": {("v2", "ytok"): "skel"},
+    "w3_cldice07": {("loss_weights",): [1.0, 1.0, 0.7]},
+    "w3_icnr": {("v2", "readout"): "icnr"},
+    "w3_convex": {("v2", "readout"): "convex"},
+    "w3_twostage": {("v2", "readout"): "twostage"},
+    "w3_smooth5": {("v2", "smooth_k"): 5},
+    "w3_depth1": {("model", "depth"): 1},
+    "w3_noglobal": {("model", "n_global"): 0},
+    "w3_d96": {("model", "d"): 96},
+    "w3_window4": {("model", "window"): 4},
+    "w3_axial": {("v2", "axial"): True},
+    "w3_d256": {("model", "d"): 256, ("model", "heads"): 8},
+    "w3_depth6": {("model", "depth"): 6},
+    "w3_global16": {("model", "n_global"): 16},
+    "w3_big": {("model", "d"): 256, ("model", "heads"): 8, ("model", "depth"): 6, ("model", "n_global"): 16,
+               ("v2", "axial"): True, ("grad_accum",): 2},
+    "w3_placebo_draw": {("placebo_draw",): True},
+    "w3_placebo_param": {("v2", "placebo_param"): True},
+}
+
+
+def test_wave3_counts_and_kinds():
+    assert screen.W3_REF == "k_final"
+    assert len(screen.WAVE3) == 32 and set(screen.WAVE3) == set(screen.KINDS3)
+    assert not set(screen.WAVE3) & (set(screen.ARMS) | set(screen.WAVE2))
+    assert all(a.startswith("w3_") for a in screen.WAVE3)
+    by_kind = {}
+    for a, k in screen.KINDS3.items():
+        by_kind.setdefault(k, set()).add(a)
+    counts = {k: len(v) for k, v in by_kind.items()}
+    assert counts == {"addition": 20, "readout": 4, "simplify": 4, "ident": 2, "placebo": 2}
+    assert by_kind["simplify"] == {"w3_depth1", "w3_noglobal", "w3_d96", "w3_window4"}
+    assert by_kind["readout"] == {"w3_icnr", "w3_convex", "w3_twostage", "w3_smooth5"}
+    assert by_kind["ident"] == {"w3_ktrain", "w3_karch"}
+    assert by_kind["placebo"] == {"w3_placebo_draw", "w3_placebo_param"}
+
+
+def test_wave3_arms_differ_from_the_reference_in_exactly_the_stated_keys():
+    ref = screen.make_config(screen.W3_REF)
+    assert set(W3_CHANGE) | {"w3_ktrain", "w3_karch"} == set(screen.WAVE3)  # edge10 absent for k_final
+    for arm, want in W3_CHANGE.items():
+        assert _changed(screen.make_config(arm), ref) == want, arm
+
+
+def test_wave3_reference_parts_are_kept():
+    """conn / dirfield keep the reference's orient_w; smooth5 keeps its smoother (smooth_k needs smooth)."""
+    ref = screen.make_config(screen.W3_REF)
+    assert ref["aux"]["orient_w"] == 0.5
+    for arm in ("w3_conn", "w3_dirfield"):
+        assert screen.make_config(arm)["aux"]["orient_w"] == ref["aux"]["orient_w"], arm
+    assert screen.make_config("w3_smooth5")["v2"]["smooth"] is True
+
+
+def test_wave3_identification_pair_is_relative_to_v1():
+    k = screen.make_config("kitchen")
+    train_only = screen.make_config("w3_ktrain")
+    assert train_only["variant"] == "looped" and "v2" not in train_only and "model" in train_only
+    assert _changed(train_only, V1) == {
+        ("y0_noise", "p"): 0.5, ("progress", "m"): 6, ("progress", "alpha"): 0.5, ("edge_w",): 30.0,
+        ("aux", "orient_w"): 0.5, ("aux", "conn_w"): 0.0}
+    arch = screen.make_config("w3_karch")
+    assert arch["variant"] == "v2" and arch["v2"] == k["v2"]
+    assert _changed(arch, V1) == {("v2", "smooth"): True, ("v2", "gate"): True, ("v2", "ffn"): "mixffn",
+                                  ("v2", "local"): "dw7"}
+
+
+def test_wave3_edge10_only_when_the_reference_keeps_the_edge_loss():
+    assert "w3_edge10" not in screen.WAVE3  # k_final has no edge loss
+    arms, kinds = screen.build_wave3("kitchen")
+    assert len(arms) == 33 and kinds["w3_edge10"] == "readout"
+    cfg = screen._merge(V1, arms["w3_edge10"])
+    assert _changed(cfg, screen._merge(V1, screen.ARMS["kitchen"])) == {("edge_w",): 10.0}
+    assert len(screen.build_wave3("k_final")[0]) == 32
+
+
+def test_every_wave3_config_builds_and_validates():
+    for arm in screen.WAVE3:
+        cfg = screen.make_config(arm)
+        assert cfg["name"] == f"v2s_{arm}"
+        V2Options.from_dict(cfg.get("v2", {}))
+        train.check_signals(cfg)
+        assert set(cfg) - NON_TRAINING <= train.CONFIG_KEYS, arm
+        if cfg["variant"] == "v2":  # the model of every v2 arm builds on CPU
+            model = unrolled.builder(cfg, ae.CHANNELS)()
+            assert sum(p.numel() for p in model.core.parameters()) > 0, arm
+
+
+def test_wave3_not_in_default_selection_but_selectable(tmp_path, capsys):
+    assert screen._select() == list(screen.ARMS)
+    paths = screen.make_configs(tmp_path, arms=list(screen.WAVE3))
+    assert len(paths) == 32
+    rows = screen.manifest_rows(tmp_path, [11], arms=list(screen.WAVE3))
+    assert [r["run"] for r in rows][:2] == ["v2s_w3_gridflip_s11", "v2s_w3_gridd4_s11"] and len(rows) == 32
+    assert screen.main(["list-arms", "--wave", "3"]) == 0
+    assert capsys.readouterr().out.split() == list(screen.WAVE3)
+    out = tmp_path / "cli"
+    assert screen.main(["make-configs", "--wave", "3", "--out", str(out)]) == 0
+    assert len(list(out.glob("w3_*.json"))) == 32
+
+
+def _ref(runs, scores=(50.0, 49.0, 48.0)):
+    for s, sc in zip((11, 12, 13), scores, strict=True):
+        _report(runs, f"v2s_{screen.W3_REF}_s{s}", sc)
+
+
+def test_promote_wave3_threshold_and_rule_kinds(tmp_path):
+    _ref(tmp_path)  # mean 49.0 -> threshold 48.75
+    for arm, sc in (("w3_gridflip", 48.75), ("w3_gridd4", 48.7), ("w3_icnr", 10.0), ("w3_ktrain", 10.0),
+                    ("w3_placebo_draw", 10.0)):
+        _report(tmp_path, f"v2s_{arm}_s11", sc)
+    res = screen.promote(tmp_path, wave=3)
+    assert list(res) == list(screen.WAVE3) and res["w3_gridflip"].threshold == 48.75
+    assert res["w3_gridflip"].status is screen.Promotion.PROMOTED  # equal to the threshold
+    assert res["w3_gridd4"].status is screen.Promotion.DROPPED
+    assert res["w3_featmask"].status is screen.Promotion.MISSING
+    for arm in ("w3_icnr", "w3_ktrain", "w3_placebo_draw", "w3_karch"):  # readout, ident, placebo: always
+        assert res[arm].status is screen.Promotion.PROMOTED_BY_RULE, arm
+    assert res["w3_icnr"].score_status is screen.Promotion.DROPPED
+
+
+def test_promote_wave3_needs_all_reference_seeds(tmp_path):
+    _report(tmp_path, f"v2s_{screen.W3_REF}_s11", 50.0)
+    _report(tmp_path, f"v2s_{screen.W3_REF}_s12", 49.0)
+    _report(tmp_path, "v2s_base_s13", 48.0)  # base is not the wave-3 reference
+    with pytest.raises(FileNotFoundError, match=f"v2s_{screen.W3_REF}_s13"):
+        screen.promote(tmp_path, wave=3)
+
+
+def test_promote_wave3_cli_names(tmp_path, capsys):
+    _ref(tmp_path)
+    _report(tmp_path, "v2s_w3_gridflip_s11", 49.0)
+    _report(tmp_path, "v2s_w3_gridd4_s11", 40.0)
+    arms = "w3_gridflip,w3_gridd4,w3_icnr"
+    assert screen.main(["promote", "--runs", str(tmp_path), "--wave", "3", "--arms", arms, "--names"]) == 0
+    assert capsys.readouterr().out.strip() == "w3_gridflip,w3_icnr"
+
+
+# --- wave 4: the best wave-3 arm (w3_gridd4) with one change each (owner 2026-11-02) -----------------------
+def test_wave4_arms_are_the_reference_with_one_change():
+    ref = screen.WAVE3[screen.W4_REF]
+    assert screen.W4_REF == "w3_gridd4" and set(screen.WAVE4) == set(screen.KINDS4)
+    assert not set(screen.WAVE4) & (set(screen.ARMS) | set(screen.WAVE2) | set(screen.WAVE3))
+    w = screen.WAVE4["w4_window4"]
+    assert w["model"]["window"] == 4 and w["grid_flip"] == {"p": 0.5, "group": "d4"}
+    assert {k: v for k, v in w.items() if k != "model"} == {k: v for k, v in ref.items() if k != "model"}
+    assert screen.WAVE4["w4_placebo_draw"] == {**ref, "placebo_draw": True}
+    assert {a: k for a, k in screen.KINDS4.items() if not a.startswith("w4s_")} == {
+        "w4_window4": "addition", "w4_placebo_draw": "placebo", "w4_placebo_param": "placebo",
+        "w4_enrich": "addition", "w4_rgb": "addition"}
+
+
+def test_wave4_short_controls_differ_from_full_only_in_epochs():
+    assert screen.W4_SHORT_EPOCHS == 10
+    for short, full in (("w4s_placebo_draw", "w4_placebo_draw"), ("w4s_placebo_param", "w4_placebo_param")):
+        assert screen.WAVE4[short] == {**screen.WAVE4[full], "epochs": 10}
+    assert screen.WAVE4["w4s_ref"] == {**screen.WAVE3[screen.W4_REF], "epochs": 10}
+    assert screen.make_config("w4s_ref")["epochs"] == 10
+    assert screen.make_config("w4_window4")["epochs"] == 30
+
+
+def test_wave4_configs_and_manifest(tmp_path, capsys):
+    assert screen.main(["list-arms", "--wave", "4"]) == 0
+    assert capsys.readouterr().out.split() == list(screen.WAVE4)
+    paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
+    assert len(paths) == len(screen.WAVE4) == 11
+    rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
+    assert len(rows) == 3 * len(screen.WAVE4)
+
+
+def test_wave4_enrich_arms_replace_grid_flip():
+    ref = screen.WAVE3[screen.W4_REF]
+    for arm, epochs in (("w4s_enrich", 10), ("w4_enrich", None)):
+        cfg = screen.WAVE4[arm]
+        assert "grid_flip" not in cfg and cfg["enrich"] == screen.W4_ENRICH
+        rest = {k: v for k, v in cfg.items() if k not in ("enrich", "epochs")}
+        assert rest == {k: v for k, v in ref.items() if k != "grid_flip"}
+        assert cfg.get("epochs") == epochs
+        screen.make_config(arm)  # check_signals accepts it
+
+
+def test_wave4_rgb_arms_are_the_reference_plus_rgb_readout():
+    ref = screen.WAVE3[screen.W4_REF]
+    want = {**ref, "v2": {**ref["v2"], "rgb_readout": True}}
+    assert screen.WAVE4["w4_rgb"] == want
+    assert screen.WAVE4["w4s_rgb"] == {**want, "epochs": screen.W4_SHORT_EPOCHS}
+    assert screen.KINDS4["w4s_rgb"] == "short_addition"
+    cfg = screen.make_config("w4s_rgb")
+    assert cfg["variant"] == "v2" and cfg["epochs"] == 10 and train.needs_rgb(cfg)
+    assert not train.needs_rgb(screen.make_config("w4s_ref"))
+
