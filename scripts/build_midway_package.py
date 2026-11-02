@@ -47,8 +47,8 @@ def sha256(path):
     return h.hexdigest()
 
 
-def encoder_hash():
-    sys.path.insert(0, str(SRC))
+def encoder_hash(out):
+    sys.path.insert(0, str(out))  # the built folder: dinov2_encoder.py next to its dinov2_core.py copy
     import dinov2_encoder  # handin copy: the same function infer.py checks with
 
     vit = dinov2.build_vit(ae.VIT_NAME, ae.IMG_SIZE)
@@ -77,7 +77,7 @@ def build(out, with_encoder):
         metadata={"source_sha256": BASELINE_SHA},
     )
     (out / "weights" / "encoder_tensors.sha256").write_text(
-        f"{encoder_hash()}  {ae.VIT_NAME} img_size {ae.IMG_SIZE}\n"
+        f"{encoder_hash(out)}  {ae.VIT_NAME} img_size {ae.IMG_SIZE}\n"
     )
     if with_encoder:
         shutil.copy2(ae.ENCODER_FILE, out / "weights" / "encoder.safetensors")
