@@ -51,6 +51,7 @@ EOF
 ( cd "$PKG" && $PY infer.py --input "$V/odd.png" --output "$V/a_odd" --steps 4 )
 
 # B. fresh venv from requirements.txt, unzipped package, empty folder
+module unload miniconda 2>/dev/null || true  # the login profile loads miniconda, which blocks python3
 module load python3/3.12.4
 python3 -m venv "$W/venv"
 "$W/venv/bin/pip" install -q --no-cache-dir -r "$PKG/requirements.txt"
