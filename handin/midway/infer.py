@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""EC523 Project A midway submission: looped road-segmentation refiner, inference only.
+
+Input:  one RGB image (PNG/JPEG/TIFF) or a folder of them (searched recursively).
+Output: <output>/masks/<id>.png, uint8, 1 = road, 0 = non-road, same height and width as the input image.
+        <id> is the image path relative to --input without its suffix (for a single file: its stem).
+        Optional: --save-probs also writes <output>/probabilities/<id>.npy (float32 road probability).
+        <output>/run.json records the settings, weight hashes, timing and peak GPU memory.
+
+Usage (see README.md):
+    python infer.py --input path/to/images --output path/to/out              # K = 4 refinement steps, GPU
+    python infer.py --input one_tile.png --output out --steps 2 --device cpu
+
+Pipeline (the model contract of the handout, Section 3):
+    1. Frozen encoder E (DINOv2-B/14, pretrained, input resized to 896 px) -> features f, one 768-d token per
+       16x16 pixel block of a 1024x1024 tile (64x64 grid).
+    2. Our small head H0 (trained on frozen features) -> first guess y0 (road logits, full resolution).
+    3. Refiner: z0 = initialize(f, y0); then exactly K times (z, y) = step(f, z, y), with ONE shared
+       transformer core called once per step. The refiner never sees K or a step index.
+    4. Road mask = sigmoid(y_K) >= 0.5.
+
+Memory (staff advice): phase 1 encodes every image and writes the features to a temporary folder inside
+--output; the encoder is then deleted and the GPU cache emptied; phase 2 runs H0 and the loop. The temporary
+folder is removed at the end (keep it with --keep-features).
+
+Inputs that are not 1024x1024 are resized to 1024x1024 (bilinear, antialiased) for the model, and the road
+probability is resized back to the original size before thresholding, so the mask always matches the input.
+The model was trained on 1024x1024 tiles at about 0.3 m per pixel.
+"""
+
+import os
+
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # deterministic cuBLAS (set before torch import)
+
+import argparse  # noqa: E402
+import hashlib  # noqa: E402
+import json  # noqa: E402
+import shutil  # noqa: E402
+import sys  # noqa: E402
+import time  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+from PIL import Image  # noqa: E402
+from safetensors.torch import load_file  # noqa: E402
+from torch.nn import functional as F  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # the bundled `submission` package and dinov2_encoder.py
+
+import dinov2_encoder as enc  # noqa: E402
+from submission.model import build_refiner  # noqa: E402
+
+TILE = 1024  # model input side; the encoder grid is 896 / 14 = 64 = 1024 / 16
+WEIGHTS = HERE / "weights"
+SUFFIXES = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def find_images(src):
+    """[(path, id)] sorted by id; a single file gets its stem as id."""
+    src = Path(src)
+    if src.is_file():
+        return [(src, src.stem)]
+    files = sorted(p for p in src.rglob("*") if p.is_file() and p.suffix.lower() in SUFFIXES)
+    pairs = [(p, p.relative_to(src).with_suffix("").as_posix()) for p in files]
+    ids = [i for _, i in pairs]
+    if len(set(ids)) != len(ids):
+        raise ValueError("two input files map to the same output id (same name, different suffix)")
+    return pairs
+
+
+def load_rgb(path):
+    """RGB float32 tensor [1,3,H,W] in [0,1] and the original (H, W)."""
+    with Image.open(path) as im:
+        a = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
+    return torch.from_numpy(a.copy()).permute(2, 0, 1)[None], a.shape[:2]
+
+
+def to_tile(rgb):
+    if tuple(rgb.shape[-2:]) == (TILE, TILE):
+        return rgb
+    return F.interpolate(rgb, size=(TILE, TILE), mode="bilinear", align_corners=False, antialias=True)
+
+
+def load_encoder(device):
+    """The frozen DINOv2 encoder. Uses weights/encoder.safetensors if present, else downloads the public timm
+    weights (Hugging Face Hub, about 350 MB, cached by huggingface_hub) and checks every tensor against the
+    hash of the copy the refiner was trained with (weights/encoder_tensors.sha256)."""
+    local = WEIGHTS / "encoder.safetensors"
+    if local.exists():
+        vit = enc.build_vit(enc.VIT_NAME, enc.IMG_SIZE)
+        vit.load_state_dict(load_file(str(local)), strict=True)
+        source = f"local {local.name} sha256 {sha256(local)}"
+    else:
+        vit = enc.build_vit(enc.VIT_NAME, enc.IMG_SIZE, pretrained=True)
+        source = f"timm pretrained {enc.VIT_NAME}"
+    want = (WEIGHTS / "encoder_tensors.sha256").read_text().split()[0]
+    got = enc.state_dict_hash(vit.state_dict())
+    if got != want:
+        raise RuntimeError(
+            f"encoder weights differ from the training copy (tensor hash {got} != {want}); "
+            "install the versions in requirements.txt or place encoder.safetensors in weights/"
+        )
+    return vit.to(device).eval().requires_grad_(False), source
+
+
+def load_head_and_refiner(device):
+    head = enc.H0Head(enc.CHANNELS)
+    head.load_state_dict(load_file(str(WEIGHTS / "h0.safetensors")), strict=True)
+    refiner = build_refiner(enc.CHANNELS)
+    refiner.load_state_dict(load_file(str(WEIGHTS / "refiner.safetensors")), strict=True)
+    return head.to(device).eval().requires_grad_(False), refiner.to(device).eval().requires_grad_(False)
+
+
+def run_loop(head, refiner, f, steps):
+    """Road probability [1,1,H,W] after exactly `steps` refinement steps; steps = 0 gives sigmoid(y0)."""
+    calls = [0]
+    hook = refiner.core.register_forward_hook(lambda *_: calls.__setitem__(0, calls[0] + 1))
+    try:
+        y = enc.h0_logits(head, f, (TILE, TILE))
+        if steps:
+            z = refiner.initialize(f.clone(), y.clone())
+            for _ in range(steps):
+                z, y = refiner.step(f.clone(), z, y.clone())
+    finally:
+        hook.remove()
+    if calls[0] != steps:
+        raise RuntimeError(f"core called {calls[0]} times for {steps} steps")
+    if not torch.isfinite(y).all():
+        raise RuntimeError("non-finite logits")
+    return y.sigmoid()
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--input", type=Path, required=True, help="image file or folder (recursive)")
+    p.add_argument(
+        "--output", type=Path, required=True, help="output folder (created; must be empty if it exists)"
+    )
+    p.add_argument(
+        "--steps",
+        type=int,
+        default=4,
+        choices=range(9),
+        metavar="K",
+        help="refinement steps K, 0..8 (default 4; 0 = first guess y0 only)",
+    )
+    p.add_argument(
+        "--device", choices=("cuda", "cpu"), default="cuda" if torch.cuda.is_available() else "cpu"
+    )
+    p.add_argument("--save-probs", action="store_true", help="also save float32 probabilities as .npy")
+    p.add_argument("--keep-features", action="store_true", help="keep the phase-1 feature files")
+    a = p.parse_args(argv)
+
+    torch.manual_seed(0)
+    torch.use_deterministic_algorithms(True)
+    device = torch.device(a.device)
+    images = find_images(a.input)
+    if not images:
+        raise SystemExit(f"no {'/'.join(SUFFIXES)} images under {a.input}")
+    if a.output.exists() and any(a.output.iterdir()):
+        raise SystemExit(f"--output {a.output} exists and is not empty")
+    feat_dir = a.output / "_features"
+    feat_dir.mkdir(parents=True)
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats()
+    t0 = time.perf_counter()
+
+    # Phase 1: encode every image, then release the encoder.
+    vit, encoder_source = load_encoder(device)
+    sizes = {}
+    with torch.inference_mode():
+        for i, (path, iid) in enumerate(images):
+            rgb, sizes[iid] = load_rgb(path)
+            f = enc.encode(
+                vit, to_tile(rgb).to(device), enc.IMG_SIZE
+            )  # fp16-exact values, returned as float32
+            dest = feat_dir / f"{i:06d}.pt"
+            torch.save(f.half().cpu(), dest)
+            print(f"[encode {i + 1}/{len(images)}] {iid}", flush=True)
+    del vit
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    t1 = time.perf_counter()
+
+    # Phase 2: H0 + exactly K refinement steps per image.
+    head, refiner = load_head_and_refiner(device)
+    with torch.inference_mode():
+        for i, (_path, iid) in enumerate(images):
+            f = torch.load(feat_dir / f"{i:06d}.pt", weights_only=True).to(device).float()
+            prob = run_loop(head, refiner, f, a.steps)
+            h, w = sizes[iid]
+            if (h, w) != (TILE, TILE):
+                prob = F.interpolate(prob, size=(h, w), mode="bilinear", align_corners=False)
+            prob = prob[0, 0].float().cpu().numpy()
+            mask = a.output / "masks" / f"{iid}.png"
+            mask.parent.mkdir(parents=True, exist_ok=True)
+            Image.fromarray((prob >= 0.5).astype(np.uint8)).save(mask)  # 1 = road, 0 = non-road
+            if a.save_probs:
+                dest = a.output / "probabilities" / f"{iid}.npy"
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                np.save(dest, prob.astype(np.float32), allow_pickle=False)
+            print(f"[refine {i + 1}/{len(images)}] {iid} K={a.steps}", flush=True)
+    t2 = time.perf_counter()
+    if not a.keep_features:
+        shutil.rmtree(feat_dir)
+
+    run = {
+        "steps": a.steps,
+        "device": a.device,
+        "n_images": len(images),
+        "mask_values": {"1": "road", "0": "non-road"},
+        "threshold": 0.5,
+        "encoder": encoder_source,
+        "h0_sha256": sha256(WEIGHTS / "h0.safetensors"),
+        "refiner_sha256": sha256(WEIGHTS / "refiner.safetensors"),
+        "refiner_parameters": sum(t.numel() for t in refiner.parameters()),
+        "core_parameters": sum(t.numel() for t in refiner.core.parameters()),
+        "h0_parameters": sum(t.numel() for t in head.parameters()),
+        "seconds_encode": round(t1 - t0, 2),
+        "seconds_refine": round(t2 - t1, 2),
+        "peak_cuda_allocated_gib": (
+            round(torch.cuda.max_memory_allocated() / 2**30, 2) if device.type == "cuda" else None
+        ),
+        "versions": {"torch": torch.__version__, "python": sys.version.split()[0]},
+    }
+    (a.output / "run.json").write_text(json.dumps(run, indent=2) + "\n")
+    print(
+        f"Saved {len(images)} masks to {a.output / 'masks'} (K={a.steps}, "
+        f"{run['seconds_encode']} s encode, {run['seconds_refine']} s refine)"
+    )
+
+
+if __name__ == "__main__":
+    main()
