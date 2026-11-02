@@ -323,8 +323,8 @@ post-hoc hole filling (a change to the submitted predictor, not an honest model 
 ## D018 — v2 screen: one-change arms, seed staging and decision rules (2026-10-25)
 
 **Decision** (owner-approved 2026-10-25): test 38 one-change arms against `base` (v1 retrained from clean 893cffe,
-seeds 11–13, jobs 8280322–4); design `docs/superpowers/specs/2026-10-25-v2-screen-design.md`, plan
-`docs/superpowers/plans/2026-10-25-v2-screen.md`. Seed 11 first; an arm gets seeds 12 and 13 if its s11 dev score is
+seeds 11–13, jobs 8280322–4); design `docs/history/specs/2026-10-25-v2-screen-design.md`, plan
+`docs/history/plans/2026-10-25-v2-screen.md`. Seed 11 first; an arm gets seeds 12 and 13 if its s11 dev score is
 ≥ score(base_s11) − margin. With d_s = score(arm, s) − score(base, s): an addition **passes** if d_s > 0 on 3/3 seeds and
 is **confirmed** if the paired tile-bootstrap CI of A4 also excludes 0 on 3/3 (D013, D014); a simplification is
 **removable** if mean d_s ≥ −margin and no seed is below −2·margin. Margin 0.25 score points (half the main seed range
@@ -351,7 +351,7 @@ as in D014).
 - Arms: 38 = 36 arms with one change each + 2 combinations (`kitchen`, `big`: kind *combo*, reported, no verdict),
   plus 2 placebo arms (`placebo_draw`: one extra unused draw from the training generator per batch; `placebo_param`:
   one unused parameter, which shifts the init stream). Their d_s measures the real seed-paired null spread; arm
-  definitions live in the plan (`docs/superpowers/plans/2026-10-25-v2-screen.md`, Task 6).
+  definitions live in the plan (`docs/history/plans/2026-10-25-v2-screen.md`, Task 6).
 - `nostate` is diagnostic only: the handout requires the state to carry the previous computation, so it is never
   removed in wave 2.
 - Promotion to seeds 12/13: s11 score ≥ mean(base s11–s13 score) − 0.25 (not base s11, the best seed).
@@ -374,7 +374,7 @@ as in D014).
 - Why: kitchen (8 changes) is the strongest arm on seeds 11/12 and the only one with A4 − A1 clearly above 0, while
   some of its parts fail alone (edgeloss dropped at s11, progress negative at s11); a stack of single passers would
   miss that interaction. Alternatives: passers only (the original rule; loses kitchen's gain), both side by side
-  (about 40 runs, more false passes). Plan: `docs/superpowers/plans/2026-10-28-wave2-loo.md`.
+  (about 40 runs, more false passes). Plan: `docs/history/plans/2026-10-28-wave2-loo.md`.
 - Arms (`scripts/screen.py` WAVE2): kitchen minus one part each (smooth, gate, mixffn, dw7, y0noise, progress, edge
   loss, orientation head), `k_strip` (dw7 → strip; both pass alone, they are one option), `k_placebo`. Seeds 11–13;
   reference = the screen's kitchen runs, same seed.
@@ -427,7 +427,7 @@ hand-in dry run OK (job 8324847). Revisit: none for the midway; the final port r
 
 Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
 - **Wave-3 rules**: two placebo arms (`w3_placebo_draw`, `w3_placebo_param`) and verdicts against the pooled controls
-  (R + both placebos, seeds 11–13, n 9, unpaired); rules in `docs/superpowers/plans/2026-10-28-wave3.md` §3. Why:
+  (R + both placebos, seeds 11–13, n 9, unpaired); rules in `docs/history/plans/2026-10-28-wave3.md` §3. Why:
   placebos fell below their reference in the screen (5 of 6 d_s) and in wave 2 (3 of 3), so seed-paired d > 0 is a
   moving bar (KL-104). Alternatives: D018 rules + a placebo column; "beat the one placebo on 3/3". Revisit: if the
   pooled-control sd differs from the screen's (0.233, n 9) by more than 2x.
@@ -456,7 +456,7 @@ Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
     readout arms were estimated on the staff score, not fill16.
   - These arms are reported as "seed 11 only: futility cut", with no verdict.
 - **Why.** The owner asked for an efficiency audit before a 2-day GPU block. The cut saves about 33 GPU-h, and
-  the GPUs go to the iterative-gain arms (spec `docs/superpowers/specs/2026-10-29-iterative-gain-design.md`).
+  the GPUs go to the iterative-gain arms (spec `docs/history/specs/2026-10-29-iterative-gain-design.md`).
 - **Alternatives:**
   - all 60 runs as registered (about 100 GPU-h);
   - tier A only (26 runs).
@@ -469,7 +469,7 @@ Owner rulings of 2026-10-29 (interactive, options with pros and cons shown):
 
 Owner rulings of 2026-10-30 (interactive, options with pros and cons shown), after the plan-critique wave
 (`architect-setup-overlapping-claude-copilot-useage/.superpowers/findings/2026-10-30/ec523-ig-plan-*.md`). Plan:
-`docs/superpowers/plans/2026-10-29-iterative-gain.md` revision 2. Fixed before any ig eval (D009).
+`docs/history/plans/2026-10-29-iterative-gain.md` revision 2. Fixed before any ig eval (D009).
 
 - **Two bases, paired (OD1).** Arms run on B = `k_nogate` (`ig_*`) and N = `k_noedge` (`ign_*`). Evidence: mean
   dev `score` s11–13 N 50.769, k_final 50.520, B 50.395 (`v2s_*/eval_dev/report.json`); N beats B on 3/3 paired
@@ -546,3 +546,68 @@ dataset's random draws are keyed by seed, epoch and tile, so the worker count do
 disk_cleanup from 4 to 1; the waiting tasks of array 8376975 were qalter'ed to 1 core. Memory is not tight on SCC.
 Best practice: workspace skill `running-sge-jobs` (1 core for non-parallel work). Unmeasured scripts: KL-113.
 Revisit: a GPU job whose time per epoch rises against k_final s11.
+
+## D024 — RGB input, step count in z, post-processing allowed (2026-11-02)
+
+TA answer 2026-11-01 (`docs/STAFF_ANSWERS.md`: "image is also another sort of feature", "you may count your steps",
+post-processing "quite important"); owner approved the rule change 2026-11-02 (CLAUDE.md c0b3542). The RGB image enters
+as features through the adapter, never as per-step tokens; a step count may live in z (the runner still never passes
+K); a fixed mask clean-up is allowed. Built: step counter T4 (f00ecf0), RGB readout T5 (b666538; RGB-guided product on
+the full-resolution update, not a concatenation, so RGB alone adds no road), merge 5054c83. Alternatives: not use them.
+Revisit: staff reverse an answer, or the prefix-consistency test fails with the RGB path.
+
+## D025 — Wave-4 plan; reference arm w3_gridd4 (2026-11-02)
+
+Owner: no fixed recipe-freeze date (the Nov 8 G3 was the team outline, not a staff deadline); test every allowed idea,
+cheapest first, combine what is confirmed; a fixed model in about 2–3 weeks. Plan `docs/superpowers/plans/2026-11-02-wave4.md`.
+Reference arm w3_gridd4 = k_final + random d4 flips of the feature grid (dev 51.356 / 51.378 / 51.104, mean 51.279,
+`docs/SCREEN_RESULTS.md` §4). Full-length arms keep the D021 rule; their pooled controls are w3_gridd4 + two placebos on
+it (w4_placebo_draw, w4_placebo_param), 3 seeds each. Alternative: freeze on Nov 8. Revisit: the combined recipe is not
+confirmed on 3 seeds, or GPU hours run out.
+
+## D026 — 10-epoch "not worse" short screen (2026-11-02)
+
+Owner choice: a candidate runs 10 epochs (a third of full length), 3 seeds, against the 10-epoch controls w4s_ref +
+w4s_placebo_draw + w4s_placebo_param; it passes on if its mean is at least the control mean − 0.25 and no seed is below
+control − 0.50 (the removable bar of D018/D021). Survivors are re-judged at full length; combinations are built only
+from survivors. Why: about 0.6 GPU-h per run, so many ideas fit. Alternatives: 15 epochs; full length only (3× GPU).
+Known risk: ideas that pay off late can be dropped. Revisit: short-screen passes fail at full length more than half
+the time.
+
+## D027 — Input enrichment scope (2026-11-02)
+
+Owner: real re-encoding in the training code, on the fly (TA advice; nothing stored, D023); every change — d4
+flip/rotation, brightness, contrast, colour, noise, blur — on every training image with random strength
+(`roadseg/enrich.py`, config `enrich`, merge fa6becf). It is its own experiment (T6), not added to the other tracks'
+runs, and a candidate for the final model's training. Cost measured: 0.73 s/step vs 0.74 cached, peak 25.2 GiB with
+5 cores (job 8396650). Alternatives: feature-space stand-in (FroFA); a fraction of images (rejected by the owner).
+Revisit: w4s_enrich fails the short screen and the full-length arm.
+
+## D028 — Region folds (2026-11-02)
+
+Abutting tiles share a fold: abutment edge matcher over all 4191 tiles (6172 pairs, null control 0, cross-domain 0),
+55 Train components assigned to 2 folds balanced by count and domain, 0 straddling Train pairs (branch feat/w4-folds,
+53bde44, job 8397668); region fold heads job 8397715 (out-of-fold A 0.5142 / 0.5172). The id-block rule
+(`int(stem)//64 % 2`, KL-005) stays the default until merged and a new baseline is run. Alternative: keep the old rule
+and disclose it. Revisit: N1 (job 8397714) shows no leak effect, in which case the new baseline is skipped.
+
+## D029 — Post-processing: ship raw masks (2026-11-02)
+
+Component removal × closing on w3_gridd4 s11–13 dev (20 settings, job 8396573, decc9fc): best T16_r0 +0.0115 vs raw
+(pooled-control sd 0.197); every closing −0.11 to −0.23. The 30 worst tiles are rural with A_K4 = 0 (thin roads
+missed entirely), which clean-up cannot fix. Alternative: ship T16_r0. Revisit: the final model shows another error
+profile (for example many specks).
+
+## D030 — All labelled data; neighbourhood k-fold cross-validation; amends D003 (2026-11-02)
+
+The professor (2026-11-02, `docs/STAFF_ANSWERS.md`): all labelled data may be used and split however we want. Owner
+choice: the quick screen keeps using dev; the final 2–3 candidates are compared by 5-fold cross-validation over all
+4191 tiles, with folds built from abutment neighbourhoods (no fold tests on a neighbour of its training tiles),
+semi-random and balanced by domain (urban/rural) and optionally by appearance cluster; the final model trains on all
+labelled data with the full input enrichment (plan T10). Amends D003: the holdout is no longer kept closed for the
+final model; no untouched test set remains and the reported estimate is the cross-validation score. Alternatives:
+Train+dev final with the holdout kept (holdout abuts dev: 914 pairs); re-split everything now (all references re-run).
+Revisit: staff state a different evaluation protocol for the final.
+
+KL-100 closure: `cli/submission/model.py` builds `RECIPE` (k_final) by default and the midway model via `MIDWAY`
+(24f4994, merge 5054c83); the bit-exact check against the screen evaluation is job 8396638.
