@@ -3,6 +3,20 @@
 Where every answer we have from course staff lives, with what it changes for us. Newest first. The handout is
 `handout/project_a.pdf` (source `handout/project_a.tex`; same text as the "Lec6_project_a.pdf" the team has).
 
+## 2026-11-02: professor, all labelled data
+
+Owner asked the professor (2026-11-02): the data is only grouped into training and validation; we may use all of
+it and split it however we want. This replaces the handout reading of L359 ("fit on training, choose on
+development") recorded below. Owner choice (2026-11-02): the quick screen keeps using dev; the final 2-3
+candidates are compared by 5-fold cross-validation over all 4191 labelled tiles, with folds built from abutment
+neighbourhoods (no fold tests on a neighbour of its training tiles), semi-random and balanced by domain
+(urban/rural) and optionally by appearance cluster; the final model trains on all labelled data with the full
+input enrichment. No untouched test set remains for the final model; its estimate is the cross-validation score.
+Plan: `docs/superpowers/plans/2026-11-02-wave4.md` T10.
+
+Also 2026-11-01 Piazza "FAQs on coding submission" (already acted on for the midway): hardware one 48 GB GPU,
+32 GB RAM, 16 cores; asserts on intermediate results; output folders named by refine round (`docs/MIDWAY_HANDIN.md`).
+
 ## 2026-11-01: TA reply to our email
 
 Our email (sent by Philipp, 2026-11-01; draft history in `$TEAM/staff_question_2026-11-01.md`) asked four things.
@@ -25,8 +39,7 @@ TA reply, verbatim:
 | Fixed clean-up of the mask? | Allowed, "post-processing ... quite important" | Spec N3 (specks, holes, gaps) can ship |
 
 Not asked (dropped because the handout answers them, see below): test-time augmentation, threshold, ensembles,
-Train + Val. Still open, owner will ask later: training on all labelled data / cross-validation folds for the
-final model (handout L359 reads as no; owner 2026-11-01: "will confirm with the staff later").
+Train + Val. Training on all labelled data / cross-validation: answered yes by the professor on 2026-11-02 (section above).
 Not asked yet: encoder fine-tuning (LoRA), DINOv3 licence, multi-layer features.
 
 ## 2026-11-01: Piazza, "Midway Submissions" (Weicheng Dai) and follow-ups
