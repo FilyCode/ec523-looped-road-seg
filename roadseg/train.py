@@ -5,6 +5,7 @@ import math
 import os
 import random
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,7 @@ import torch
 from PIL import Image
 from safetensors.torch import save_file
 
-from roadseg import cache, data, signals
+from roadseg import cache, data, enrich, signals
 from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
 from roadseg.losses import masked_bce, step_loss, targets
@@ -32,6 +33,8 @@ CONFIG_KEYS = frozenset({
     "resid_focus",  # {"lam"}: lam * BCE of step i weighted by step i-1's error (steps >= 1)
     "flip_cache",  # sub-key p (SIGNAL_SUBKEYS): TileSet reads the aug_hflip / aug_vflip feature caches
     "rot_cache",  # sub-key p: aug_rot90 / aug_rot180 / aug_rot270 caches (not with flip_cache)
+    # wave 4
+    "enrich",  # ranges of roadseg.enrich.KEYS (all required): TileSet augments the RGB tile, fit encodes it
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -52,9 +55,13 @@ SIGNAL_SUBKEYS = {
     "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p", "group"}),
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
+    "enrich": frozenset(enrich.KEYS),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
-                    "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"}}
+                    "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
+                    "enrich": set(enrich.KEYS)}
+# Augmentations that enrich replaces (it already draws a d4 element per sample on the RGB tile).
+ENRICH_EXCLUSIVE = ("grid_flip", "flip_cache", "rot_cache")
 
 
 def check_signals(config):
@@ -88,12 +95,22 @@ def check_signals(config):
     if config.get("flip_cache") is not None and config.get("rot_cache") is not None:
         raise ValueError("config flip_cache and rot_cache are mutually exclusive: TileSet draws one cached "
                          "variant per sample from a single probability")
+    if config.get("enrich") is not None:
+        both = [k for k in ENRICH_EXCLUSIVE if config.get(k) is not None]
+        if both:
+            raise ValueError(f"config enrich cannot be combined with {both}: enrich already applies a "
+                             "random d4 element to every sample before encoding")
+        enrich.check(config["enrich"])
 
 
 class TileSet(torch.utils.data.Dataset):
     """Items (features, labels, fold); with `aux` True, (features, labels, fold, aux targets), the targets
     (roadseg.aux.targets_from_labels) computed from the returned labels. fit sets `aux` when config["aux"]
-    is set."""
+    is set.
+
+    With `enrich` set (fit copies config["enrich"]), the first item is the RGB tile instead of its features:
+    float32 [3, H, W] in [0, 1] (data.load_tile; the stress PNG when the stress draw picks it) after the
+    roadseg.enrich chain, labels moved by the same d4 element. No feature cache is read; fit encodes."""
 
     def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False):
         self.tiles, self.key, self.root = tiles, key, Path(feature_root)
@@ -101,6 +118,7 @@ class TileSet(torch.utils.data.Dataset):
         self.epoch, self.aux, self.aux_dir = 0, aux, False  # fit sets aux_dir from config["aux"]["dir_w"]
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
         self.rot_p = None  # fit sets it from config["rot_cache"]["p"]; check_signals forbids both
+        self.enrich = None  # fit sets it from config["enrich"]; None = cached features
 
     def __len__(self):
         return len(self.tiles)
@@ -108,7 +126,15 @@ class TileSet(torch.utils.data.Dataset):
     def __getitem__(self, i):
         t = self.tiles[i]
         rng = random.Random(f"{self.seed}:{self.epoch}:{i}")
-        if self.stress_root is not None and rng.random() < self.stress_fraction:
+        stress = self.stress_root is not None and rng.random() < self.stress_fraction
+        if self.enrich is not None:
+            if stress:
+                t = replace(t, image=Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png")
+            rgb, labels = data.load_tile(t)
+            p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
+            f, labels = enrich.apply(torch.from_numpy(rgb), torch.from_numpy(labels), p)
+            flip_t = 0  # the d4 element is already applied to the labels
+        elif stress:
             img = Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png"
             f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key, data.sha256(img))
             flip_t = 0  # no flipped stress caches
@@ -121,8 +147,9 @@ class TileSet(torch.utils.data.Dataset):
                 variant = rng.choice(sorted(ROT_VARIANTS))
                 flip_t = AUG_VARIANTS[variant]
             f = cache.read(cache.path_for(self.root, self.key, t, variant), self.key, t.image_sha256)
-        with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
-            labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
+        if self.enrich is None:
+            with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
+                labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
         labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
         if self.aux:  # from the final labels (any label transform must come before this line)
             return f, labels, data.fold_of(t), targets_from_labels(labels.numpy(), direction=self.aux_dir)
@@ -404,7 +431,17 @@ def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen,
     _atomic(run_dir / "resume.pt", lambda t: torch.save(state, t))
 
 
-def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False):
+def frozen_encode(device):
+    """Callable rgb [B, 3, H, W] on `device` -> features: the active frozen encoder (eval mode, no grad
+    params) with the cache's normalisation (active_encoder.encode)."""
+    from roadseg import active_encoder as ae  # reads $TEAM/weights; only enrich runs need it
+    enc = ae.load_encoder(device)
+    return lambda rgb: ae.encode(enc, rgb)
+
+
+def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False, encode=None):
+    """config["enrich"] set: the loader yields augmented RGB tiles (TileSet.enrich) and each batch is encoded
+    on `device` under no_grad by `encode` (default frozen_encode(device)) before forward_backward."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
@@ -430,6 +467,14 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         train_set.flip_p = float(config["flip_cache"]["p"])
     if config.get("rot_cache") is not None and hasattr(train_set, "rot_p"):
         train_set.rot_p = float(config["rot_cache"]["p"])
+    if config.get("enrich") is not None:
+        if not hasattr(train_set, "enrich"):
+            raise ValueError("config enrich needs a dataset with an `enrich` attribute (TileSet) that yields "
+                             "augmented RGB tiles")
+        train_set.enrich = dict(config["enrich"])
+        encode = encode or frozen_encode(device)
+    elif encode is not None:
+        raise ValueError("fit got an encoder but config enrich is unset: the dataset yields cached features")
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
                                          num_workers=loader_workers(), drop_last=True, generator=gen)
     if len(loader) == 0:
@@ -460,6 +505,9 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         loss = None
         for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
+            if encode is not None:  # enrich: f is the augmented RGB batch
+                with torch.no_grad():
+                    f = encode(f).float()
             aux = None
             if heads is not None:
                 if not rest:
