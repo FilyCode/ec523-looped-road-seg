@@ -1,70 +1,98 @@
 # Improvement ideas for the refiner (after the midway)
 
-## Status 2026-11-01: tested, planned, considering (themed, for the midway report's future-ideas part)
+## Status 2026-11-02: tested, running, planned, considering, dropped (themed)
 
 Facts only; the team writes the report text. Scores: dev staff score, mean over seeds 11–13 unless "s11".
-References: midway model strip 50.12; current recipe k_final 50.52; wave-3 pooled controls C = 50.557 (n 9).
-Verdicts and per-seed values: `SCREEN_RESULTS.md` (§1 wave 1, §3 wave 2, §4 wave 3). Probes: `REPORT_FACTS.md`
-§8e. Planned work: `superpowers/specs/2026-10-31-data-h0-encoder-design.md` (N1–N4, W1–W4). What staff allow:
-`STAFF_ANSWERS.md`.
+Each item is marked **Tested** (result and source), **Running**, **Planned**, **Considering** or **Dropped**.
+"Running, not judged" = the number is a dev staff score read from a job log; no decision rule has been applied.
+References: midway model strip 50.12; k_final 50.52; wave-3 pooled controls C = 50.557 (n 9); wave-4 reference
+w3_gridd4 (k_final + random d4 flips of the feature grid) 51.279 (dev 51.356 / 51.378 / 51.104).
+Sources: `SCREEN_RESULTS.md` (§1 wave 1, §3 wave 2, §4 wave 3; no wave-4 section yet), `REPORT_FACTS.md` §8e, the
+wave-4 plan `superpowers/plans/2026-11-02-wave4.md` (tracks T0–T9, Results), `STAFF_ANSWERS.md` (RGB input, step
+count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W1–W4:
+`superpowers/specs/2026-10-31-data-h0-encoder-design.md` (content only; order and dates are in the wave-4 plan).
 
 **A. Loop core (attention and local context)**
 - Tested: depthwise 7×7 (dw7) and 1×15+15×1 strip mixers before attention: both confirmed (wave 1); strip is the
-  midway model.
-- Tested: mixffn, global16, axial: fail alone; mixffn earns its place inside the combined recipe (wave 2).
-- Tested: window 8 → 4 (w3_window4): removable + gain, 51.00, +0.45 vs C, every seed above C.
-- Tested: bigger cores (depth6, d256, big): fail; big's core 5.55M is over the 5M target.
-- Tested: smaller cores: d96 and noglobal removable (wave 3); depth1 s11 only.
-- Planned: window4 combined with gridd4 (untested whether gains add).
+  midway model (`SCREEN_RESULTS.md` §1).
+- Tested: mixffn, global16, axial: fail alone; mixffn earns its place inside the combined recipe (§3).
+- Tested: window 8 → 4 (w3_window4): removable + gain, 51.00, +0.45 vs C, every seed above C (§4).
+- Tested: bigger cores (depth6, d256, big): fail; big's core 5.55M is over the 5M target (§4).
+- Tested: smaller cores: d96 and noglobal removable; depth1 s11 only (§4).
+- Running, not judged (T0, w4_window4 = gridd4 + window 4, full length, dev score): s11 51.528, s12 51.334, s13 running.
+  New placebos on gridd4 (full length): draw s11 51.358, s12 51.169; param s11 51.310 (job 8396519). The 3-seed
+  controls (reference + 2 placebos) are not complete.
 
 **B. State, feedback, update rule**
 - Tested: gate (fails alone; removable from the recipe), cap16, detach, progress (fails alone; earns its place in
-  the recipe), skeltok (fails), resid (s11 only).
-- Considering: a step counter in z (TA 2026-11-01: allowed).
-- Tested (P3, s11): a perfect first guess decays to A about 0.70 by K4: the loop partly overwrites a good y0.
+  the recipe), skeltok (fails), resid (s11 only) (§1, §3, §4).
+- Running, not judged (T4): step counter in z (embedding of min(t, 8) added to the global tokens; TA 2026-11-01:
+  allowed). Arm w4s_stepcount at 10 epochs is queued (job 8400674).
+- Tested (P3, s11): a perfect first guess decays to A about 0.70 by K4: the loop partly overwrites a good y0
+  (`REPORT_FACTS.md` §8e).
+- Dropped (D023): iterative-gain Tasks 1b, 3 (R-roles), 4, 4b (R-denoise), 5, 6 and P2: not built (KL-106..109).
 - Required diagnostics (state reset, y0 feedback, untied 4 cores, retrained no-feedback, one-step control):
-  done on v1 only; re-run on the final model.
+  done on v1 only; Planned: re-run on the final model.
 
 **C. Training objective and schedule**
 - Tested (wave 2 leave-one-out): orientation loss and progress earn their place; y0 noise unclear; edge loss
   removable (dropping it +0.385).
 - Tested: cldice03/07, skelrecall, conn, dirfield, randk, latew, fixedpoint, long60 (49.09), stress50, znoise:
   fail or s11 only.
-- Planned (N4): per-epoch dev curve to fix the epoch count.
+- Planned (N4, T9): per-epoch dev curve on gridd4 s11 to fix the epoch count.
+- Running (T3): 10-epoch "not worse" short screen, 3 seeds; its 10-epoch controls (job 8396654) have not run yet,
+  so no arm below can be judged.
 
 **D. Data and augmentation**
-- Tested: random d4 flips/rotations of the feature grid (w3_gridd4): best arm, 51.28, +0.72; flips only
-  (gridflip) 51.02; re-encoded rotations (rotcache) 50.82: all confirmed.
-- Tested: re-encoded flips (flipcache), featmask, subsetroad: fail or s11 only.
+- Tested: random d4 flips/rotations of the feature grid (w3_gridd4): best arm of wave 3, 51.28, +0.72; flips only
+  (gridflip) 51.02; re-encoded rotations (rotcache) 50.82: all confirmed (§4).
+- Tested: re-encoded flips (flipcache), featmask, subsetroad: fail or s11 only. Stored re-cached flips were
+  deleted (D023).
 - Tested (P1/K0, s11): A4 0.65–0.72 on Train vs 0.51 on dev; the K0 gap is mostly rural (0.575 vs 0.356).
-- Planned (N1, W1): region-based folds so no neighbouring tiles straddle the folds.
-- Considering: cross-validation / training on all labelled data for the final (owner to confirm with staff).
+- Running, not judged (T6, on-the-fly enrichment: every change on every training image, random strength, real
+  re-encoding; own experiment): arm w4s_enrich at 10 epochs 50.044 / 49.912 / 49.759 (s11/s12/s13, job 8398450).
+  Cost: 0.73 s/step vs 0.74 s/step cached, peak 25.2 GiB (job 8396650).
+- Tested (T7, region folds; built, not merged, branch `feat/w4-folds` 53bde44): abutment graph 6172 pairs (null 0),
+  55 components, 0 straddling Train pairs (job 8397668). Region fold heads: oof A 0.5142 / 0.5172 (job 8397715).
+  Planned: leak size N1 (job 8397714 pending), then regenerate the training first guess (KL-005).
+- Considering: more balanced Train/Val split, k-fold over all labelled data, clustering of tiles for balanced
+  folds, fine-tuning after training. Gated on staff for moves between Train and Val (wave-4 plan "Gated on staff").
 
 **E. First guess H0 and encoder**
 - Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
-- Planned (W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter.
-- Planned (W3): encoder A/B on a shard: DINOv2 last-4-layers, DINOv3-B/16 at 1024 px, optional DINOv3-L
-  (TA: own encoder allowed if handed in or downloadable, 48 GB GPU; DINOv3 licence acceptance needed).
+- Planned (T7, W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter,
+  after the region folds.
+- Planned (T8, W3): encoder A/B on a ~900-tile shard: DINOv2 last-4-layers, DINOv3-B/16 at 1024 px, optional
+  DINOv3-L (TA: own encoder allowed if handed in or downloadable, 48 GB GPU; DINOv3 licence acceptance needed).
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 
 **F. Edges and full resolution**
 - Tested: icnr, convex, twostage, smooth5 readouts: fail; the 3×3 smoother earns its place in the recipe.
-- Considering (top new lever): RGB image passed to the refiner as features for edge detail (TA: allowed, "may
-  improve substantially"); Boundary IoU is about 0.08–0.10 at K4.
+- Running, not judged (T5, RGB readout: shallow conv stem on the 1024² RGB tile, 16 channels, joined before the
+  3×3 smoother): arm w4s_rgb at 10 epochs 50.610 / 50.686 / 50.549 (s11/s12/s13, job 8399231). Peak memory
+  30.05 GiB (job 8397736; KL-114, KL-116). Boundary IoU is about 0.08–0.10 at K4.
 
 **G. Post-processing**
-- Planned (N3): remove specks, fill holes <= 16 px, close short gaps (TA: allowed, "quite important").
-- Tested: fill16 as a readout score (wave-3 table).
+- Tested (T1, job 8396573, gridd4 s11–13, 20 settings): no lever. Best T16_r0 +0.0115 vs raw (inside the
+  pooled-control sd 0.197); gap closing −0.11 to −0.23. Verdict: ship raw masks.
+- Tested: fill16 as a readout score (wave-3 table); full-set pinholes (KL-094, `RESULTS_TABLES.md` §5d).
+- Tested (T1 gallery, 30 worst tiles of s11): all rural with A_K4 = 0, thin roads missed by y0 and K4 (KL-018
+  pattern); at least one tile may have a label gap (unchecked).
 - Dropped: test-time flip averaging, threshold tuning, seed ensembles (handout: one core call per step,
   threshold 0.5, one checkpoint).
 
-**H. Evaluation**
+**H. Evaluation and submission**
 - In use: 3 seeds vs pooled placebo controls; paired tile bootstrap.
-- Planned: spatial-block bootstrap (KL-004); one holdout comparison midway vs final; 30-worst-tiles gallery (N3).
+- Tested (T2): the k_final architecture is ported into `cli/submission/` (KL-100: 24f4994, merge 5054c83);
+  bit-exact check job 8396638 pending.
+- Planned: spatial-block bootstrap (KL-004); one holdout comparison midway vs final; handout required comparisons
+  re-run on the final model.
 
-## Background (25 Oct 2026)
+## Background (25 Oct 2026; historical)
 
+Historical: screening stopped by D023 (2026-10-31); the arm names below belong to the 38-arm one-change screen.
+Literature references are kept for the report. The "Status 2026-11-02" section above is the current state.
 Updated 25 Oct 2026. Technical options only; the team decides what to test and writes any report text.
 The screen that tests most of these is `docs/history/specs/2026-10-25-v2-screen-design.md` (rules: D018) and
 `docs/history/plans/2026-10-25-v2-screen.md`; results will be in `docs/SCREEN_RESULTS.md`.
