@@ -183,6 +183,13 @@ on 235 runs.
 
 ## 7. Staff questions and what each one unlocks
 
+**Update 2026-11-01** (`docs/STAFF_ANSWERS.md`): the handout answers Q6, Q7, Q9 (not allowed: one core call per
+step, threshold 0.5, one checkpoint) and Q10 (Train only; owner may still ask staff about all-data training), so
+N2 is dropped from shipping (it may still run as a diagnostic) and W4 stays Train-only. The TA answered Q1 (own
+encoder + H0 allowed; hand in or download; 48 GB GPU; H0 parameters reported, not judged), Q4 (RGB may be passed
+to the refiner), Q5 (step counting allowed) and Q8 (post-processing allowed). Q2 (LoRA) and Q3 (DINOv3 licence,
+multi-layer features) were not asked.
+
 | Q | Topic | Unlocks |
 |---|---|---|
 | 1 | own encoder and H0 scored with our adapter | shipping W2, W3 |

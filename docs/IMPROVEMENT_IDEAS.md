@@ -1,5 +1,70 @@
 # Improvement ideas for the refiner (after the midway)
 
+## Status 2026-11-01: tested, planned, considering (themed, for the midway report's future-ideas part)
+
+Facts only; the team writes the report text. Scores: dev staff score, mean over seeds 11–13 unless "s11".
+References: midway model strip 50.12; current recipe k_final 50.52; wave-3 pooled controls C = 50.557 (n 9).
+Verdicts and per-seed values: `SCREEN_RESULTS.md` (§1 wave 1, §3 wave 2, §4 wave 3). Probes: `REPORT_FACTS.md`
+§8e. Planned work: `superpowers/specs/2026-10-31-data-h0-encoder-design.md` (N1–N4, W1–W4). What staff allow:
+`STAFF_ANSWERS.md`.
+
+**A. Loop core (attention and local context)**
+- Tested: depthwise 7×7 (dw7) and 1×15+15×1 strip mixers before attention: both confirmed (wave 1); strip is the
+  midway model.
+- Tested: mixffn, global16, axial: fail alone; mixffn earns its place inside the combined recipe (wave 2).
+- Tested: window 8 → 4 (w3_window4): removable + gain, 51.00, +0.45 vs C, every seed above C.
+- Tested: bigger cores (depth6, d256, big): fail; big's core 5.55M is over the 5M target.
+- Tested: smaller cores: d96 and noglobal removable (wave 3); depth1 s11 only.
+- Planned: window4 combined with gridd4 (untested whether gains add).
+
+**B. State, feedback, update rule**
+- Tested: gate (fails alone; removable from the recipe), cap16, detach, progress (fails alone; earns its place in
+  the recipe), skeltok (fails), resid (s11 only).
+- Considering: a step counter in z (TA 2026-11-01: allowed).
+- Tested (P3, s11): a perfect first guess decays to A about 0.70 by K4: the loop partly overwrites a good y0.
+- Required diagnostics (state reset, y0 feedback, untied 4 cores, retrained no-feedback, one-step control):
+  done on v1 only; re-run on the final model.
+
+**C. Training objective and schedule**
+- Tested (wave 2 leave-one-out): orientation loss and progress earn their place; y0 noise unclear; edge loss
+  removable (dropping it +0.385).
+- Tested: cldice03/07, skelrecall, conn, dirfield, randk, latew, fixedpoint, long60 (49.09), stress50, znoise:
+  fail or s11 only.
+- Planned (N4): per-epoch dev curve to fix the epoch count.
+
+**D. Data and augmentation**
+- Tested: random d4 flips/rotations of the feature grid (w3_gridd4): best arm, 51.28, +0.72; flips only
+  (gridflip) 51.02; re-encoded rotations (rotcache) 50.82: all confirmed.
+- Tested: re-encoded flips (flipcache), featmask, subsetroad: fail or s11 only.
+- Tested (P1/K0, s11): A4 0.65–0.72 on Train vs 0.51 on dev; the K0 gap is mostly rural (0.575 vs 0.356).
+- Planned (N1, W1): region-based folds so no neighbouring tiles straddle the folds.
+- Considering: cross-validation / training on all labelled data for the final (owner to confirm with staff).
+
+**E. First guess H0 and encoder**
+- Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
+- Planned (W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter.
+- Planned (W3): encoder A/B on a shard: DINOv2 last-4-layers, DINOv3-B/16 at 1024 px, optional DINOv3-L
+  (TA: own encoder allowed if handed in or downloadable, 48 GB GPU; DINOv3 licence acceptance needed).
+- Considering: LoRA fine-tuning of the encoder (not asked yet).
+- Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
+
+**F. Edges and full resolution**
+- Tested: icnr, convex, twostage, smooth5 readouts: fail; the 3×3 smoother earns its place in the recipe.
+- Considering (top new lever): RGB image passed to the refiner as features for edge detail (TA: allowed, "may
+  improve substantially"); Boundary IoU is about 0.08–0.10 at K4.
+
+**G. Post-processing**
+- Planned (N3): remove specks, fill holes <= 16 px, close short gaps (TA: allowed, "quite important").
+- Tested: fill16 as a readout score (wave-3 table).
+- Dropped: test-time flip averaging, threshold tuning, seed ensembles (handout: one core call per step,
+  threshold 0.5, one checkpoint).
+
+**H. Evaluation**
+- In use: 3 seeds vs pooled placebo controls; paired tile bootstrap.
+- Planned: spatial-block bootstrap (KL-004); one holdout comparison midway vs final; 30-worst-tiles gallery (N3).
+
+## Background (25 Oct 2026)
+
 Updated 25 Oct 2026. Technical options only; the team decides what to test and writes any report text.
 The screen that tests most of these is `docs/superpowers/specs/2026-10-25-v2-screen-design.md` (rules: D018) and
 `docs/superpowers/plans/2026-10-25-v2-screen.md`; results will be in `docs/SCREEN_RESULTS.md`.
