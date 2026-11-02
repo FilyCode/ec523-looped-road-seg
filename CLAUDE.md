@@ -18,7 +18,9 @@ Personal tooling of individual members lives outside the repo.
 - `cli/submission/` is ours. **Staff own** `cli/baseline.py`, `predict.py`, `common.py`,
   `metrics.py`, `evaluate.py`, `score.py`, `make_stress.py`. Do not edit them; wrap them.
 - Contract: `build_refiner(feature_channels)`, `initialize(f, y0)`, `step(f, z, y)`; one
-  `model.core` reused every step; carry `z`, feed back `y`; no total-K or step-index input;
+  `model.core` reused every step; carry `z`, feed back `y`; the runner never passes the total K.
+  Allowed by the TA (2026-11-01, `docs/STAFF_ANSWERS.md`): the RGB image as part of the features, a step
+  count kept inside `z`, and post-processing of the mask;
   no independent segmentation bypass; staff weights and normalisation frozen.
 - Prefix consistency: steps 0–2 of a K=4 run must equal a separate K=2 run bit for bit
   (eval mode). No dropout/stochastic depth at inference.

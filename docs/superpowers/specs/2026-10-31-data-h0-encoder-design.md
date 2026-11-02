@@ -64,8 +64,9 @@ the data side and at H0, not at the refiner.
 
 ## 3. Constraints
 
-- Contract (`cli/README.md`): one shared `model.core`; the runner never passes K; no step counter; the refiner
-  sees features, y0 and its own y_t, never RGB. `cli/` is not edited.
+- Contract (`cli/README.md`): one shared `model.core`; the runner never passes K. Updated 2026-11-02 (owner,
+  after the TA answers of 2026-11-01): the refiner may also see the RGB image (as part of the features) and keep
+  a step count in z; mask post-processing is allowed. `cli/` is not edited.
 - Disk: at most one feature cache at a time (26.4 GB for DINOv2-B at 896 px; DINOv3-L at 1024 px would be
   35.2 GB). The encoder A/B encodes on the fly and stores nothing but scores. An encoder switch builds the new
   cache and deletes the old one in the same step.
