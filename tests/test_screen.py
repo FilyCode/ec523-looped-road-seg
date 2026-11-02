@@ -569,14 +569,23 @@ def test_wave4_arms_are_the_reference_with_one_change():
     assert w["model"]["window"] == 4 and w["grid_flip"] == {"p": 0.5, "group": "d4"}
     assert {k: v for k, v in w.items() if k != "model"} == {k: v for k, v in ref.items() if k != "model"}
     assert screen.WAVE4["w4_placebo_draw"] == {**ref, "placebo_draw": True}
-    assert screen.KINDS4 == {"w4_window4": "addition", "w4_placebo_draw": "placebo",
-                             "w4_placebo_param": "placebo"}
+    assert {a: k for a, k in screen.KINDS4.items() if not a.startswith("w4s_")} == {
+        "w4_window4": "addition", "w4_placebo_draw": "placebo", "w4_placebo_param": "placebo"}
+
+
+def test_wave4_short_controls_differ_from_full_only_in_epochs():
+    assert screen.W4_SHORT_EPOCHS == 10
+    for short, full in (("w4s_placebo_draw", "w4_placebo_draw"), ("w4s_placebo_param", "w4_placebo_param")):
+        assert screen.WAVE4[short] == {**screen.WAVE4[full], "epochs": 10}
+    assert screen.WAVE4["w4s_ref"] == {**screen.WAVE3[screen.W4_REF], "epochs": 10}
+    assert screen.make_config("w4s_ref")["epochs"] == 10
+    assert screen.make_config("w4_window4")["epochs"] == 30
 
 
 def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == 3
+    assert len(paths) == 6
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
-    assert len(rows) == 9
+    assert len(rows) == 18

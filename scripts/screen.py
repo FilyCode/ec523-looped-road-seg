@@ -232,15 +232,22 @@ WAVE3, KINDS3 = build_wave3(W3_REF)
 # Wave 4 (owner 2026-11-02, cheap first): reference = the best wave-3 arm (w3_gridd4, 51.28); each arm is that
 # recipe with one change; the two placebos plus the reference seeds are the pooled controls (D021 rule).
 W4_REF = "w3_gridd4"
+W4_SHORT_EPOCHS = 10  # one third of the full 30 (owner 2026-11-02)
 
 
 def build_wave4(ref):
     """(arms, kinds) of wave 4 for reference arm `ref` (a wave-3 arm)."""
     one = lambda change: _merge(WAVE3[ref], change)  # noqa: E731
+    short = lambda change: one({**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
     arms = {
         "w4_window4": ("addition", one({"model": {"window": 4}})),
         "w4_placebo_draw": ("placebo", one({"placebo_draw": True})),
         "w4_placebo_param": ("placebo", one({"v2": {"placebo_param": True}})),
+        # 10-epoch screen (owner 2026-11-02): the reference and both placebos at W4_SHORT_EPOCHS are the short
+        # controls; a candidate passes on if it is not worse than them (plan 2026-11-02-wave4, T3)
+        "w4s_ref": ("short_control", short({})),
+        "w4s_placebo_draw": ("short_control", short({"placebo_draw": True})),
+        "w4s_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
