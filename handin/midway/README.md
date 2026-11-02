@@ -28,21 +28,26 @@ python infer.py --input path/to/images --output out --steps 2 --device cpu --sav
 | `--output` | output folder; created, must be empty if it exists |
 | `--steps K` | refinement steps, 0–8 (default 4). 0 returns the first guess y0 of our head H0 |
 | `--device` | `cuda` (default when available) or `cpu` |
-| `--save-probs` | also write the float32 road probability per image |
+| `--all-rounds` | also write the masks after every earlier round (`masks_K0/` .. `masks_K<K-1>/`), from the same run |
+| `--save-probs` | also write the float32 road probability per image (`probabilities_K<k>/<id>.npy`) |
 | `--keep-features` | keep the temporary encoder features (`out/_features/`) |
 
 ## Output
 
-- `out/masks/<id>.png`: uint8, **1 = road, 0 = non-road**, same height and width as the input image.
+- **`out/masks_K4/<id>.png`: the final masks** (after K = 4 refinement rounds; with `--steps K` the folder is
+  `masks_K<K>/`). uint8, **1 = road, 0 = non-road**, same height and width as the input image.
   `<id>` is the image path relative to `--input` without its suffix (for a single image: its file name stem).
-- `out/probabilities/<id>.npy` (with `--save-probs`): float32 road probability, same size.
-- `out/run.json`: steps, device, weight hashes, parameter counts, timing, peak GPU memory.
+- `out/masks_K0/` .. `out/masks_K3/` (with `--all-rounds`): masks after 0 .. 3 rounds; `masks_K0` is the first
+  guess y0 of H0. Round k equals a separate run with `--steps k` (the refiner never sees K).
+- `out/probabilities_K<k>/<id>.npy` (with `--save-probs`): float32 road probability, same size.
+- `out/run.json`: steps, which folder holds the final masks, device, weight hashes, parameter counts, timing, peak GPU memory.
 
 ## What runs
 
 1. **Phase 1 (encoder):** each image is resized to 1024×1024 if needed, then the frozen pretrained DINOv2-B/14
    encoder (input 896 px) gives one 768-d feature vector per 16×16 pixel block (a 64×64 grid). Features go to
-   `out/_features/`; then the encoder is deleted and the GPU cache emptied, as staff advised.
+   `out/_features/`; then the encoder is deleted and the GPU cache emptied, as staff advised. Phase 2 asserts
+   that every feature file is present (and has the 64×64 grid) before it refines anything.
 2. **Phase 2 (refiner):** our head H0 gives the first guess y0 (road logits). The refiner builds its state
    z0 = initialize(f, y0), then runs exactly K updates (z, y) = step(f, z, y). Every update calls the same shared
    transformer core once (`submission/`); the refiner never receives K or a step index. The mask is

@@ -81,7 +81,8 @@ def build(out, with_encoder):
     )
     if with_encoder:
         shutil.copy2(ae.ENCODER_FILE, out / "weights" / "encoder.safetensors")
-    files = sorted(p for p in out.rglob("*") if p.is_file())
+    shutil.rmtree(out / "__pycache__", ignore_errors=True)  # left by encoder_hash's import; not part of the hand-in
+    files =sorted(p for p in out.rglob("*") if p.is_file())
     (out / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.relative_to(out).as_posix()}\n" for p in files))
     archive = shutil.make_archive(str(out), "zip", root_dir=out.parent, base_dir=out.name)
     print(f"MIDWAY_PACKAGE_DONE {out} zip {archive} ({Path(archive).stat().st_size / 2**20:.1f} MiB)")

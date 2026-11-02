@@ -13,7 +13,8 @@
 # Verifies the midway hand-in package ($PKG, built by scripts/build_midway_package.py) on 40 dev tiles:
 #  A. project env, fresh empty HF cache (so timm really downloads E and infer.py checks its tensor hash):
 #     K=4 and K=0 masks vs the staff runner's masks of the same model (eval_dev_submission/pred_k{4,0}, job 8324848);
-#     single-file mode; a 700x800 input gives a 700x800 mask.
+#     single-file mode; a 700x800 input gives a 700x800 mask; --all-rounds folders masks_K0..K4, and its
+#     masks_K0 equals a separate --steps 0 run; no __pycache__ in the zip.
 #  B. fresh python3.12 venv from the package's requirements.txt only, unzipped copy of the package, run in an
 #     empty folder: K=4 masks vs A.
 # Builds $PKG (and $PKG.zip) first if it does not exist.
@@ -39,7 +40,7 @@ echo "commit $(git rev-parse --short HEAD) pkg $PKG host $(hostname) start $(dat
 
 # A. project env, empty HF cache
 export HF_HOME=$W/hf_empty
-( cd "$PKG" && $PY infer.py --input "$V/in" --output "$V/a_k4" --steps 4 )
+( cd "$PKG" && $PY infer.py --input "$V/in" --output "$V/a_k4" --steps 4 --all-rounds )
 ( cd "$PKG" && $PY infer.py --input "$V/in" --output "$V/a_k0" --steps 0 )
 one=$(ls "$V/in/urban" | sort | head -1)
 ( cd "$PKG" && $PY infer.py --input "$V/in/urban/$one" --output "$V/a_single" --steps 4 )
@@ -60,7 +61,7 @@ mkdir "$W/empty" && (cd "$W/empty" && unzip -q "$PKG.zip")
 ( cd "$W/empty/$(basename "$PKG")" && HF_HOME=$W/hf_empty_b "$W/venv/bin/python" infer.py --input "$V/in" \
     --output "$V/b_k4" --steps 4 )
 
-$PY - "$V" "$REF" "$one" <<'EOF'
+$PY - "$V" "$REF" "$one" "$PKG.zip" <<'EOF'
 import json, sys
 from pathlib import Path
 import numpy as np
@@ -72,20 +73,26 @@ out = {"n_tiles": len(ids)}
 for tag, mine, staff in (("k4_vs_staff", "a_k4", "pred_k4"), ("k0_vs_staff", "a_k0", "pred_k0")):
     diff, vals = 0, set()
     for i in ids:
-        a, b = read(v / mine / "masks" / f"{i}.png"), read(ref / staff / "masks" / f"{i}.png")
+        a, b = read(v / mine / f"masks_K{tag[1]}" / f"{i}.png"), read(ref / staff / "masks" / f"{i}.png")
         vals |= set(np.unique(a).tolist())
         diff += int(((a == 1) != (b == 255)).sum())
     out[tag] = {"pixels_differing": diff, "mask_values": sorted(vals)}
-b = sum(int((read(v / "b_k4/masks" / f"{i}.png") != read(v / "a_k4/masks" / f"{i}.png")).sum()) for i in ids)
+b = sum(int((read(v / "b_k4/masks_K4" / f"{i}.png") != read(v / "a_k4/masks_K4" / f"{i}.png")).sum()) for i in ids)
+r0 = sum(int((read(v / "a_k4/masks_K0" / f"{i}.png") != read(v / "a_k0/masks_K0" / f"{i}.png")).sum()) for i in ids)
+out["all_rounds_k0_vs_separate_k0_pixels_differing"] = r0
+out["a_k4_folders"] = sorted(p.name for p in (v / "a_k4").iterdir())
+import zipfile
+out["zip_has_pycache"] = any("__pycache__" in n for n in zipfile.ZipFile(str(Path(sys.argv[4]))).namelist())
 out["fresh_venv_k4_vs_project_env_pixels_differing"] = b
-s = read(v / "a_single/masks" / f"{Path(one).stem}.png")
-out["single_file_equals_folder_run"] = bool((s == read(v / "a_k4/masks/urban" / f"{Path(one).stem}.png")).all())
-out["odd_input_mask_shape"] = list(read(v / "a_odd/masks/odd.png").shape)
+s = read(v / "a_single/masks_K4" / f"{Path(one).stem}.png")
+out["single_file_equals_folder_run"] = bool((s == read(v / "a_k4/masks_K4/urban" / f"{Path(one).stem}.png")).all())
+out["odd_input_mask_shape"] = list(read(v / "a_odd/masks_K4/odd.png").shape)
 out["run_json_a_k4"] = json.loads((v / "a_k4/run.json").read_text())
 out["run_json_b_k4"] = json.loads((v / "b_k4/run.json").read_text())
 ok = (out["k4_vs_staff"]["pixels_differing"] == 0 and out["k0_vs_staff"]["pixels_differing"] == 0 and b == 0
       and out["single_file_equals_folder_run"] and out["odd_input_mask_shape"] == [700, 800]
-      and set(out["k4_vs_staff"]["mask_values"]) <= {0, 1})
+      and set(out["k4_vs_staff"]["mask_values"]) <= {0, 1} and r0 == 0 and not out["zip_has_pycache"]
+      and out["a_k4_folders"] == ["masks_K0", "masks_K1", "masks_K2", "masks_K3", "masks_K4", "run.json"])
 out["pass"] = ok
 (v / "VERIFY_RESULT.json").write_text(json.dumps(out, indent=2) + "\n")
 print(json.dumps({k: out[k] for k in out if not k.startswith("run_json")}, indent=2))

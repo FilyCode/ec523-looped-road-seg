@@ -2,9 +2,11 @@
 """EC523 Project A midway submission: looped road-segmentation refiner, inference only.
 
 Input:  one RGB image (PNG/JPEG/TIFF) or a folder of them (searched recursively).
-Output: <output>/masks/<id>.png, uint8, 1 = road, 0 = non-road, same height and width as the input image.
+Output: <output>/masks_K<K>/<id>.png, the FINAL masks after K refinement rounds (default K = 4: masks_K4/),
+        uint8, 1 = road, 0 = non-road, same height and width as the input image.
         <id> is the image path relative to --input without its suffix (for a single file: its stem).
-        Optional: --save-probs also writes <output>/probabilities/<id>.npy (float32 road probability).
+        Optional: --all-rounds also writes masks_K0/ (first guess y0) .. masks_K<K-1>/ from the same run.
+        Optional: --save-probs also writes <output>/probabilities_K<k>/<id>.npy (float32 road probability).
         <output>/run.json records the settings, weight hashes, timing and peak GPU memory.
 
 Usage (see README.md):
@@ -122,22 +124,30 @@ def load_head_and_refiner(device):
 
 
 def run_loop(head, refiner, f, steps):
-    """Road probability [1,1,H,W] after exactly `steps` refinement steps; steps = 0 gives sigmoid(y0)."""
+    """Road probabilities [1,1,H,W] after 0, 1, ..., `steps` refinement rounds (list of steps + 1 tensors);
+    entry 0 is sigmoid(y0). Entry k equals a separate run with K = k: the refiner never sees K."""
     calls = [0]
     hook = refiner.core.register_forward_hook(lambda *_: calls.__setitem__(0, calls[0] + 1))
     try:
         y = enc.h0_logits(head, f, (TILE, TILE))
+        ys = [y]
         if steps:
             z = refiner.initialize(f.clone(), y.clone())
             for _ in range(steps):
                 z, y = refiner.step(f.clone(), z, y.clone())
+                ys.append(y)
     finally:
         hook.remove()
     if calls[0] != steps:
         raise RuntimeError(f"core called {calls[0]} times for {steps} steps")
-    if not torch.isfinite(y).all():
+    if not all(torch.isfinite(t).all() for t in ys):
         raise RuntimeError("non-finite logits")
-    return y.sigmoid()
+    return [t.sigmoid() for t in ys]
+
+
+def mask_dir(output, k):
+    """Folder of the masks after k refinement rounds (k = 0: the first guess y0 of H0)."""
+    return output / f"masks_K{k}"
 
 
 def main(argv=None):
@@ -156,6 +166,11 @@ def main(argv=None):
     )
     p.add_argument(
         "--device", choices=("cuda", "cpu"), default="cuda" if torch.cuda.is_available() else "cpu"
+    )
+    p.add_argument(
+        "--all-rounds",
+        action="store_true",
+        help="also write the masks after every earlier round, masks_K0 .. masks_K{K-1} (same single loop run)",
     )
     p.add_argument("--save-probs", action="store_true", help="also save float32 probabilities as .npy")
     p.add_argument("--keep-features", action="store_true", help="keep the phase-1 feature files")
@@ -192,23 +207,32 @@ def main(argv=None):
         torch.cuda.empty_cache()
     t1 = time.perf_counter()
 
-    # Phase 2: H0 + exactly K refinement steps per image.
+    # Phase 2 needs every phase-1 feature file; stop before refining anything if one is missing.
+    feat_files = [feat_dir / f"{i:06d}.pt" for i in range(len(images))]
+    missing = [p.name for p in feat_files if not p.is_file()]
+    assert not missing, f"phase-1 features missing in {feat_dir}: {missing[:5]}"
+
+    # Phase 2: H0 + exactly K refinement rounds per image. The final masks go to masks_K{K}/.
+    rounds = list(range(a.steps + 1)) if a.all_rounds else [a.steps]
     head, refiner = load_head_and_refiner(device)
     with torch.inference_mode():
         for i, (_path, iid) in enumerate(images):
-            f = torch.load(feat_dir / f"{i:06d}.pt", weights_only=True).to(device).float()
-            prob = run_loop(head, refiner, f, a.steps)
+            f = torch.load(feat_files[i], weights_only=True).to(device).float()
+            assert tuple(f.shape[-2:]) == (TILE // 16, TILE // 16), f"{feat_files[i]}: shape {tuple(f.shape)}"
+            probs = run_loop(head, refiner, f, a.steps)
             h, w = sizes[iid]
-            if (h, w) != (TILE, TILE):
-                prob = F.interpolate(prob, size=(h, w), mode="bilinear", align_corners=False)
-            prob = prob[0, 0].float().cpu().numpy()
-            mask = a.output / "masks" / f"{iid}.png"
-            mask.parent.mkdir(parents=True, exist_ok=True)
-            Image.fromarray((prob >= 0.5).astype(np.uint8)).save(mask)  # 1 = road, 0 = non-road
-            if a.save_probs:
-                dest = a.output / "probabilities" / f"{iid}.npy"
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                np.save(dest, prob.astype(np.float32), allow_pickle=False)
+            for k in rounds:
+                prob = probs[k]
+                if (h, w) != (TILE, TILE):
+                    prob = F.interpolate(prob, size=(h, w), mode="bilinear", align_corners=False)
+                prob = prob[0, 0].float().cpu().numpy()
+                mask = mask_dir(a.output, k) / f"{iid}.png"
+                mask.parent.mkdir(parents=True, exist_ok=True)
+                Image.fromarray((prob >= 0.5).astype(np.uint8)).save(mask)  # 1 = road, 0 = non-road
+                if a.save_probs:
+                    dest = a.output / f"probabilities_K{k}" / f"{iid}.npy"
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    np.save(dest, prob.astype(np.float32), allow_pickle=False)
             print(f"[refine {i + 1}/{len(images)}] {iid} K={a.steps}", flush=True)
     t2 = time.perf_counter()
     if not a.keep_features:
@@ -216,6 +240,8 @@ def main(argv=None):
 
     run = {
         "steps": a.steps,
+        "final_masks": mask_dir(a.output, a.steps).name,
+        "mask_folders": {mask_dir(a.output, k).name: f"after {k} refinement rounds" for k in rounds},
         "device": a.device,
         "n_images": len(images),
         "mask_values": {"1": "road", "0": "non-road"},
@@ -235,7 +261,7 @@ def main(argv=None):
     }
     (a.output / "run.json").write_text(json.dumps(run, indent=2) + "\n")
     print(
-        f"Saved {len(images)} masks to {a.output / 'masks'} (K={a.steps}, "
+        f"Saved {len(images)} final masks to {mask_dir(a.output, a.steps)} (after K={a.steps} rounds, "
         f"{run['seconds_encode']} s encode, {run['seconds_refine']} s refine)"
     )
 
