@@ -1,4 +1,4 @@
-"""Training-only signals for the v2 screen (spec docs/superpowers/specs/2026-10-25-v2-screen-design.md).
+"""Training-only signals for the v2 screen (spec docs/history/specs/2026-10-25-v2-screen-design.md).
 
 Every random function takes an explicit `torch.Generator` (train.fit passes `sig_gen`, never the main
 generator, so the data order of every arm equals v1's). Draws are made on the CPU generator; masks are

@@ -25,9 +25,9 @@ Subcommands:
   compare-logs RUN_A RUN_B                   M5: loss_log.json equality (and EMA weight sha256)
 
 `base` (v1, trained from 893cffe by jobs 8280322-4) is never in ARMS or a manifest. Wave 2 (plan
-docs/superpowers/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change each; its arms are picked
+docs/history/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change each; its arms are picked
 by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection. Wave 3 (plan
-docs/superpowers/plans/2026-10-28-wave3.md, D021): WAVE3 = W3_REF's overrides with one change each (--wave 3;
+docs/history/plans/2026-10-28-wave3.md, D021): WAVE3 = W3_REF's overrides with one change each (--wave 3;
 promote --wave 3 thresholds on W3_REF); the reference arm itself is made with its own wave. Wave 4: WAVE4 =
 W4_REF (w3_gridd4) with one change each (--wave 4), plus two placebos for the pooled controls.
 """
@@ -165,7 +165,7 @@ WAVE2: dict[str, dict] = {
 }
 KINDS2: dict[str, str] = {**{a: "loo" for a in WAVE2}, "k_strip": "swap", "k_placebo": "placebo",
                           "k_final": "final"}
-# Wave 3 (plan docs/superpowers/plans/2026-10-28-wave3.md, D021): every arm = the reference recipe W3_REF with
+# Wave 3 (plan docs/history/plans/2026-10-28-wave3.md, D021): every arm = the reference recipe W3_REF with
 # one change. W3_REF is the one place to flip if the wave-2 recipe verdict changes (k_final -> kitchen).
 W3_REF = "k_final"
 # y0strong: signals.corrupt_y0 defaults are erase_px (32,128), gap_px (4,16), blob_px (16,64), width (4,12);

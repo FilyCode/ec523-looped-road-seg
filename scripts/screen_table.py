@@ -571,7 +571,7 @@ def wave2_section(runs, margin):
             f"3/3 seeds; **removable** = mean d >= -{cell(margin, 2)} and no seed below "
             f"-{cell(2 * margin, 2)}; **unclear (kept)** otherwise; k_strip **replaces dw7** if d > 0 "
             "on 3/3. k_placebo's d is the null spread inside the combination. Plan: "
-            "docs/superpowers/plans/2026-10-28-wave2-loo.md.", "",
+            "docs/history/plans/2026-10-28-wave2-loo.md.", "",
             "kitchen (reference) score per seed 11 / 12 / 13: "
             + per_seed([ref[s]["score"] for s in SEEDS], 3, False), "",
             md_table(["arm", "kind", "seeds", "d vs kitchen (11/12/13)", "mean d", "verdict", "A4-A1",
@@ -596,7 +596,7 @@ def wave3_section(runs, margin):
             f"**incomplete** = fewer than 3 seeds or fewer than {N_CONTROLS} controls (never judged on a "
             "partial control sample); ident arms carry no verdict. Readout arms use fill16 for the arm and "
             "the controls. d vs ref (report-only) = the seed-paired score difference to "
-            f"{screen.W3_REF}. Plan: docs/superpowers/plans/2026-10-28-wave3.md.")
+            f"{screen.W3_REF}. Plan: docs/history/plans/2026-10-28-wave3.md.")
     table = md_table(
         ["arm", "kind", "seeds", "score per seed (11/12/13)", "m", "s", "SE", "m - C", "verdict",
          "d vs ref (11/12/13, report-only)"],

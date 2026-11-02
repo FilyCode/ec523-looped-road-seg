@@ -43,7 +43,7 @@ within 1e-4
 submission
 path. Only dev manifests are accepted (a manifest named *holdout* is refused).
 
-trainfit (GPU; P1 of docs/superpowers/plans/2026-10-29-iterative-gain.md): staff A per K (0 = y0 >= 0, plus
+trainfit (GPU; P1 of docs/history/plans/2026-10-29-iterative-gain.md): staff A per K (0 = y0 >= 0, plus
 --ks) on the tiles the refiner trained on (--split train: the Train tiles via train.TileSet with no stress /
 flip / rot cache, y0 from the out-of-fold heads, train.oof_y0) or on dev (--split dev: as perturb, full-Train
 H0 baseline y0), overall and per domain. `--split dev` is the positive control: A per K must be within 0.002
