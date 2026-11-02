@@ -35,6 +35,8 @@ CONFIG_KEYS = frozenset({
     "rot_cache",  # sub-key p: aug_rot90 / aug_rot180 / aug_rot270 caches (not with flip_cache)
     # wave 4
     "enrich",  # ranges of roadseg.enrich.KEYS (all required): TileSet augments the RGB tile, fit encodes it
+    "fold_scheme",  # data.FOLD_SCHEMES; absent = "id64" (every run so far): TileSet folds, fold-head check
+    "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -112,8 +114,9 @@ class TileSet(torch.utils.data.Dataset):
     float32 [3, H, W] in [0, 1] (data.load_tile; the stress PNG when the stress draw picks it) after the
     roadseg.enrich chain, labels moved by the same d4 element. No feature cache is read; fit encodes."""
 
-    def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False):
-        self.tiles, self.key, self.root = tiles, key, Path(feature_root)
+    def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False,
+                 fold_scheme="id64"):
+        self.tiles, self.key, self.root, self.fold_scheme = tiles, key, Path(feature_root), fold_scheme
         self.stress_root, self.stress_fraction, self.seed = stress_root, stress_fraction, seed
         self.epoch, self.aux, self.aux_dir = 0, aux, False  # fit sets aux_dir from config["aux"]["dir_w"]
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
@@ -151,9 +154,10 @@ class TileSet(torch.utils.data.Dataset):
             with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
                 labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
         labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
+        fold = data.fold_of(t, self.fold_scheme)
         if self.aux:  # from the final labels (any label transform must come before this line)
-            return f, labels, data.fold_of(t), targets_from_labels(labels.numpy(), direction=self.aux_dir)
-        return f, labels, data.fold_of(t)
+            return f, labels, fold, targets_from_labels(labels.numpy(), direction=self.aux_dir)
+        return f, labels, fold
 
 
 def loader_workers(env=None):

@@ -1,0 +1,21 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_abutment
+#$ -l h_rt=02:00:00
+#$ -pe omp 4  # cores: Pool decodes 4191 PNG tiles (~0.1 s each); torch.cdist border search uses the same threads
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/abutment.qsub
+# Abutting pairs among all tiles (edge matching + reversed-edge null control) -> splits/abutment_v1.json, then
+# region folds of Train -> splits/folds_region_v1.json (exits non-zero if any abutting Train pair straddles).
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+trap 'echo ABUTMENT_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+$PY scripts/abutment.py
+[ -s splits/abutment_v1.json ] && [ -s splits/folds_region_v1.json ] || { echo "missing output json" >&2; false; }
+echo "ABUTMENT_JOB_DONE end $(date +%s)"

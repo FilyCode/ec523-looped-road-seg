@@ -1,0 +1,22 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_n1_leak
+#$ -l h_rt=01:00:00
+#$ -pe omp 2  # cores: one main process (sequential tile loop) + headroom for staff skeleton metrics; no Pool
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root, after abutment.qsub wrote splits/abutment_v1.json): qsub scripts/qsub/n1_leak.qsub
+# K0 staff A of the current id64 fold heads on Train, tiles grouped by abutting neighbours in the other fold.
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+OUT=/projectnb/ec523kb/students/phitro/team_shared/runs/analysis_2026-11-02/n1_leak.json
+trap 'echo N1_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+[ -s splits/abutment_v1.json ] || { echo "splits/abutment_v1.json missing: run abutment.qsub first" >&2; false; }
+$PY scripts/n1_leak.py --out "$OUT"
+[ -s "$OUT" ] || { echo "no $OUT" >&2; false; }
+echo "N1_JOB_DONE end $(date +%s)"
