@@ -5,17 +5,19 @@ import math
 import os
 import random
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import torch
 from PIL import Image
 from safetensors.torch import save_file
+from submission.v2 import tokens_of, with_rgb
 
-from roadseg import cache, data, signals
+from roadseg import cache, data, enrich, signals
 from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
-from roadseg.losses import step_loss, targets
+from roadseg.losses import masked_bce, step_loss, targets
 
 # Every config key read by fit / unroll_loss / pick_weights / TileSet (via scripts/train_refiner.py).
 # Model keys ("model", "v2", "variant") are read by unrolled.builder, not here.
@@ -26,11 +28,21 @@ CONFIG_KEYS = frozenset({
     # v2 screen training signals (each defaults to v1 behaviour)
     "y0_noise", "answer_subset", "detach_y", "random_k", "progress", "fixed_point_w", "edge_w",
     "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
-    "aux",  # sub-keys orient_w, conn_w (SIGNAL_SUBKEYS)
+    "aux",  # sub-keys orient_w, conn_w, optional dir_w (SIGNAL_SUBKEYS)
+    # wave 3 (each absent = the screen behaviour, bit for bit)
+    "state_noise",  # {"p", "sigma"}: noise on the initial recurrent state (Anil 2022), training only
+    "resid_focus",  # {"lam"}: lam * BCE of step i weighted by step i-1's error (steps >= 1)
     "flip_cache",  # sub-key p (SIGNAL_SUBKEYS): TileSet reads the aug_hflip / aug_vflip feature caches
+    "rot_cache",  # sub-key p: aug_rot90 / aug_rot180 / aug_rot270 caches (not with flip_cache)
+    # wave 4
+    "enrich",  # ranges of roadseg.enrich.KEYS (all required): TileSet augments the RGB tile, fit encodes it
+    "v2",  # model options (unrolled.builder); fit reads v2.rgb_readout only (needs_rgb: TileSet adds the RGB)
 })
-# Feature-cache variant -> signals.flip type (the image is flipped before encoding; labels the same way).
-AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2}
+# Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
+AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
+FLIP_VARIANTS = ("aug_hflip", "aug_vflip")  # flip_cache chooses among these (sorted order = the v1 draw)
+ROT_VARIANTS = ("aug_rot180", "aug_rot270", "aug_rot90")  # rot_cache chooses among these (sorted)
+GRID_GROUPS = {"flip": signals.FLIPS, "d4": signals.DIHEDRAL}
 SIG_SEED_OFFSET = 1_000_003
 
 
@@ -40,12 +52,18 @@ def _kwargs_of(fn):
 
 # Allowed sub-keys of each dict-valued signal key (the signal functions' keyword arguments).
 SIGNAL_SUBKEYS = {
-    "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset),
+    "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset) - {"gt"},
     "feat_mask": _kwargs_of(signals.mask_tokens), "random_k": frozenset({"kmax"}),
-    "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p"}),
-    "aux": frozenset({"orient_w", "conn_w"}), "flip_cache": frozenset({"p"}),
+    "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p", "group"}),
+    "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
+    "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
+    "enrich": frozenset(enrich.KEYS),
 }
-REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"}}
+REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
+                    "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
+                    "enrich": set(enrich.KEYS)}
+# Augmentations that enrich replaces (it already draws a d4 element per sample on the RGB tile).
+ENRICH_EXCLUSIVE = ("grid_flip", "flip_cache", "rot_cache")
 
 
 def check_signals(config):
@@ -62,18 +80,62 @@ def check_signals(config):
                              f"allowed {sorted(allowed)}")
         if REQUIRED_SUBKEYS.get(key, set()) - set(v):
             raise ValueError(f"config {key}: missing {sorted(REQUIRED_SUBKEYS[key] - set(v))}")
+    mode = (config.get("answer_subset") or {}).get("mode", "block")
+    if mode not in signals.ANSWER_MODES:
+        raise ValueError(f"config answer_subset mode must be one of {signals.ANSWER_MODES}, got {mode!r}")
+    sn = config.get("state_noise")
+    if sn is not None and not (0 <= sn["p"] <= 1 and sn["sigma"] >= 0):
+        raise ValueError(f"config state_noise needs 0 <= p <= 1 and sigma >= 0, got {sn!r}")
+    rf = config.get("resid_focus")
+    if rf is not None and not rf["lam"] >= 0:
+        raise ValueError(f"config resid_focus lam must be >= 0, got {rf['lam']!r}")
+    if (config.get("aux") or {}).get("dir_w", 0) < 0:
+        raise ValueError(f"config aux dir_w must be >= 0, got {config['aux']['dir_w']!r}")
+    group = (config.get("grid_flip") or {}).get("group", "flip")
+    if group not in GRID_GROUPS:
+        raise ValueError(f"config grid_flip group must be one of {sorted(GRID_GROUPS)}, got {group!r}")
+    if config.get("flip_cache") is not None and config.get("rot_cache") is not None:
+        raise ValueError("config flip_cache and rot_cache are mutually exclusive: TileSet draws one cached "
+                         "variant per sample from a single probability")
+    structured = [k for k in ("rgb_readout", "step_count") if (config.get("v2") or {}).get(k)]
+    if structured and config.get("state_noise") is not None:
+        raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
+                         "token tensor, these options make z a LoopState")
+    if config.get("enrich") is not None:
+        both = [k for k in ENRICH_EXCLUSIVE if config.get(k) is not None]
+        if both:
+            raise ValueError(f"config enrich cannot be combined with {both}: enrich already applies a "
+                             "random d4 element to every sample before encoding")
+        enrich.check(config["enrich"])
+
+
+def needs_rgb(config):
+    """True if the model reads the RGB tile as well as the features (config v2 rgb_readout)."""
+    return bool((config.get("v2") or {}).get("rgb_readout", False))
 
 
 class TileSet(torch.utils.data.Dataset):
     """Items (features, labels, fold); with `aux` True, (features, labels, fold, aux targets), the targets
     (roadseg.aux.targets_from_labels) computed from the returned labels. fit sets `aux` when config["aux"]
-    is set."""
+    is set.
+
+    With `enrich` set (fit copies config["enrich"]), the first item is the RGB tile instead of its features:
+    float32 [3, H, W] in [0, 1] (data.load_tile; the stress PNG when the stress draw picks it) after the
+    roadseg.enrich chain, labels moved by the same d4 element. No feature cache is read; fit encodes.
+
+    With `rgb` True (fit sets it when config v2 rgb_readout is on) and no enrich, the item gets one more, last
+    element: the RGB tile the features were encoded from (data.load_tile, float32 [3, H, W]; the stress PNG
+    when the stress draw picks it), moved by the same d4 element as the labels. With enrich, fit keeps the RGB
+    batch."""
 
     def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False):
         self.tiles, self.key, self.root = tiles, key, Path(feature_root)
         self.stress_root, self.stress_fraction, self.seed = stress_root, stress_fraction, seed
-        self.epoch, self.aux = 0, aux
+        self.epoch, self.aux, self.aux_dir = 0, aux, False  # fit sets aux_dir from config["aux"]["dir_w"]
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
+        self.rot_p = None  # fit sets it from config["rot_cache"]["p"]; check_signals forbids both
+        self.enrich = None  # fit sets it from config["enrich"]; None = cached features
+        self.rgb = False  # fit sets it from config v2 rgb_readout
 
     def __len__(self):
         return len(self.tiles)
@@ -81,22 +143,70 @@ class TileSet(torch.utils.data.Dataset):
     def __getitem__(self, i):
         t = self.tiles[i]
         rng = random.Random(f"{self.seed}:{self.epoch}:{i}")
-        if self.stress_root is not None and rng.random() < self.stress_fraction:
-            img = Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png"
-            f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key, data.sha256(img))
+        stress = self.stress_root is not None and rng.random() < self.stress_fraction
+        src = replace(t, image=Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png") if stress else t
+        rgb = None
+        if self.enrich is not None:
+            t = src
+            rgb, labels = data.load_tile(t)
+            p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
+            f, labels = enrich.apply(torch.from_numpy(rgb), torch.from_numpy(labels), p)
+            flip_t = 0  # the d4 element is already applied to the labels
+            rgb = None  # the augmented tile is f; fit keeps it before encoding
+        elif stress:
+            f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key,
+                           data.sha256(src.image))
             flip_t = 0  # no flipped stress caches
         else:
             flip_t, variant = 0, "clean"
             if self.flip_p is not None and rng.random() < self.flip_p:  # per-sample rng, not the loader gens
-                variant = rng.choice(sorted(AUG_VARIANTS))
+                variant = rng.choice(sorted(FLIP_VARIANTS))
+                flip_t = AUG_VARIANTS[variant]
+            elif self.rot_p is not None and self.flip_p is None and rng.random() < self.rot_p:
+                variant = rng.choice(sorted(ROT_VARIANTS))
                 flip_t = AUG_VARIANTS[variant]
             f = cache.read(cache.path_for(self.root, self.key, t, variant), self.key, t.image_sha256)
-        with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
-            labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
-        labels = signals.flip(labels, flip_t)  # same transform the cached image went through
+        if self.enrich is None and self.rgb:  # one decode of the image the features came from, and its mask
+            rgb, labels = (torch.from_numpy(a) for a in data.load_tile(src))
+            rgb = signals.dihedral(rgb, flip_t)
+        elif self.enrich is None:
+            with Image.open(t.mask) as im:  # mask only: load_tile would also decode the unused RGB image
+                labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
+        labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
+        extra = () if rgb is None else (rgb,)
         if self.aux:  # from the final labels (any label transform must come before this line)
-            return f, labels, data.fold_of(t), targets_from_labels(labels.numpy())
-        return f, labels, data.fold_of(t)
+            return (f, labels, data.fold_of(t), targets_from_labels(labels.numpy(), direction=self.aux_dir),
+                    *extra)
+        return (f, labels, data.fold_of(t), *extra)
+
+
+def loader_workers(env=None):
+    """DataLoader workers = granted SGE slots - 1 (the main process uses one), at most 4.
+
+    Training reads cached features, so it uses about 1.25 cores on average (qacct, 221 jobs, Oct 2026);
+    the qsub scripts request 3 slots (D023 amendment 2). Outside SGE (no NSLOTS) it falls back to 2.
+    """
+    env = os.environ if env is None else env
+    return max(0, min(4, int(env.get("NSLOTS", "3")) - 1))
+
+
+def require_aug_caches(config, train_set):
+    """FileNotFoundError naming the missing directory when flip_cache / rot_cache is configured but a variant
+    cache dir it draws from is absent (they were deleted on 2026-10-31, D023)."""
+    if config.get("flip_cache") is not None:
+        variants = FLIP_VARIANTS
+    elif config.get("rot_cache") is not None:
+        variants = ROT_VARIANTS
+    else:
+        return
+    if not getattr(train_set, "tiles", None):
+        return
+    for v in variants:
+        d = cache.path_for(train_set.root, train_set.key, train_set.tiles[0], v).parents[1]
+        if not d.is_dir():
+            raise FileNotFoundError(
+                f"aug cache {d} deleted on 2026-10-31 (disk cleanup, D023); re-encode with "
+                f"`qsub -v VARIANT={v} scripts/qsub/build_cache.qsub` to use flip_cache/rot_cache")
 
 
 def pick_weights(gen, config, sig_gen=None):
@@ -136,10 +246,15 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     stay GT) and progress (Bansal 2022 Alg. 1). `parts`, if a dict, receives each term's detached share of
     the returned total.
 
-    config["aux"] = {"orient_w", "conn_w"} needs `aux` = (AuxHeads, targets from roadseg.aux.batch_targets):
-    at every weighted step t the heads read the grid tokens of the step-t state and w_t * aux_loss is added
-    (part "aux"), like the edge term (so it is scaled by 1 - alpha under progress; not in L_prog or the
-    fixed-point step).
+    config["state_noise"] = {"p", "sigma"}: after initialize, per sample with prob p the state gets
+    sigma * std(state) * N(0, 1) added (signals.noise_state, drawn from sig_gen). config["resid_focus"] =
+    {"lam"}: each weighted step i >= 1 adds lam * BCE(y_i) weighted per pixel by |sigmoid(y_{i-1}) - gt|
+    (detached, step i-1's output; part "resid_focus"), times w_i like the edge term.
+
+    config["aux"] = {"orient_w", "conn_w", optional "dir_w"} needs `aux` = (AuxHeads, targets from
+    roadseg.aux.batch_targets): at every weighted step t the heads read the grid tokens of the step-t
+    state and w_t * aux_loss is added (part "aux"), like the edge term (so it is scaled by 1 - alpha
+    under progress; not in L_prog or the fixed-point step).
 
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
@@ -150,8 +265,10 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     cfg = config or {}
     detach_y, subset = bool(cfg.get("detach_y", False)), cfg.get("answer_subset")
     prog = cfg.get("progress")
-    if (subset is not None or prog is not None) and sig_gen is None:
-        raise ValueError("answer_subset / progress draw from sig_gen; unroll_loss got sig_gen=None")
+    noise, resid = cfg.get("state_noise"), cfg.get("resid_focus")
+    if (subset is not None or prog is not None or noise is not None) and sig_gen is None:
+        raise ValueError("answer_subset / progress / state_noise draw from sig_gen; unroll_loss got "
+                         "sig_gen=None")
     if prog is not None:  # unroll terms go to a local dict, scaled by (1 - alpha) at the end
         outer, parts = parts, ({} if parts is not None else None)
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
@@ -159,13 +276,15 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     if aux_cfg is not None and aux is None:
         raise ValueError("config aux is set; unroll_loss got aux=None (needs (heads, targets))")
     state, y, total = model.initialize(f, y0), y0, 0.0
+    if noise is not None:
+        state = signals.noise_state(state, sig_gen, **noise)
     for i, w in enumerate(weights):
         y_in = y0 if feedback == "initial" else y
         if detach_y:
             y_in = y_in.detach()
         if subset is not None and i > 0:
-            y_in = signals.answer_subset(y_in, y0, sig_gen, **subset)
-        state, y = model.step(f, state, y_in)
+            y_in = signals.answer_subset(y_in, y0, sig_gen, gt=gt, **subset)
+        y_prev, (state, y) = y, model.step(f, state, y_in)
         if w:
             term = step_loss(y, gt, valid, iters, loss_w)
             _add(parts, "step", w * term)
@@ -177,9 +296,14 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                 sk = skel_w * signals.skel_recall_loss(y, gt, valid, iters)
                 _add(parts, "skel_recall", w * sk)
                 term = term + sk
+            if resid is not None and i > 0:
+                err = (torch.sigmoid(y_prev.detach().float()) - gt).abs()
+                rl = float(resid["lam"]) * masked_bce(y, gt, valid, weight=err)
+                _add(parts, "resid_focus", w * rl)
+                term = term + rl
             if aux_cfg is not None:
-                a = aux_loss(aux[0], state[:, :hw[0] * hw[1]], hw, aux[1], aux_cfg["orient_w"],
-                             aux_cfg["conn_w"])
+                a = aux_loss(aux[0], tokens_of(state)[:, :hw[0] * hw[1]], hw, aux[1], aux_cfg["orient_w"],
+                             aux_cfg["conn_w"], aux_cfg.get("dir_w", 0))
                 _add(parts, "aux", w * a)
                 term = term + a
             total = total + w * term
@@ -192,7 +316,7 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     if prog is not None:
         alpha = float(prog.get("alpha", 0.5))
         lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback,
-                           prog.get("force"))
+                           prog.get("force"), noise)
         _merge(outer, parts, 1 - alpha)
         _add(outer, "progress", alpha * lp)
         total = (1 - alpha) * total + alpha * lp
@@ -210,10 +334,12 @@ def _add(parts, name, value):
         parts[name] = parts.get(name, 0.0) + float(value.detach())
 
 
-def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None):
+def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None,
+                  state_noise=None):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
     from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only.
-    force = [n, k] skips the draw (smoke runs force the largest graph, [0, m])."""
+    force = [n, k] skips the draw (smoke runs force the largest graph, [0, m]). state_noise = {"p", "sigma"}
+    noises the initial state from `gen` (after the n, k draws)."""
     if force is not None:
         if (not isinstance(force, (list, tuple)) or len(force) != 2
                 or not (0 <= int(force[0]) < m and 1 <= int(force[1]) <= m - int(force[0]))):
@@ -225,6 +351,8 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
         k = int(torch.randint(1, m - n + 1, (1,), generator=gen))
     with torch.set_grad_enabled(torch.is_grad_enabled() and n == 0):
         state, y = model.initialize(f, y0), y0
+        if state_noise is not None:
+            state = signals.noise_state(state, gen, **state_noise)
         for _ in range(n):
             state, y = model.step(f, state, y0 if feedback == "initial" else y)
     for _ in range(k):
@@ -233,7 +361,7 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
 
 
 def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None,
-                     aux=None):
+                     aux=None, rgb=None):
     """One loader batch: input signals, y0, loss and backward (in grad_accum micro-batches).
     Returns (detached loss, K). Order: grid_flip -> feat_mask -> oof_y0 -> y0_noise -> pick_weights.
     `aux` = (AuxHeads, targets) when config["aux"] is set; a grid_flip recomputes the targets (CPU) from the
@@ -242,17 +370,29 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     With progress or grad_accum > 1, each micro-batch backpropagates (1 - alpha) * L_unroll / ga before the
     progress graph is built, then alpha * L_prog / ga: the gradient of the combined loss by linearity, with
     only one graph alive at a time. Under grad_accum the batch-level normalisation of BCE / clDice makes the
-    loss value differ from the full-batch loss (not the same gradient as ga = 1)."""
+    loss value differ from the full-batch loss (not the same gradient as ga = 1).
+
+    `rgb` [B, 3, H, W] (config v2 rgb_readout; required then, refused otherwise) gets the grid_flip element of
+    f and lab; after y0 (H0 reads the encoder features only) the model input becomes with_rgb(f, rgb)."""
     check_signals(config)
+    if (rgb is not None) != needs_rgb(config):
+        raise ValueError(f"forward_backward got rgb={'a tensor' if rgb is not None else None} but config v2 "
+                         f"rgb_readout is {needs_rgb(config)}: the model input must match the option")
     gf = config.get("grid_flip")
     if gf is not None and float(torch.rand(1, generator=sig_gen)) < float(gf.get("p", 0.5)):
-        t = int(torch.randint(1, len(signals.FLIPS), (1,), generator=sig_gen))
-        f, lab = signals.flip(f, t), signals.flip(lab, t)
+        ids = GRID_GROUPS[gf.get("group", "flip")]
+        t = int(torch.randint(1, len(ids), (1,), generator=sig_gen))  # ids[1:], identity excluded
+        f, lab = signals.dihedral(f, t), signals.dihedral(lab, t)
+        if rgb is not None:
+            rgb = signals.dihedral(rgb, t)
         if aux is not None:
-            aux = (aux[0], {k: v.to(lab.device) for k, v in batch_targets(lab).items()})
+            aux = (aux[0], {k: v.to(lab.device) for k, v in
+                            batch_targets(lab, direction=bool(config["aux"].get("dir_w", 0))).items()})
     if config.get("feat_mask") is not None:
         f = signals.mask_tokens(f, sig_gen, **config["feat_mask"])
     y0 = oof_y0(fold_heads, f, fold, lab.shape[-2:])
+    if rgb is not None:
+        f = with_rgb(f, rgb)
     gt, valid = targets(lab)
     if config.get("y0_noise") is not None:
         y0 = signals.corrupt_y0(y0, gt, sig_gen, **config["y0_noise"])
@@ -282,7 +422,7 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
         total = total + lu.detach()
         if prog is not None:
             lp = progress_loss(model, f[sl], y0[sl], gt[sl], valid[sl], iters, loss_w, int(prog.get("m", 6)),
-                               sig_gen, feedback, prog.get("force")) * (alpha / ga)
+                               sig_gen, feedback, prog.get("force"), config.get("state_noise")) * (alpha / ga)
             lp.backward()
             _add(parts, "progress", lp)
             total = total + lp.detach()
@@ -325,7 +465,17 @@ def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen,
     _atomic(run_dir / "resume.pt", lambda t: torch.save(state, t))
 
 
-def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False):
+def frozen_encode(device):
+    """Callable rgb [B, 3, H, W] on `device` -> features: the active frozen encoder (eval mode, no grad
+    params) with the cache's normalisation (active_encoder.encode)."""
+    from roadseg import active_encoder as ae  # reads $TEAM/weights; only enrich runs need it
+    enc = ae.load_encoder(device)
+    return lambda rgb: ae.encode(enc, rgb)
+
+
+def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False, encode=None):
+    """config["enrich"] set: the loader yields augmented RGB tiles (TileSet.enrich) and each batch is encoded
+    on `device` under no_grad by `encode` (default frozen_encode(device)) before forward_backward."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
@@ -339,15 +489,33 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     opt = torch.optim.AdamW(model.parameters(), lr=config["lr"], weight_decay=config["weight_decay"])
     heads, clip_params = None, model.parameters
     if config.get("aux") is not None:  # second param group of the same AdamW (same lr, schedule, decay)
-        heads = AuxHeads(model.d, conn=float(config["aux"]["conn_w"]) > 0).to(device).train()
+        heads = AuxHeads(model.d, conn=float(config["aux"]["conn_w"]) > 0,
+                         direction=float(config["aux"].get("dir_w", 0)) > 0).to(device).train()
         opt.add_param_group({"params": list(heads.parameters())})
         clip_params = lambda: [*model.parameters(), *heads.parameters()]  # noqa: E731
         if hasattr(train_set, "aux"):
             train_set.aux = True
+            train_set.aux_dir = float(config["aux"].get("dir_w", 0)) > 0
+    require_aug_caches(config, train_set)
     if config.get("flip_cache") is not None and hasattr(train_set, "flip_p"):
         train_set.flip_p = float(config["flip_cache"]["p"])
+    if config.get("rot_cache") is not None and hasattr(train_set, "rot_p"):
+        train_set.rot_p = float(config["rot_cache"]["p"])
+    if config.get("enrich") is not None:
+        if not hasattr(train_set, "enrich"):
+            raise ValueError("config enrich needs a dataset with an `enrich` attribute (TileSet) that yields "
+                             "augmented RGB tiles")
+        train_set.enrich = dict(config["enrich"])
+        encode = encode or frozen_encode(device)
+    elif encode is not None:
+        raise ValueError("fit got an encoder but config enrich is unset: the dataset yields cached features")
+    if needs_rgb(config) and config.get("enrich") is None:
+        if not hasattr(train_set, "rgb"):
+            raise ValueError("config v2 rgb_readout needs a dataset with an `rgb` attribute (TileSet) that "
+                             "yields the RGB tile")
+        train_set.rgb = True
     loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
-                                         num_workers=4, drop_last=True, generator=gen)
+                                         num_workers=loader_workers(), drop_last=True, generator=gen)
     if len(loader) == 0:
         raise ValueError(f"No full batch: {len(train_set)} tiles < batch_size={config['batch_size']} "
                          "with drop_last=True")
@@ -376,6 +544,11 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         loss = None
         for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
+            rgb = rest.pop().to(device).float() if needs_rgb(config) and encode is None else None
+            if encode is not None:  # enrich: f is the augmented RGB batch
+                rgb = f if needs_rgb(config) else None
+                with torch.no_grad():
+                    f = encode(f).float()
             aux = None
             if heads is not None:
                 if not rest:
@@ -385,7 +558,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             opt.zero_grad()
             parts = {} if step == 0 else None
             loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback, parts,
-                                       aux)
+                                       aux, rgb)
             torch.nn.utils.clip_grad_norm_(clip_params(), config["grad_clip"])
             opt.step()
             sched.step()

@@ -223,3 +223,227 @@ def test_run_perturb_sigma0_reproduces_report(tiny, tmp_path):
     assert set(res["A"]) == {"0.0", "0.5", "1.0"} and len(res["A"]["0.5"]["2"]["A_draws"]) == 2
     assert res["draw_seeds"] == [10_000, 10_001]
     assert res["A"]["1.0"]["2"]["A_mean"] != res["A"]["0.0"]["2"]["A_mean"]
+
+
+# ---- trainfit (P1) and gt_injection (P3) ---------------------------------------------------------
+
+class _Identity(torch.nn.Module):
+    """step returns its input y, so an injected y survives every later step."""
+
+    def initialize(self, f, y0):
+        return torch.zeros(f.shape[0], 1, 1, 1)
+
+    def step(self, f, state, y):
+        return state, y
+
+
+def _band_label(n=N):
+    lab = np.ones((n, n), np.uint8)
+    lab[10:14, :] = 3
+    lab[0:2, :] = 0
+    return lab
+
+
+def _staff_quality(mask, lab):
+    return summarize(image_counts(mask.astype(np.float32), lab))["quality"]
+
+
+def test_step_masks_inject_none_unchanged(tiny):
+    base, model, x = tiny
+    f, y0 = base(x)
+    plain = sd.step_masks(model, f, y0, [1, 2, 4])
+    same = sd.step_masks(model, f, y0, [1, 2, 4], inject=None)
+    assert all(torch.equal(plain[k], same[k]) for k in (1, 2, 4))
+    forced = sd.step_masks(model, f, y0, [1, 2, 4], inject={2: torch.full_like(y0, 4.0)})
+    assert torch.equal(plain[1], forced[1]) and not torch.equal(plain[2], forced[2])
+    with pytest.raises(ValueError, match="inject"):
+        sd.step_masks(model, f, y0, [1, 2], inject={3: torch.zeros_like(y0)})
+
+
+def test_gt_injection_identity_model_keeps_gt():
+    lab = _band_label()
+    f, y0 = torch.zeros(1, 5, 2, 2), torch.full((1, 1, N, N), -1.0)
+    res = sd.gt_injection_tile(_Identity(), f, y0, lab, inject_ats=[1, 2], lambdas=[1.0], ks=[1, 2, 4])
+    for j in (1, 2):
+        counts = res[(j, "lam1.0")]
+        assert sd._quality(counts["inj"]) == 1.0
+        assert set(counts) == {"inj", *[k for k in (1, 2, 4) if k >= j]}
+        for k in (k for k in (1, 2, 4) if k >= j):
+            assert sd._quality(counts[k]) == 1.0
+    assert sd._quality(res["uninjected"][4]) < 1.0, "without injection the all-background y0 scores below 1"
+
+
+def test_gt_injection_no_road_tile():
+    lab = np.ones((N, N), np.uint8)          # valid everywhere, no road pixel
+    road = torch.from_numpy(lab == 3)[None, None]
+    y = torch.randn(1, 1, N, N)
+    assert torch.equal(sd.inject_target(y, road, 1.0, 4.0), torch.full((1, 1, N, N), -4.0))
+    f, y0 = torch.zeros(1, 5, 2, 2), torch.full((1, 1, N, N), 1.0)
+    res = sd.gt_injection_tile(_Identity(), f, y0, lab, inject_ats=[1], lambdas=[1.0], ks=[1])
+    union = sd.FIELDS.index("union")
+    assert res["uninjected"][1][union] > 0, "y0 = +1 predicts road everywhere without injection"
+    assert res[(1, "lam1.0")]["inj"][union] == 0, "injected y is all background"
+
+
+def test_gt_injection_ignore_pixels_not_scored():
+    lab = _band_label()                       # rows 0-1 are label 0 (ignore)
+    ignore = lab == 0
+    pred_a = np.zeros((N, N), bool)
+    pred_a[10:14, :] = True
+    pred_b = pred_a.copy()
+    pred_b[ignore] = True                     # road predicted only inside the ignore region
+    np.testing.assert_array_equal(sd._staff_counts(pred_a, lab), sd._staff_counts(pred_b, lab))
+    f = torch.zeros(1, 5, 2, 2)
+    y0 = torch.from_numpy(np.where(pred_b, 1.0, -1.0).astype(np.float32))[None, None]
+    res = sd.gt_injection_tile(_Identity(), f, y0, lab, inject_ats=[1], lambdas=[0.0, 1.0], ks=[1])
+    # lambda 0 leaves y = y0 (road in the ignore region): counts equal those of pred_a
+    np.testing.assert_array_equal(res[(1, "lam0.0")]["inj"], sd._staff_counts(pred_a, lab))
+    # lambda 1 injects the GT with the ignore region as background: nothing there is predicted road
+    inj = sd.inject_target(y0, torch.from_numpy(lab == 3)[None, None], 1.0, 4.0)
+    assert not (inj[0, 0, :2] >= 0).any()
+
+
+def _fake_heads():
+    class Const(torch.nn.Module):
+        def __init__(self, v):
+            super().__init__()
+            self.v = v
+
+        def forward(self, f):
+            return torch.full((f.shape[0], 1, *f.shape[-2:]), self.v)
+    return [Const(1.0), Const(-1.0)]    # [head trained on fold 0, head trained on fold 1]
+
+
+@pytest.fixture
+def train_world(tmp_path, tiny, monkeypatch):
+    """A saved tiny refiner run and a recorder standing in for train.TileSet (two Train tiles)."""
+    from roadseg import data, train
+    _, model, _ = tiny
+    run = tmp_path / "run"
+    (run / "eval_dev").mkdir(parents=True)
+    weights = {k: v.contiguous() for k, v in model.state_dict().items()}
+    save_file(weights, str(run / "refiner_ema.safetensors"))
+    (run / "run.json").write_text(json.dumps({"config": {}}))
+    lab = _band_label()
+    img = tmp_path / "unused.png"
+    tiles = [data.Tile("train", "rural", "0.png", img, img, "", ""),      # fold 0
+             data.Tile("train", "urban", "64.png", img, img, "", "")]     # fold 1
+    made = {}
+
+    class FakeTileSet:
+        def __init__(self, *args, **kwargs):
+            made["args"], made["kwargs"] = args, kwargs
+
+        def __getitem__(self, i):
+            return torch.zeros(5, 2, 2), torch.from_numpy(lab), data.fold_of(tiles[i])
+
+        def __len__(self):
+            return len(tiles)
+    monkeypatch.setattr(train, "TileSet", FakeTileSet)
+    return run, tiles, lab, made
+
+
+def test_trainfit_uses_oof_y0(train_world):
+    run, tiles, lab, _ = train_world
+    res = sd.run_trainfit(run, "train", None, [1], "cpu", tiles=tiles, key="k", fold_heads=_fake_heads())
+    # fold-0 tile (rural) gets the fold-1 head (-1: no road); fold-1 tile (urban) the fold-0 head (+1)
+    want_rural = _staff_quality(np.zeros((N, N), bool), lab)
+    want_urban = _staff_quality(np.ones((N, N), bool), lab)
+    assert want_rural != want_urban
+    assert res["A"]["rural"]["0"] == pytest.approx(want_rural)
+    assert res["A"]["urban"]["0"] == pytest.approx(want_urban)
+    assert res["control"]["status"] == "not_applicable"
+    assert "oof_y0" in res["y0_source"]
+
+
+def test_trainfit_refuses_stress(train_world):
+    run, tiles, _, made = train_world
+    sd.run_trainfit(run, "train", None, [1], "cpu", tiles=tiles, key="k", fold_heads=_fake_heads())
+    kw = made["kwargs"]
+    assert kw.get("stress_root") is None and kw.get("stress_fraction") == 0.0
+    ts_args = made["args"]
+    assert len(ts_args) == 3, "tiles, key, feature_root positional; nothing else may enable augmentation"
+    assert not {"flip_p", "rot_p"} & set(kw)
+    holdout = [type(tiles[0])("holdout", "rural", "1.png", tiles[0].image, tiles[0].mask, "", "")]
+    with pytest.raises(ValueError, match="Train"):
+        sd.run_trainfit(run, "train", None, [1], "cpu", tiles=holdout, key="k", fold_heads=_fake_heads())
+
+
+@pytest.fixture
+def dev_world(tmp_path, tiny, monkeypatch):
+    from roadseg import active_encoder
+    base, model, _ = tiny
+    g = np.random.default_rng(1)
+    rows, tiles = [], []
+    for i, dom in enumerate(("rural", "urban")):
+        img = g.integers(0, 256, (128, 128, 3), dtype=np.uint8)
+        lab = np.ones((128, 128), np.uint8)
+        lab[40:60, :] = 3
+        lab[:8] = 0
+        _save(tmp_path / f"img{i}.png", img)
+        _save(tmp_path / f"lab{i}.png", lab)
+        rows.append({"id": f"{dom}/{i}", "domain": dom, "condition": "ordinary", "image": f"img{i}.png",
+                     "label": f"lab{i}.png"})
+        tiles.append((img, lab))
+    (tmp_path / "dev.json").write_text(json.dumps(rows))
+    run = tmp_path / "run"
+    (run / "eval_dev").mkdir(parents=True)
+    weights = {k: v.contiguous() for k, v in model.state_dict().items()}
+    save_file(weights, str(run / "refiner_ema.safetensors"))
+    (run / "run.json").write_text(json.dumps({"config": {}}))
+    ordinary = {}
+    for k in (1, 2):
+        total = Counts()
+        for img, lab in tiles:
+            x = torch.from_numpy(img.astype(np.float32) / 255.0).permute(2, 0, 1)[None]
+            trace, _ = predict_tensor(base, model, x, k)
+            total = total + image_counts((trace[k][0, 0] >= 0.5).astype(np.float32), lab)
+        ordinary[str(k)] = {"overall": summarize(total)}
+    total = Counts()
+    for img, lab in tiles:
+        x = torch.from_numpy(img.astype(np.float32) / 255.0).permute(2, 0, 1)[None]
+        trace, _ = predict_tensor(base, model, x, 1)
+        total = total + image_counts((trace[0][0, 0] >= 0.5).astype(np.float32), lab)
+    ordinary["0"] = {"overall": summarize(total)}
+    rep = run / "eval_dev" / "report.json"
+    rep.write_text(json.dumps({"ordinary": ordinary}))
+    monkeypatch.setattr(active_encoder, "load_baseline", lambda p, d: DemoBaseline().eval())
+    return run, tmp_path / "dev.json", rep
+
+
+def test_trainfit_dev_positive_control(dev_world, tmp_path):
+    run, manifest, rep = dev_world
+    res = sd.run_trainfit(run, "dev", None, [1, 2], "cpu", manifest=manifest)
+    assert res["control"]["status"] == "ok" and res["control"]["failures"] == []
+    assert set(res["control"]["checks"]) == {"0", "1", "2"}
+    out = tmp_path / "ok.json"
+    sd.main(["trainfit", "--run", str(run), "--split", "dev", "--ks", "1,2", "--device", "cpu",
+             "--manifest", str(manifest), "--out", str(out)])
+    assert json.loads(out.read_text())["control"]["status"] == "ok"
+    d = json.loads(rep.read_text())
+    reported = d["ordinary"]["2"]["overall"]["quality"]
+    d["ordinary"]["2"]["overall"]["quality"] = reported + 0.01     # > 0.002 tolerance
+    rep.write_text(json.dumps(d))
+    res = sd.run_trainfit(run, "dev", None, [1, 2], "cpu", manifest=manifest)
+    assert res["control"]["status"] == "MISMATCH"
+    (msg,) = res["control"]["failures"]
+    assert "K=2" in msg and f"{reported + 0.01:.4f}" in msg and f"{res['A']['overall']['2']:.4f}" in msg
+    out = tmp_path / "bad.json"
+    with pytest.raises(SystemExit) as e:
+        sd.main(["trainfit", "--run", str(run), "--split", "dev", "--ks", "1,2", "--device", "cpu",
+                 "--manifest", str(manifest), "--out", str(out)])
+    assert e.value.code == 1 and out.exists()
+    d["ordinary"]["2"]["overall"]["quality"] = reported + 0.001    # inside tolerance
+    rep.write_text(json.dumps(d))
+    assert sd.run_trainfit(run, "dev", None, [1, 2], "cpu", manifest=manifest)["control"]["status"] == "ok"
+
+
+def test_gt_injection_run_plumbing(dev_world):
+    run, manifest, _ = dev_world
+    res = sd.run_gt_injection(run, manifest, [1, 2], [0.5, 1.0], [1, 2, 4], None, "cpu")
+    cell = res["A"]["1"]["lam1.0"]
+    assert cell["injected"] == 1.0 and set(cell["k"]) == {"1", "2", "4"}
+    assert set(res["A"]["2"]) == {"lam0.5", "lam1.0", "y0scale"}
+    assert set(res["A_uninjected"]) == {"1", "2", "4"}
+    with pytest.raises(ValueError, match="holdout"):
+        sd.run_gt_injection(run, manifest.with_name("holdout.json"), [1], [1.0], [1], None, "cpu")

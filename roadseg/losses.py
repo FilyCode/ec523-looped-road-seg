@@ -12,10 +12,14 @@ def targets(labels):
     return (labels == 3).float()[:, None], (labels != 0)[:, None]
 
 
-def masked_bce(logits, gt, valid):
+def masked_bce(logits, gt, valid, weight=None):
+    """Mean BCE over valid pixels. `weight` (optional float map, broadcastable to logits) scales each pixel's
+    loss; the divisor stays the number of valid pixels, so a weight w multiplies the loss by w (it is not a
+    weighted mean)."""
     loss = F.binary_cross_entropy_with_logits(logits.float(), gt, reduction="none")
     v = valid.float()
-    return (loss * v).sum() / v.sum().clamp(min=1)
+    w = v if weight is None else v * weight
+    return (loss * w).sum() / v.sum().clamp(min=1)
 
 
 def _lovasz_grad(gt_sorted):

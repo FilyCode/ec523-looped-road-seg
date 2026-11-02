@@ -1,0 +1,26 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_fill16
+#$ -l h_rt=04:00:00
+#$ -pe omp 1
+#$ -l mem_per_core=8G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
+#$ -cwd
+# fill16.json only (no bootstrap, no strata) for the eval_dev dirs listed in $EVLIST, one per line; task
+# $SGE_TASK_ID = line N. For runs whose screen_boot step never ran but whose fill16 score a verdict needs
+# (readout arms and their pooled controls, D018/D021). Single-threaded: 1 core (D023 amendment 2).
+#   qsub -t 1-$(wc -l < $EVLIST) -v EVLIST=$EVLIST scripts/qsub/fill16.qsub
+# Artifact: <eval_dir>/fill16.json; log line FILL16_TASK_DONE <eval_dir>. An existing fill16.json is kept.
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${EVLIST:?set EVLIST}" "${SGE_TASK_ID:?submit as an array job (-t 1-N)}"
+EV=$(sed -n "${SGE_TASK_ID}p" "$EVLIST")
+echo "commit $(git rev-parse --short HEAD) task $SGE_TASK_ID eval_dir $EV cores ${NSLOTS:-?} start $(date +%s)"
+[ -s "$EV/report.json" ] || { echo "FILL16_FAIL $EV: no report.json" >&2; exit 4; }
+[ -s "$EV/fill16.json" ] || $PY scripts/screen_table.py fill16 --eval-dir "$EV" \
+  --manifest splits/manifests/dev.json --workers 1
+[ -s "$EV/fill16.json" ] || { echo "FILL16_FAIL $EV: no fill16.json" >&2; exit 5; }
+echo "FILL16_TASK_DONE $EV end $(date +%s)"

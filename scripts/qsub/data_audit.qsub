@@ -10,6 +10,7 @@
 # usage (from the repo root): qsub scripts/qsub/data_audit.qsub
 # writes team_shared/runs/data_audit/audit.json, docs/DATA_AUDIT.md and docs/MEMORY_TABLE.md (commit the two docs)
 set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 $PY scripts/data_audit.py
 $PY scripts/memory_table.py

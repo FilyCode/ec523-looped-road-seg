@@ -1,3 +1,5 @@
+Status: Archived 2026-11-02: done (screen run, D018); screening stopped by D023.
+
 # v2 screen: what adds value to the looped refiner (design, 2026-10-25)
 
 Status: DRAFT for owner approval. Training may start before approval (D009: pre-registration gates

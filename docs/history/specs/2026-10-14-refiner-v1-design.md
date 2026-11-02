@@ -1,6 +1,8 @@
+Status: Archived 2026-11-02: done (implemented as docs/history/plans/2026-10-14-refiner-v1.md).
+
 # Refiner v1 — design (through midway, Nov 2)
 
-Status: approved 2026-10-14; deviations recorded in the plan's "Spec corrections" (`docs/superpowers/plans/2026-10-14-refiner-v1.md`).
+Status: approved 2026-10-14; deviations recorded in the plan's "Spec corrections" (`docs/history/plans/2026-10-14-refiner-v1.md`).
 Next step after approval: an implementation plan (`docs/superpowers/plans/`).
 
 ## 1. Goal and success

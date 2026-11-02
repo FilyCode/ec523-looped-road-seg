@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import torch
 from baseline import DemoBaseline  # staff
@@ -238,3 +239,60 @@ def test_eval_v2_builds_from_train_run(tmp_path):
     assert rep["variant_code_sha256"] == run_eval.sha256(run_eval._bootstrap.REPO / "roadseg" / "v2.py")
     assert set(rep["ordinary"]) == {"1", "2", "4"} and 0 <= rep["score"] <= 100
     assert run_eval.DEFAULT_KS["v2"] == run_eval.DEFAULT_KS["looped"]
+
+
+def _manifest_bytes_and_images(stress_dir):
+    d = Path(stress_dir)
+    return (d / "manifest.json").read_bytes(), {p.relative_to(d / "images").as_posix(): p.read_bytes()
+                                                for p in sorted((d / "images").rglob("*.png"))}
+
+
+def test_shared_stress_equals_per_run_stress_and_is_reused(tmp_path):
+    """Same seed: the shared set and the legacy per-run set have the same manifest bytes and image bytes."""
+    ck, bl, mf = _demo_args(tmp_path)
+    shared = tmp_path / "stress_root"
+    for name, root in (("old", None), ("new1", shared), ("new2", shared)):
+        run_eval.evaluate_all(ck, bl, mf, tmp_path / name, stress_seed=1002, device="cpu", ks=(),
+                              stress_ks=(0,), loader=demo_loader, stress_root=root)
+    old = _manifest_bytes_and_images(tmp_path / "old" / "stress_data")
+    assert old[1], "legacy stress set has no images: the comparison would be vacuous"
+    assert _manifest_bytes_and_images(tmp_path / "new1" / "stress_data") == old
+    assert _manifest_bytes_and_images(tmp_path / "new2" / "stress_data") == old
+    sets = [p for p in shared.iterdir()]
+    assert len(sets) == 1 and sets[0].name.endswith("_seed1002")  # second run reused, no temp dir left
+    assert (tmp_path / "new1" / "stress_data" / "images").resolve() == (sets[0] / "images").resolve()
+    for name in ("old", "new1"):
+        assert (json.loads((tmp_path / name / "eval_stress_k0.json").read_text())
+                == json.loads((tmp_path / "old" / "eval_stress_k0.json").read_text()))
+
+
+def test_shared_stress_refuses_a_tampered_set_and_loses_a_race_cleanly(tmp_path, monkeypatch):
+    import pytest
+    _, _, mf = _demo_args(tmp_path)
+    root = tmp_path / "root"
+    final = run_eval.ensure_shared_stress(mf, 1002, root)
+    assert (final / ".sha256").read_text().strip() == run_eval.sha256(final / "manifest.json")
+    # race: another job renames its finished set into place while ours is being built
+    other = tmp_path / "other"
+    real_generate = run_eval.make_stress
+    state = {"n": 0}
+
+    def racing(manifest, out, seed):
+        state["n"] += 1
+        return real_generate(manifest, out, seed)
+    monkeypatch.setattr(run_eval, "make_stress", racing)
+    import shutil
+    shutil.copytree(final, other)
+    shutil.rmtree(final)
+    orig_rename = run_eval.os.rename
+
+    def rename_after_winner(src, dst):
+        shutil.copytree(other, dst)  # the winner got there first
+        return orig_rename(src, dst)
+    monkeypatch.setattr(run_eval.os, "rename", rename_after_winner)
+    assert run_eval.ensure_shared_stress(mf, 1002, root) == final
+    assert [p.name for p in root.iterdir()] == [final.name]  # loser's temp dir discarded
+    monkeypatch.undo()
+    (final / "manifest.json").write_text("[]")
+    with pytest.raises(ValueError, match="sha256 recorded at creation"):
+        run_eval.ensure_shared_stress(mf, 1002, root)

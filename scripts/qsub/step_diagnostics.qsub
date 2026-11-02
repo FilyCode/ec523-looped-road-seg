@@ -12,13 +12,22 @@
 #   MODE=perturb (1 L40S): z0-perturbation probe for one run.
 #     qsub -l gpus=1 -l gpu_type=L40S -pe omp 4 -l mem_per_core=6G -v MODE=perturb,RUN=v2s_kitchen_s11,OUT=$TEAM/runs/analysis_<date>/perturb_v2s_kitchen_s11.json \
 #       scripts/qsub/step_diagnostics.qsub
+#   MODE=trainfit (1 L40S): P1, staff A per K on Train (SPLIT=train) or dev (SPLIT=dev, the positive control:
+#     exit 1 if it does not reproduce report.json within 0.002). Optional KS.
+#     qsub -l gpus=1 -l gpu_type=L40S -pe omp 4 -l mem_per_core=6G -v MODE=trainfit,SPLIT=dev,RUN=v2s_k_nogate_s11,OUT=$TEAM/runs/analysis_<date>/trainfit_dev_v2s_k_nogate_s11.json \
+#       scripts/qsub/step_diagnostics.qsub
+#   MODE=gt_injection (1 L40S): P3, the GT fed back as the answer at step INJECT_AT (default 1:2:4), LAMBDAS (default 0.25:0.5:1.0).
+#     qsub -l gpus=1 -l gpu_type=L40S -pe omp 4 -l mem_per_core=6G -v MODE=gt_injection,RUN=v2s_k_nogate_s11,OUT=$TEAM/runs/analysis_<date>/gt_injection_v2s_k_nogate_s11.json \
+#       scripts/qsub/step_diagnostics.qsub
 # The -pe/-l resource flags are on the qsub line because they differ per mode (a #$ -pe here would apply to both).
-# Optional -v: LIMIT=N (first N tiles; skips the report checks), SIGMAS, DRAWS, KS.
+# Optional -v: LIMIT=N (first N tiles; skips the report checks), SIGMAS, DRAWS, KS. Lists passed through -v (RUNS,
+# KS, INJECT_AT, LAMBDAS) are colon-separated in the trainfit and gt_injection modes too (-v splits on commas).
 # A report-check mismatch writes OUT and exits 1 (no DIAG_DONE line). Last log line: DIAG_DONE <mode> <out>.
 set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 TEAM=/projectnb/ec523kb/students/phitro/team_shared
-: "${MODE:?set MODE=transitions|perturb}" "${OUT:?set OUT=<json path>}"
+: "${MODE:?set MODE=transitions|perturb|trainfit|gt_injection}" "${OUT:?set OUT=<json path>}"
 mkdir -p "$(dirname "$OUT")"
 echo "commit $(git rev-parse --short HEAD) mode $MODE out $OUT cores ${NSLOTS:-?}"
 LIM=()
@@ -32,7 +41,16 @@ case "$MODE" in
     : "${RUN:?set RUN=<run name under $TEAM/runs>}"
     $PY scripts/step_diagnostics.py perturb --run "$TEAM/runs/$RUN" --out "$OUT" --device cuda \
       --sigmas "${SIGMAS:-0.25,0.5,1.0}" --draws "${DRAWS:-3}" --ks "${KS:-1,2,4,8}" ${LIM[@]+"${LIM[@]}"} ;;
-  *) echo "MODE must be transitions or perturb, got $MODE" >&2; exit 2 ;;
+  trainfit)
+    : "${RUN:?set RUN=<run name under $TEAM/runs>}" "${SPLIT:?set SPLIT=train|dev}"
+    $PY scripts/step_diagnostics.py trainfit --run "$TEAM/runs/$RUN" --split "$SPLIT" --out "$OUT" --device cuda \
+      --ks "$(echo "${KS:-1:2:4:8}" | tr : ,)" ${LIM[@]+"${LIM[@]}"} ;;
+  gt_injection)
+    : "${RUN:?set RUN=<run name under $TEAM/runs>}"
+    $PY scripts/step_diagnostics.py gt_injection --run "$TEAM/runs/$RUN" --out "$OUT" --device cuda \
+      --inject-at "$(echo "${INJECT_AT:-1:2:4}" | tr : ,)" --lambdas "$(echo "${LAMBDAS:-0.25:0.5:1.0}" | tr : ,)" \
+      --ks "$(echo "${KS:-1:2:4:8}" | tr : ,)" ${LIM[@]+"${LIM[@]}"} ;;
+  *) echo "MODE must be transitions, perturb, trainfit or gt_injection, got $MODE" >&2; exit 2 ;;
 esac
 [ -s "$OUT" ] || { echo "DIAG_FAIL: $OUT missing or empty" >&2; exit 5; }
 echo "DIAG_DONE $MODE $OUT"

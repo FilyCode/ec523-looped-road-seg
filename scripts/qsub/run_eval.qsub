@@ -2,7 +2,7 @@
 #$ -P ec523kb
 #$ -N rs_eval
 #$ -l h_rt=04:00:00
-#$ -pe omp 8
+#$ -pe omp 3
 #$ -l gpus=1
 #$ -l gpu_type=L40S
 #$ -j y
@@ -10,7 +10,7 @@
 #$ -cwd
 # usage (dev):     qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>[,KEEP=0:1:4][,TRAIN_RUN=<train run.json>] scripts/qsub/run_eval.qsub
 # usage (holdout): qsub -v CKPT=<refiner.safetensors>,OUT=<new out dir>,MANIFEST=splits/manifests/holdout.json,ALLOW_HOLDOUT=1,TRAIN_RUN=<train run.json> scripts/qsub/run_eval.qsub
-# optional: KEEP (colon list of K whose probabilities stay on disk, default 0:1:4),
+# optional: KEEP (colon list of K whose probabilities stay on disk, default none: about 4.7 GB per K on dev; D023 amendment),
 #           BASELINE (baseline file passed as --baseline; default: the active encoder's baseline, e.g. a second head),
 #           MANIFEST (default splits/manifests/dev.json), TRAIN_RUN (default none), ALLOW_HOLDOUT=1 passes --allow-holdout,
 #           ABLATION (staff --ablation for every run: none|reset-state|no-mask-feedback, default none; score is null unless none)
@@ -19,6 +19,7 @@
 #           VARIANT (looped|submission|untied|avgpool|v2, default looped = refiner v1; submission = the untouched staff loader, cli/submission build_refiner, the hand-in model; v2 requires TRAIN_RUN, its config builds the model; untied = control C, 4 untied cores, K 0,1,2,4; avgpool = E1 control; neither is a submission)
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 : "${CKPT:?set CKPT}" "${OUT:?set OUT}"
 EXTRA=()
@@ -29,4 +30,4 @@ if [ "${KS:-}" = none ]; then EXTRA+=(--ks ""); elif [ -n "${KS:-}" ]; then EXTR
 [ "${ALLOW_HOLDOUT:-0}" = "1" ] && EXTRA+=(--allow-holdout)
 $PY scripts/run_eval.py --checkpoint "$CKPT" \
   --manifest "${MANIFEST:-splits/manifests/dev.json}" --out "$OUT" --device cuda \
-  --keep-probs "$(echo "${KEEP:-0:1:4}" | tr : ,)" --ablation "${ABLATION:-none}" --variant "${VARIANT:-looped}" ${EXTRA[@]+"${EXTRA[@]}"}   # --baseline defaults to active_encoder.BASELINE_FILE unless BASELINE is set
+  --keep-probs "$(echo "${KEEP:-}" | tr : ,)" --ablation "${ABLATION:-none}" --variant "${VARIANT:-looped}" ${EXTRA[@]+"${EXTRA[@]}"}   # --baseline defaults to active_encoder.BASELINE_FILE unless BASELINE is set

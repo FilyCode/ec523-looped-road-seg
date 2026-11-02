@@ -1,0 +1,84 @@
+# Staff answers and handout rules (as of 2026-11-01)
+
+Where every answer we have from course staff lives, with what it changes for us. Newest first. The handout is
+`handout/project_a.pdf` (source `handout/project_a.tex`; same text as the "Lec6_project_a.pdf" the team has).
+
+## 2026-11-02: professor, all labelled data
+
+Owner asked the professor (2026-11-02): the data is only grouped into training and validation; we may use all of
+it and split it however we want. This replaces the handout reading of L359 ("fit on training, choose on
+development") recorded below. Owner choice (2026-11-02): the quick screen keeps using dev; the final 2-3
+candidates are compared by 5-fold cross-validation over all 4191 labelled tiles, with folds built from abutment
+neighbourhoods (no fold tests on a neighbour of its training tiles), semi-random and balanced by domain
+(urban/rural) and optionally by appearance cluster; the final model trains on all labelled data with the full
+input enrichment. No untouched test set remains for the final model; its estimate is the cross-validation score.
+Plan: `docs/superpowers/plans/2026-11-02-wave4.md` T10.
+
+Also 2026-11-01 Piazza "FAQs on coding submission" (already acted on for the midway): hardware one 48 GB GPU,
+32 GB RAM, 16 cores; asserts on intermediate results; output folders named by refine round (`docs/MIDWAY_HANDIN.md`).
+
+## 2026-11-01: TA reply to our email
+
+Our email (sent by Philipp, 2026-11-01; draft history in `$TEAM/staff_question_2026-11-01.md`) asked four things.
+TA reply, verbatim:
+
+> 1. You should also submit your own encoder, or in the script you should show how to download (please check
+> piazza announcements as other teams also asked about this). We are using a 48GB GPU so make sure your encoding
+> can run on it. You can report the H0 parameters, but we will not judge your performance with that.
+> 2. You can pass images to your refiners. Image is also another sort of feature. The idea makes sense and may
+> improve substantially on your performance.
+> 3. You may count your steps. As I introduced in the project pitch day, you may save whatever you want and pass
+> to the next round.
+> 4. You can do this clean-up. Usually we call it post-processing and yes they are quite important.
+
+| Question | Answer | What it changes |
+|---|---|---|
+| Own encoder + own H0: how scored? | Hand in the encoder or a download script; must run on a 48 GB GPU; H0 parameters are reported, not judged | Our DINOv2 + H0 path is eligible. K=0 returns our y0. Encoder A/B (spec W3) and a better H0 (W2) can ship |
+| Full-resolution RGB into the refiner? | Allowed ("image is also another sort of feature") | RGB edge branch is open; top new lever for Boundary IoU (`IMPROVEMENT_IDEAS.md` theme F) |
+| Step count in the state z? | Allowed ("save whatever you want and pass to the next round") | A step counter in z is legal; the runner still never passes total K |
+| Fixed clean-up of the mask? | Allowed, "post-processing ... quite important" | Spec N3 (specks, holes, gaps) can ship |
+
+Not asked (dropped because the handout answers them, see below): test-time augmentation, threshold, ensembles,
+Train + Val. Training on all labelled data / cross-validation: answered yes by the professor on 2026-11-02 (section above).
+Not asked yet: encoder fine-tuning (LoRA), DINOv3 licence, multi-layer features.
+
+## 2026-11-01: Piazza, "Midway Submissions" (Weicheng Dai) and follow-ups
+
+- Midway Submission (code + checkpoint) and Midway Report are both on Gradescope; due Nov 2, no extension; group
+  submission allowed (members can be added later). Staff run the code and publish a leaderboard.
+- Code: an inference Python script/CLI that processes a whole folder or a single image and writes the results;
+  thorough comments/docs so staff can run it; a conda yml or pip requirements file for a custom environment.
+- Output: only the masks are required: **1 = road, 0 = non-road**, same height and width as the input; PNG or
+  .npy both accepted. Probabilities, run.json and similar are optional and discarded.
+- Encoder weights: upload them, or have the script download the checkpoint. GPU limit 48 GB. Suggested order:
+  1. encode everything, 2. release the encoder, 3. run the segmentation. No hard time limit, but must be
+  reasonable (1 hour per image is not).
+- The staff `cli/` folder is a reference only; any documented inference script is fine. No metric code needed.
+- Report: syllabus template; current method and intended future ideas (staff stressed the future ideas).
+
+Our hand-in: `docs/MIDWAY_HANDIN.md`.
+
+## 2026-11-01: handout re-read against our design
+
+Rules that answer questions we had (line numbers in `handout/project_a.tex`):
+
+| Topic | Handout | Consequence |
+|---|---|---|
+| Test-time flip/rotation averaging | `step` must "call the same core once" (L381); hooks count core calls (L410) | Spec N2 TTA dropped |
+| Mask threshold | "The threshold is always 0.5" (L219); evaluation thresholds at p >= 0.5 (L387) | Spec N2 threshold sweep dropped |
+| Ensembles | one checkpoint, one shared `model.core`; independent cores not allowed (L169, L379) | Seed ensemble dropped |
+| Train + dev for the final | "Fit model weights on training data and choose settings/checkpoints on development data" (L359) | Spec W4 stays Train-only unless staff say otherwise |
+| Caps | 5M core / 10M total trainable parameters, 32 GiB training peak, "proposed, pending a staff pilot" (L208) | k_final: core 1.50M, refiner 1.75M, H0 1.03M, peak 24.9 GiB; w3_big core 5.55M was over |
+| Required comparisons | K curve, state reset, y0 feedback, retrained no-feedback, one-step and untied controls, one ablation, failures, 3 seeds or bootstrap (L401-405) | Run on v1 only so far; re-run on the final model (KL-100 port) |
+
+Model contract check (2026-11-01, `roadseg/v2.py:V2Refiner.step`, `cli/submission/refiner.py`): image tokens
+`fproj(f)`, answer tokens `ytok(unshuffle(tanh(y/4)))` before attention, memory z = grid tokens + 4 learned global
+tokens carried between steps, additive fusion, one core call per step, residual logit update
+y + 4 tanh(delta/4), no K or step index: all as the handout's Section 3 requires.
+
+## Earlier
+
+- 2026-10-16, professor in writing: pretrained encoders from anywhere are allowed; the staff baseline encoder
+  is optional (D002).
+- 2026-10-14, professor in person: "the decoder we give is a baseline and very simple and you can and should
+  have your own".

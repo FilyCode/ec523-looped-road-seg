@@ -12,6 +12,7 @@
 # usage: qsub -v CKPT=<refiner.safetensors>,OUT=<existing run_eval out dir with inputs/> [,BASE=<baseline>] scripts/qsub/run_ablations.qsub
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 : "${CKPT:?set CKPT}" "${OUT:?set OUT}"
 BASE=${BASE:-$($PY -c "import sys;sys.path[:0]=['.'];from roadseg import active_encoder as a;print(a.BASELINE_FILE)")}

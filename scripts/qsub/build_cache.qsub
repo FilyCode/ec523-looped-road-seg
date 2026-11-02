@@ -10,10 +10,11 @@
 #$ -cwd
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 $PY env/check_env.py
 $PY scripts/save_encoder.py   # skips if active_encoder.ENCODER_FILE exists
-if [ -n "${VARIANT:-}" ]; then   # qsub -v VARIANT=aug_hflip|aug_vflip: only that Train-split cache
+if [ -n "${VARIANT:-}" ]; then   # qsub -v VARIANT=aug_hflip|aug_vflip|aug_rot90|aug_rot180|aug_rot270: only that Train-split cache
     $PY scripts/build_cache.py --variant "$VARIANT" ${LIMIT:+--limit $LIMIT}
 else
     $PY scripts/build_cache.py --variant clean ${LIMIT:+--limit $LIMIT}

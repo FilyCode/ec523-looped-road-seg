@@ -1,10 +1,13 @@
-"""Training-only signals for the v2 screen (spec docs/superpowers/specs/2026-10-25-v2-screen-design.md).
+"""Training-only signals for the v2 screen (spec docs/history/specs/2026-10-25-v2-screen-design.md).
 
 Every random function takes an explicit `torch.Generator` (train.fit passes `sig_gen`, never the main
 generator, so the data order of every arm equals v1's). Draws are made on the CPU generator; masks are
 built on the input's device.
 """
+import numpy as np
 import torch
+from scipy import ndimage
+from skimage.morphology import skeletonize
 from torch.nn import functional as F
 
 from roadseg.losses import _soft_skel
@@ -82,14 +85,68 @@ def corrupt_y0(y0, gt, gen, p=0.5, erase=(0, 4), erase_px=(32, 128), blobs=(0, 3
     return out
 
 
-def answer_subset(y, y0, gen, pmax=0.5, block=16):
-    """Per sample, replace a fraction p ~ U(0, pmax) of the block x block tiles of y by y0."""
+def answer_subset(y, y0, gen, pmax=0.5, block=16, mode="block", gt=None):
+    """Per sample, reset part of the answer y to y0, a fraction p ~ U(0, pmax) of it.
+
+    mode "block" (default): p of the block x block tiles of y, chosen at random.
+    mode "road" (needs gt [B,1,H,W], road = gt > 0.5): p of the GT road, in whole pieces. The road skeleton
+    (at 1/4 resolution, 4x4 max-pooled road) is cut at its junction pixels (>= 3 skeleton neighbours) into
+    pieces; pieces are taken in random order, skipping any that would push the taken skeleton length over
+    p * total, and every pooled road pixel whose nearest skeleton pixel is in a taken piece is reset (so a
+    piece comes with its road width). Only pixels in 4x4 blocks containing road are touched; a tile without
+    road is left alone. Draws: one rand(B) for p, then one randperm per sample with a skeleton."""
+    if mode not in ANSWER_MODES:
+        raise ValueError(f"answer_subset mode must be one of {ANSWER_MODES}, got {mode!r}")
     b, _, h, w = y.shape
+    if mode == "road":
+        if gt is None:
+            raise ValueError("answer_subset mode 'road' needs gt")
+        p = torch.rand(b, generator=gen) * pmax
+        pick = torch.stack([_road_pieces(gt[i, 0] > 0.5, float(p[i]), gen) for i in range(b)])[:, None]
+        return torch.where(pick.to(y.device), y0, y)
     nh, nw = -(-h // block), -(-w // block)
     p = torch.rand(b, 1, 1, 1, generator=gen) * pmax
     pick = torch.rand(b, 1, nh, nw, generator=gen) < p
     pick = pick.repeat_interleave(block, -2).repeat_interleave(block, -1)[..., :h, :w].to(y.device)
     return torch.where(pick, y0, y)
+
+
+ANSWER_MODES = ("block", "road")
+ROAD_SCALE = 4
+
+
+def _road_pieces(road, frac, gen):
+    """road [H, W] bool tensor -> CPU bool [H, W]: the road pieces chosen by answer_subset mode "road"."""
+    h, w = road.shape
+    out = np.zeros((h, w), bool)
+    pooled = road.cpu().numpy().reshape(h // ROAD_SCALE, ROAD_SCALE, w // ROAD_SCALE, ROAD_SCALE).any((1, 3))
+    skel = skeletonize(pooled)
+    if not skel.any():
+        return torch.from_numpy(out)
+    nbrs = ndimage.convolve(skel.astype(np.int8), np.ones((3, 3), np.int8), mode="constant") - 1
+    pieces, n = ndimage.label(skel & (nbrs < 3), np.ones((3, 3), int))
+    sizes = np.bincount(pieces.ravel(), minlength=n + 1)
+    budget, taken, used = frac * skel.sum(), [], 0
+    for k in torch.randperm(n, generator=gen).tolist():
+        if used + sizes[k + 1] <= budget:
+            used += sizes[k + 1]
+            taken.append(k + 1)
+    if not taken:
+        return torch.from_numpy(out)
+    _, (iy, ix) = ndimage.distance_transform_edt(~skel, return_indices=True)
+    sel = pooled & np.isin(pieces[iy, ix], taken)
+    return torch.from_numpy(sel.repeat(ROAD_SCALE, 0).repeat(ROAD_SCALE, 1))
+
+
+def noise_state(state, gen, p, sigma):
+    """Recurrent-state noise (Anil et al. 2022): per sample with prob p, state + sigma * std(state) * N(0, 1),
+    std over that sample's whole [n, d] state (detached). Draws rand(B) then randn(state.shape) from `gen`
+    whatever p is, so the stream position does not depend on which samples were chosen."""
+    pick = torch.rand(state.shape[0], generator=gen) < p
+    eps = torch.randn(state.shape, generator=gen)
+    scale = sigma * state.detach().flatten(1).std(1)
+    noise = eps.to(state.device, state.dtype) * scale.view(-1, 1, 1)
+    return torch.where(pick.to(state.device).view(-1, 1, 1), state + noise, state)
 
 
 _SOBEL_X = torch.tensor([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]])
@@ -117,6 +174,35 @@ def skel_recall_loss(logits, gt, valid, iters):
     p = F.avg_pool2d(torch.sigmoid(logits.float()) * v, 2)
     s = _soft_skel(F.avg_pool2d(gt * v, 2), iters)
     return 1 - (p * s).sum() / s.sum().clamp(min=1)
+
+
+# Dihedral group D4 of the square, on the last two dims (H, W). Ids 0-2 are exactly FLIPS, so
+# dihedral(x, t) == flip(x, t) for t in FLIPS. Rotations are counter-clockwise as the image is displayed
+# (row 0 on top), i.e. torch.rot90(x, k, (-2, -1)); the other elements are the matrix transforms below.
+#   0 identity   1 hflip   2 vflip   3 rot90 ccw   4 rot180   5 rot270 ccw (= 90 cw)
+#   6 transpose (x[..., i, j] -> out[..., j, i])   7 anti-transpose (reflection in the anti-diagonal)
+DIHEDRAL = tuple(range(8))
+_INVERSE = {3: 5, 5: 3}  # every other element (identity, flips, rot180, both transposes) is an involution
+
+
+def dihedral_inverse(t):
+    """The id u with dihedral(dihedral(x, t), u) == x."""
+    if t not in DIHEDRAL:
+        raise ValueError(f"dihedral t must be one of {DIHEDRAL}, got {t!r}")
+    return _INVERSE.get(t, t)
+
+
+def dihedral(x, t):
+    """Apply element t in DIHEDRAL to the last two dims of x (rotations/transposes swap H and W)."""
+    if t not in DIHEDRAL:
+        raise ValueError(f"dihedral t must be one of {DIHEDRAL}, got {t!r}")
+    if t in FLIPS:
+        return flip(x, t)
+    if t in (3, 4, 5):
+        return torch.rot90(x, t - 2, (-2, -1))
+    if t == 6:
+        return x.transpose(-1, -2)
+    return x.flip(-1, -2).transpose(-1, -2)  # 7: out[i, j] = x[H-1-j, W-1-i]
 
 
 def flip(x, t):

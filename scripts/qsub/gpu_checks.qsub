@@ -11,6 +11,7 @@
 #$ -cwd
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 # Needs BASELINE_FILE and h0_fold{0,1} (Task 5) and the clean feature cache. Read every CHECK line;
 # a missing line counts as FAIL. Result: team_shared/runs/gpu_checks/result.json

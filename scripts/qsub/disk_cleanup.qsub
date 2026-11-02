@@ -1,0 +1,19 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_cleanup
+#$ -l h_rt=04:00:00
+#$ -pe omp 1
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# CPU job. Dry run unless APPLY=1 (D023). From the repo root:
+#   qsub scripts/qsub/disk_cleanup.qsub                          # dry run: table + $TEAM/cleanup_candidates_<date>.tsv
+#   qsub -v APPLY=1 scripts/qsub/disk_cleanup.qsub               # deletes / packs, writes $TEAM/cleanup_log_<date>.tsv
+# optional: ONLY (comma list of stress_images,aug_caches,resume_state,smoke_heavy,pred_pack; default all),
+#           MAKE_SHARED=1 (create the shared dev stress set first; stress_images needs it).
+# aug_caches is refused while an rs_screen* job of yours is queued/running. Restore packed masks with
+#   $PY scripts/disk_cleanup.py unpack <run dir>
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+$PY scripts/disk_cleanup.py ${ONLY:+--only "$ONLY"} ${MAKE_SHARED:+--make-shared-stress} ${APPLY:+--apply}

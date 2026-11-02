@@ -248,3 +248,64 @@ def test_param_caps():
     m = build_v2(C, {"d": 256, "depth": 6, "n_global": 16}, {"readout": "convex"})
     core, total = _count(m.core), _count(m)
     assert core <= 5e6 and total <= 1e7, (core, total)
+
+
+def test_smooth_k5_is_zero_init_identity():
+    torch.manual_seed(0)
+    m = build_v2(C, {}, {"smooth": True, "smooth_k": 5}).eval()
+    assert m.smooth.weight.shape == (1, 1, 5, 5) and not m.smooth.weight.any() and not m.smooth.bias.any()
+    base = V2Refiner(C).eval()
+    _liven(base)
+    shared = {k: v for k, v in base.state_dict().items() if not k.startswith("smooth")}
+    m.load_state_dict(shared, strict=False)
+    f, y0 = _inputs()
+    with torch.no_grad():
+        for (za, ya), (zb, yb) in zip(_run(m, f, y0, 2), _run(base, f, y0, 2), strict=True):
+            assert torch.equal(za, zb) and torch.equal(ya, yb)
+    assert build_v2(C, {}, {"smooth": True}).smooth.weight.shape == (1, 1, 3, 3)
+
+
+@pytest.mark.parametrize("bad", [{"smooth_k": 5},
+                                 {"smooth": True, "smooth_k": 4},
+                                 {"smooth": True, "smooth_k": True}, {"ytok": "bogus"}])
+def test_new_option_values_rejected(bad):
+    with pytest.raises(ValueError):
+        V2Options.from_dict(bad)
+    assert V2Options.from_dict({"smooth": True, "smooth_k": 5, "ytok": "skel"}).ytok == "skel"
+
+
+def test_ytok_skel_shapes_and_param_count():
+    plain, skel = build_v2(C, {}, {}), build_v2(C, {}, {"ytok": "skel"})
+    assert skel.ytok.in_features == 512 and plain.ytok.in_features == 256
+    assert _count(skel) - _count(plain) == 256 * skel.ytok.out_features
+    assert set(skel.state_dict()) == set(plain.state_dict())
+
+
+def test_ytok_skel_feeds_skeleton_and_is_deterministic():
+    torch.manual_seed(0)
+    m = build_v2(C, {}, {"ytok": "skel"}).eval()
+    _, y0 = _inputs()
+    y0 = torch.full_like(y0, -6)
+    y0[..., 20:44, 28:36] = 6  # a vertical bar: skeleton is non-zero somewhere
+    with torch.no_grad():
+        a = m._answer_input(y0)
+        assert a.shape == (1, 16, 512) and torch.equal(a, m._answer_input(y0))
+        assert torch.equal(a[..., :256], m.unshuffle(torch.tanh(y0 / 4)).flatten(2).transpose(1, 2))
+        assert a[..., 256:].abs().sum() > 0  # skeleton channels are live
+        assert not a[..., 256:].isnan().any()
+
+
+def test_ytok_skel_prefix_consistency_and_gradient():
+    torch.manual_seed(0)
+    m = build_v2(C, {}, {"ytok": "skel"}).eval()
+    _liven(m)
+    f, y0 = _inputs()
+    with torch.no_grad():
+        k4, k2, k1 = _run(m, f, y0, 4), _run(m, f, y0, 2), _run(m, f, y0, 1)
+    for (za, ya), (zb, yb) in zip(k4[:2], k2, strict=True):
+        assert torch.equal(za, zb) and torch.equal(ya, yb)
+    assert torch.equal(k4[0][1], k1[0][1]) and not torch.equal(k4[3][1], k4[1][1])
+    m.train()
+    (_, _), (_, y2) = _run(m, f, y0, 2)
+    y2.square().mean().backward()
+    assert m.ytok.weight.grad[:, 256:].abs().sum() > 0  # gradient reaches the skeleton half of the tokeniser
