@@ -248,6 +248,9 @@ def build_wave4(ref):
         "w4s_ref": ("short_control", short({})),
         "w4s_placebo_draw": ("short_control", short({"placebo_draw": True})),
         "w4s_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
+        # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
+        "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
+        "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

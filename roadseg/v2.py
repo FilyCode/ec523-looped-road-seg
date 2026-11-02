@@ -19,6 +19,8 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
 - axial: one block (`axial_block`) uses row then column attention over full grid lines instead of windows.
 - cap: y <- y + cap * tanh(delta / cap).
 - placebo_param: one unused zero parameter; draws one random number first, so the init stream shifts.
+- rgb_readout: the full-res RGB guides the logit update (`RGBGuide`, cli/submission/v2.py); features must be
+  `with_rgb(f, rgb)` (encoder C + 3 stride^2 channels) and z becomes a `LoopState` (tokens, guide).
 
 The staff contract holds: every per-step layer used inside the loop that is not a readout or gate lives in
 `self.core`, which is called exactly once per step; no step index, no K, no randomness. The submission's
@@ -30,7 +32,7 @@ from dataclasses import dataclass, fields
 
 import torch
 from submission.refiner import Core, LoopRefiner, _attend
-from submission.v2 import MixFFN, zero_conv
+from submission.v2 import LoopExtras, MixFFN, zero_conv
 from submission.v2 import V2Block as _SubmissionBlock
 from submission.v2 import grid as _grid
 from torch import nn
@@ -42,7 +44,7 @@ _CHOICES = {"state": ("carry", "none"), "readout": ("linear", "icnr", "convex", 
             "ffn": ("mlp", "mixffn"), "local": ("none", "dw7", "strip"), "ytok": ("plain", "skel"),
             "smooth_k": (3, 5)}
 _SKEL_ITERS = 3  # pooled pixels: skeletonises strokes up to ~7 pooled (14 full-res) px wide
-_BOOLS = ("gate", "smooth", "axial", "placebo_param")
+_BOOLS = ("gate", "smooth", "axial", "placebo_param", "rgb_readout")
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,7 @@ class V2Options:
     placebo_param: bool = False
     smooth_k: int = 3
     ytok: str = "plain"
+    rgb_readout: bool = False
 
     def __post_init__(self):
         for k, allowed in _CHOICES.items():
@@ -185,7 +188,7 @@ class _TwoStageReadout(nn.Module):
         return self.ps2(self.conv(self.ps1(_grid(self.lin(c), c.shape[1], (h, w)))))
 
 
-class V2Refiner(LoopRefiner):
+class V2Refiner(LoopExtras, LoopRefiner):
     def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
                  opts=V2Options()):  # noqa: B008  (frozen dataclass: immutable default)
         if opts.placebo_param:
@@ -213,6 +216,7 @@ class V2Refiner(LoopRefiner):
         self.smooth = None
         if opts.smooth:
             self.smooth = zero_conv(opts.smooth_k)
+        self._init_extras(feature_channels, opts.rgb_readout)
 
     def _decode(self, c, h, w):
         if isinstance(self.readout, nn.Linear):
@@ -230,6 +234,7 @@ class V2Refiner(LoopRefiner):
 
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
+        state, guide = self._open(state)
         h, w = features.shape[-2:]
         n, ng = h * w, self.global_tokens.shape[0]
         if state.shape[1] != n + ng:
@@ -245,9 +250,10 @@ class V2Refiner(LoopRefiner):
         delta = self._decode(c[:, :n], h, w)
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
+        delta = self._rgb_update(delta, guide)
         cap = self.opts.cap
         y = previous_logits + cap * torch.tanh(delta / cap)
-        return z, y
+        return self._close(z, guide), y
 
 
 def build_v2(feature_channels, model: dict, opts: dict) -> V2Refiner:

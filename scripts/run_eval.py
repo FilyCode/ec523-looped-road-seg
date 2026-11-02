@@ -37,6 +37,11 @@ and "variant_code_sha256" (the run.json source hash does not cover roadseg/varia
 --variant v2 evaluates a roadseg/v2.py arm (looped K list): the architecture options are read from the
 config in the --train-run run.json (required; ValueError before any directory is created); report.json
 records "v2_options", "variant_note" and "variant_code_sha256" (sha256 of roadseg/v2.py).
+
+RGB readout (v2 option rgb_readout, or RECIPE["v2"]["rgb_readout"] for --variant submission): the baseline
+loader is wrapped in cli/submission/v2.py RGBFeatures, so the staff runner's features carry the RGB tile as
+3 * 16^2 extra channels (report.json "rgb_features": true). The checkpoint check is unchanged: fproj reads the
+encoder channels only.
 """
 import argparse
 import json
@@ -55,8 +60,9 @@ from evaluate import evaluate  # staff
 from make_stress import generate as make_stress  # staff
 from safetensors import safe_open
 from score import combine  # staff
-from submission.model import build_refiner
+from submission.model import RECIPE, build_refiner
 from submission.refiner import LoopRefiner
+from submission.v2 import RGBFeatures
 
 from roadseg import active_encoder, unrolled
 from roadseg.paths import DEV_STRESS_SEED, TEAM, assert_not_staff_seed
@@ -188,6 +194,12 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
     if "holdout" in Path(manifest).name and not allow_holdout:
         raise ValueError("Holdout is opened only for midway/final numbers: pass --allow-holdout")
     loader = loader or active_encoder.load_baseline
+    rgb = bool({"v2": v2_cfg.get("v2", {}), "submission": RECIPE["v2"]}.get(variant, {}).get("rgb_readout"))
+    if rgb:
+        inner = loader
+
+        def loader(path, device):
+            return RGBFeatures(inner(path, device))
     out = Path(out_dir)
     ckpt_sha, base_sha = sha256(checkpoint), sha256(baseline_file)
     check_checkpoint(checkpoint, variant, build)
@@ -203,7 +215,7 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
               "baseline": str(baseline_file), "baseline_sha256": base_sha,
               "encoder_code_sha256": _encoder_code_hash(), **git_state(), "train_run": train_run,
               "manifest": str(manifest), "stress_seed": stress_seed, "ablation": ablation,
-              "variant": variant, "ordinary": {}, "stress_by_k": {}, "runs": {}}
+              "variant": variant, "rgb_features": rgb, "ordinary": {}, "stress_by_k": {}, "runs": {}}
     if variant == "untied":
         report["variant_note"] = ("control C, not a submission: 4 untied cores (roadseg/unrolled.py), run "
                                   "through the staff runner with predict.build_refiner replaced; "

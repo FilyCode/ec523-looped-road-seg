@@ -10,8 +10,21 @@ Every new output layer is zero-init, so an untrained v2 block / smoother is the 
 else (tokeniser, context, global tokens, attention, readout, y <- y + 4 tanh(delta / 4)) is `LoopRefiner`:
 the shared `self.core` runs once per step, with no step index, no K and no randomness.
 
+RGB readout (option rgb_readout, wave 4 T5; RGB as a feature is allowed, docs/STAFF_ANSWERS.md 2026-11-01):
+the adapter `RGBFeatures` appends PixelUnshuffle(stride)(rgb) to the encoder features, so the runner's
+`features` stays one tensor [B, C + 3 stride^2, h, w] (it calls features.clone()) and the RGB is exact (a
+permutation). `feature_channels` keeps meaning the encoder channels C. `initialize` runs `RGBGuide.stem`
+once on the full-res RGB and carries the guide g [B,16,H,W] in z (`LoopState`), so its activations are
+stored once per unroll, not once per step; each step adds Conv3x3(g * delta) (no bias, zero-init) to the
+update delta: a learned RGB-guided, spatially varying 3x3 filter of delta (Deep Guided Filter: guidance
+learned). It is zero wherever delta is zero, so the RGB never writes logits on its own (no segmentation
+bypass), and an untrained option returns today's logits. RGB never becomes a token: the core does not see
+it.
+
 roadseg/v2.py (the ablation screen) imports these classes, so the screen's arms and this file share one copy.
 """
+from typing import NamedTuple
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -101,18 +114,113 @@ class V2Core(Core):
         self.norm = nn.LayerNorm(d)
 
 
-class V2Refiner(LoopRefiner):
-    """`LoopRefiner` with a `V2Core` (if ffn or local is set) and the optional smoother; v1 `initialize`."""
+def with_rgb(features, rgb):
+    """features [B,C,h,w], rgb [B,3,s*h,s*w] -> [B, C + 3 s^2, h, w]: rgb PixelUnshuffled onto the grid."""
+    s = rgb.shape[-1] // features.shape[-1]
+    if s < 1 or tuple(rgb.shape[-2:]) != (s * features.shape[-2], s * features.shape[-1]):
+        raise ValueError(f"rgb {tuple(rgb.shape[-2:])} is not an integer multiple of the feature grid "
+                         f"{tuple(features.shape[-2:])}")
+    return torch.cat([features, F.pixel_unshuffle(rgb.to(features.dtype), s)], 1)
+
+
+class RGBFeatures(nn.Module):
+    """Baseline adapter wrapper for rgb_readout: forward(rgb) -> (with_rgb(features, rgb), logits).
+    feature_channels stays the wrapped encoder's C (what fproj reads); the 3 stride^2 RGB channels follow."""
+
+    def __init__(self, base):
+        super().__init__()
+        self.base, self.feature_channels = base, base.feature_channels
+
+    def forward(self, rgb):
+        features, logits = self.base(rgb)
+        return with_rgb(features, rgb), logits
+
+
+class RGBGuide(nn.Module):
+    """stem: Conv3x3(3,16), GELU, Conv3x3(16,16) on the full-res RGB (once per image, in initialize).
+    forward(delta, guide) = Conv3x3(16,1, no bias, zero-init)(guide * delta)."""
+
+    def __init__(self, ch=16):
+        super().__init__()
+        self.stem = nn.Sequential(nn.Conv2d(3, ch, 3, padding=1), nn.GELU(), nn.Conv2d(ch, ch, 3, padding=1))
+        self.mix = nn.Conv2d(ch, 1, 3, padding=1, bias=False)
+        nn.init.zeros_(self.mix.weight)
+
+    def forward(self, delta, guide):
+        return self.mix(guide * delta)
+
+
+class LoopState(NamedTuple):
+    """z when rgb_readout is on: grid + global tokens [B,N+G,d] and the RGB guide [B,16,H,W]."""
+    tokens: torch.Tensor
+    guide: torch.Tensor | None
+
+
+def tokens_of(state):
+    """The token tensor of z: z itself, or LoopState.tokens."""
+    return state.tokens if isinstance(state, LoopState) else state
+
+
+class LoopExtras:
+    """Mixin (before `LoopRefiner`) for the options that need more than tokens in z: rgb_readout.
+    With it off it adds no parameter and z stays the token tensor, so the model is bit-identical to today."""
+
+    def _init_extras(self, feature_channels, rgb_readout):
+        self.enc_channels = feature_channels
+        self.rgb = RGBGuide() if rgb_readout else None
+
+    @property
+    def structured(self):
+        return self.rgb is not None
+
+    def _context(self, features):
+        if self.rgb is not None:
+            want = self.enc_channels + 3 * self.stride * self.stride
+            if features.shape[1] != want:
+                raise ValueError(f"rgb_readout needs features with {self.enc_channels} encoder + "
+                                 f"{want - self.enc_channels} RGB channels (RGBFeatures), "
+                                 f"got {features.shape[1]}")
+            features = features[:, :self.enc_channels]
+        return super()._context(features)
+
+    def initialize(self, features, initial_logits):
+        z = super().initialize(features, initial_logits)
+        if not self.structured:
+            return z
+        guide = None
+        if self.rgb is not None:
+            guide = self.rgb.stem(self.shuffle(features[:, self.enc_channels:]))
+        return LoopState(z, guide)
+
+    def _open(self, state):
+        """state -> (tokens, guide)."""
+        if not self.structured:
+            return state, None
+        if not isinstance(state, LoopState):
+            raise TypeError(f"rgb_readout carries a LoopState in z (from initialize), got {type(state)}")
+        return state
+
+    def _close(self, z, guide):
+        return LoopState(z, guide) if self.structured else z
+
+    def _rgb_update(self, delta, guide):
+        return delta if self.rgb is None else delta + self.rgb(delta, guide)
+
+
+class V2Refiner(LoopExtras, LoopRefiner):
+    """`LoopRefiner` with a `V2Core` (if ffn or local is set), the optional smoother and the `LoopExtras`."""
 
     def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
-                 ffn="mlp", local="none", smooth=False):
+                 ffn="mlp", local="none", smooth=False, rgb_readout=False):
         super().__init__(feature_channels, d, depth, heads, window, n_global, stride)
         if ffn != "mlp" or local != "none":
             self.core = V2Core(d, depth, heads, window, ffn, local)
         self.smooth = zero_conv(3) if smooth else None
+        self._init_extras(feature_channels, rgb_readout)
 
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
+        state, guide = self._open(state)
         h, w = features.shape[-2:]
         n, ng = h * w, self.global_tokens.shape[0]
         if state.shape[1] != n + ng:
@@ -123,4 +231,5 @@ class V2Refiner(LoopRefiner):
         delta = self.shuffle(self.readout(z[:, :n]).transpose(1, 2).reshape(z.shape[0], -1, h, w))
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
-        return z, previous_logits + 4.0 * torch.tanh(delta / 4.0)
+        delta = self._rgb_update(delta, guide)
+        return self._close(z, guide), previous_logits + 4.0 * torch.tanh(delta / 4.0)
