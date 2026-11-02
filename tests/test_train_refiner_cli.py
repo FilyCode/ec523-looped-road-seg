@@ -18,15 +18,17 @@ def tr(monkeypatch):
     return train_refiner
 
 
-def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None):
+def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None, cfg_extra=None, prior_extra=None):
     cfg = tmp_path / "cfg.json"
-    cfg.write_text(json.dumps({"seed": 11, "stress_fraction": 0.5}))
+    cfg.write_text(json.dumps({"seed": 11, "stress_fraction": 0.5, **(cfg_extra or {})}))
     seen = {}
     if prior_seed is not None:
         (tmp_path / "runs" / "r").mkdir(parents=True)
-        (tmp_path / "runs" / "r" / "run.json").write_text(json.dumps({"config": {"seed": prior_seed}}))
+        (tmp_path / "runs" / "r" / "run.json").write_text(
+            json.dumps({"config": {"seed": prior_seed, **(prior_extra or {})}}))
         monkeypatch.setattr(runlog, "resume", lambda d: seen.setdefault("resume", {}))
-    monkeypatch.setattr(tr, "load_file", lambda f: {})
+    monkeypatch.setattr(tr, "load_file", lambda f: seen.setdefault("heads", []).append(f) or {})
+    monkeypatch.setattr(tr, "head_scheme", lambda path: (cfg_extra or {}).get("fold_scheme", "id64"))
     monkeypatch.setattr(ae, "h0_file", lambda name: name)
     monkeypatch.setattr(ae, "cache_key", lambda: "k")
     monkeypatch.setattr(data, "read_split", lambda f: [])
@@ -45,8 +47,9 @@ def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None):
 
     monkeypatch.setattr(dinov2, "H0Head", FakeHead)
 
-    def fake_tileset(tiles, key, feats, stress, frac, seed):
+    def fake_tileset(tiles, key, feats, stress, frac, seed, fold_scheme):
         seen["tileset"] = seed
+        seen["fold_scheme"] = fold_scheme
         return "ts"
 
     def fake_start(run_dir, config):
@@ -70,12 +73,12 @@ def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None):
 
 def test_seed_override_reaches_training(tr, monkeypatch, tmp_path):
     seen = _run(tr, monkeypatch, tmp_path, ["--seed", "12"])
-    assert seen == {"tileset": 12, "start": 12, "fit": 12}
+    assert seen == {"tileset": 12, "start": 12, "fit": 12, "fold_scheme": "id64", "heads": ["fold0", "fold1"]}
 
 
 def test_no_seed_flag_keeps_config_seed(tr, monkeypatch, tmp_path):
     seen = _run(tr, monkeypatch, tmp_path, [])
-    assert seen == {"tileset": 11, "start": 11, "fit": 11}
+    assert seen == {"tileset": 11, "start": 11, "fit": 11, "fold_scheme": "id64", "heads": ["fold0", "fold1"]}
 
 
 def test_staff_seed_override_refused(tr, monkeypatch, tmp_path):
@@ -92,3 +95,13 @@ def test_resume_with_different_seed_refused(tr, monkeypatch, tmp_path, extra):
 def test_resume_with_same_seed_passes(tr, monkeypatch, tmp_path):
     seen = _run(tr, monkeypatch, tmp_path, ["--resume", "--seed", "12"], prior_seed=12)
     assert seen["fit"] == seen["tileset"] == 12 and "resume" in seen
+
+
+def test_region_fold_scheme_reaches_tileset_and_head_set(tr, monkeypatch, tmp_path):
+    seen = _run(tr, monkeypatch, tmp_path, [], cfg_extra={"fold_scheme": "region_v1"})
+    assert seen["fold_scheme"] == "region_v1" and seen["heads"] == ["region_v1_fold0", "region_v1_fold1"]
+
+
+def test_resume_with_different_fold_scheme_refused(tr, monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="fold_scheme 'id64'.*'region_v1'"):
+        _run(tr, monkeypatch, tmp_path, ["--resume"], prior_seed=11, cfg_extra={"fold_scheme": "region_v1"})

@@ -37,6 +37,8 @@ CONFIG_KEYS = frozenset({
     # wave 4
     "enrich",  # ranges of roadseg.enrich.KEYS (all required): TileSet augments the RGB tile, fit encodes it
     "v2",  # model options (unrolled.builder); fit reads v2.rgb_readout only (needs_rgb: TileSet adds the RGB)
+    "fold_scheme",  # data.FOLD_SCHEMES; absent = "id64" (every run so far): TileSet folds, fold-head check
+    "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -128,8 +130,9 @@ class TileSet(torch.utils.data.Dataset):
     when the stress draw picks it), moved by the same d4 element as the labels. With enrich, fit keeps the RGB
     batch."""
 
-    def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False):
-        self.tiles, self.key, self.root = tiles, key, Path(feature_root)
+    def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False,
+                 fold_scheme="id64"):
+        self.tiles, self.key, self.root, self.fold_scheme = tiles, key, Path(feature_root), fold_scheme
         self.stress_root, self.stress_fraction, self.seed = stress_root, stress_fraction, seed
         self.epoch, self.aux, self.aux_dir = 0, aux, False  # fit sets aux_dir from config["aux"]["dir_w"]
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
@@ -174,10 +177,10 @@ class TileSet(torch.utils.data.Dataset):
                 labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
         labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
         extra = () if rgb is None else (rgb,)
+        fold = data.fold_of(t, self.fold_scheme)
         if self.aux:  # from the final labels (any label transform must come before this line)
-            return (f, labels, data.fold_of(t), targets_from_labels(labels.numpy(), direction=self.aux_dir),
-                    *extra)
-        return (f, labels, data.fold_of(t), *extra)
+            return (f, labels, fold, targets_from_labels(labels.numpy(), direction=self.aux_dir), *extra)
+        return (f, labels, fold, *extra)
 
 
 def loader_workers(env=None):
