@@ -233,6 +233,8 @@ WAVE3, KINDS3 = build_wave3(W3_REF)
 # recipe with one change; the two placebos plus the reference seeds are the pooled controls (D021 rule).
 W4_REF = "w3_gridd4"
 W4_SHORT_EPOCHS = 10  # one third of the full 30 (owner 2026-11-02)
+# T6 enrichment ranges (roadseg/enrich.py; the smoke job 8396650 used these: 0.73 s/step vs 0.74 cached)
+W4_ENRICH = {"brightness": 0.2, "contrast": 0.2, "saturation": 0.3, "hue": 0.05, "noise": 0.03, "blur": 1.0}
 
 
 def build_wave4(ref):
@@ -248,6 +250,9 @@ def build_wave4(ref):
         "w4s_ref": ("short_control", short({})),
         "w4s_placebo_draw": ("short_control", short({"placebo_draw": True})),
         "w4s_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
+        # T6: enrichment replaces the grid flips (it does d4 on the RGB itself; check_signals forbids both)
+        "w4s_enrich": ("short", _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH})),
+        "w4_enrich": ("addition", _merge(_without(one({}), "grid_flip"), {"enrich": W4_ENRICH})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
