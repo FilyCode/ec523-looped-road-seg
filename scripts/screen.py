@@ -18,7 +18,7 @@ Subcommands:
                                              s11 score >= mean(base s11-s13 score) - margin(); a missing
                                              report (or a null score) is the state `missing`, never
                                              promoted or dropped
-  list-arms [--wave 1|2|3] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
+  list-arms [--wave 1|2|3|4] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
   smoke-prep --out DIR [--arms a,b]          write <arm>_probe.json (p_k6 = 1, largest progress draw) and the
                                              4-tile dev manifest smoke_dev4.json
   smoke-check RUN_DIR PROBE_DIR ARM          print SMOKE_OK / SMOKE_FAIL <arm> with peak CUDA GiB
@@ -28,7 +28,8 @@ Subcommands:
 docs/superpowers/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change each; its arms are picked
 by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection. Wave 3 (plan
 docs/superpowers/plans/2026-10-28-wave3.md, D021): WAVE3 = W3_REF's overrides with one change each (--wave 3;
-promote --wave 3 thresholds on W3_REF); the reference arm itself is made with its own wave.
+promote --wave 3 thresholds on W3_REF); the reference arm itself is made with its own wave. Wave 4: WAVE4 =
+W4_REF (w3_gridd4) with one change each (--wave 4), plus two placebos for the pooled controls.
 """
 import argparse
 import copy
@@ -228,8 +229,25 @@ def build_wave3(ref):
 
 
 WAVE3, KINDS3 = build_wave3(W3_REF)
-ALL_ARMS = {**ARMS, **WAVE2, **WAVE3}
-ALL_KINDS = {**KINDS, **KINDS2, **KINDS3}
+# Wave 4 (owner 2026-11-02, cheap first): reference = the best wave-3 arm (w3_gridd4, 51.28); each arm is that
+# recipe with one change; the two placebos plus the reference seeds are the pooled controls (D021 rule).
+W4_REF = "w3_gridd4"
+
+
+def build_wave4(ref):
+    """(arms, kinds) of wave 4 for reference arm `ref` (a wave-3 arm)."""
+    one = lambda change: _merge(WAVE3[ref], change)  # noqa: E731
+    arms = {
+        "w4_window4": ("addition", one({"model": {"window": 4}})),
+        "w4_placebo_draw": ("placebo", one({"placebo_draw": True})),
+        "w4_placebo_param": ("placebo", one({"v2": {"placebo_param": True}})),
+    }
+    return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
+
+
+WAVE4, KINDS4 = build_wave4(W4_REF)
+ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4}
+ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4}
 
 
 def margin() -> float:
@@ -508,7 +526,7 @@ def _list(text):
 
 def _wave_arms(wave):
     """The arm names of a wave (None = the default wave-1 selection)."""
-    return {1: None, 2: list(WAVE2), 3: list(WAVE3)}[wave]
+    return {1: None, 2: list(WAVE2), 3: list(WAVE3), 4: list(WAVE4)}[wave]
 
 
 def _arms_arg(text):
@@ -524,12 +542,12 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("make-configs")
     c.add_argument("--out", type=Path, default=SCREEN / "cfg")
-    c.add_argument("--wave", type=int, choices=(1, 2, 3), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
     c.add_argument("--arms", type=_arms_arg, default=None)
-    c.add_argument("--wave", type=int, choices=(1, 2, 3), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
     c.add_argument("--exclude", default="")
     c.add_argument("--cfg", type=Path, default=SCREEN / "cfg")
     c.add_argument("--out-dir", type=Path, default=SCREEN)
@@ -544,7 +562,7 @@ def main(argv=None):
     c.add_argument("--wave", type=int, choices=(1, 3), default=1)
     c.add_argument("--names", action="store_true", help="print only the promoted arms, comma-separated")
     c = sub.add_parser("list-arms")
-    c.add_argument("--wave", type=int, choices=(1, 2, 3), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
     c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--exclude", default="")
     c = sub.add_parser("smoke-prep")

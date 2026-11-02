@@ -558,3 +558,25 @@ def test_promote_wave3_cli_names(tmp_path, capsys):
     arms = "w3_gridflip,w3_gridd4,w3_icnr"
     assert screen.main(["promote", "--runs", str(tmp_path), "--wave", "3", "--arms", arms, "--names"]) == 0
     assert capsys.readouterr().out.strip() == "w3_gridflip,w3_icnr"
+
+
+# --- wave 4: the best wave-3 arm (w3_gridd4) with one change each (owner 2026-11-02) -----------------------
+def test_wave4_arms_are_the_reference_with_one_change():
+    ref = screen.WAVE3[screen.W4_REF]
+    assert screen.W4_REF == "w3_gridd4" and set(screen.WAVE4) == set(screen.KINDS4)
+    assert not set(screen.WAVE4) & (set(screen.ARMS) | set(screen.WAVE2) | set(screen.WAVE3))
+    w = screen.WAVE4["w4_window4"]
+    assert w["model"]["window"] == 4 and w["grid_flip"] == {"p": 0.5, "group": "d4"}
+    assert {k: v for k, v in w.items() if k != "model"} == {k: v for k, v in ref.items() if k != "model"}
+    assert screen.WAVE4["w4_placebo_draw"] == {**ref, "placebo_draw": True}
+    assert screen.KINDS4 == {"w4_window4": "addition", "w4_placebo_draw": "placebo",
+                             "w4_placebo_param": "placebo"}
+
+
+def test_wave4_configs_and_manifest(tmp_path, capsys):
+    assert screen.main(["list-arms", "--wave", "4"]) == 0
+    assert capsys.readouterr().out.split() == list(screen.WAVE4)
+    paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
+    assert len(paths) == 3
+    rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
+    assert len(rows) == 9
