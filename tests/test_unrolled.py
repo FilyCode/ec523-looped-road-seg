@@ -10,7 +10,7 @@ from baseline import DemoBaseline  # staff
 from make_demo import generate  # staff
 from predict import predict_tensor  # staff
 from safetensors.torch import save_file
-from submission.model import build_refiner
+from submission.model import MIDWAY, build_refiner
 from submission.refiner import LoopRefiner
 from test_run_eval import _demo, demo_loader
 from test_train import _Toy
@@ -59,7 +59,7 @@ def test_shared_modules_start_from_the_main_runs_init():
     """Control C differs from the main run only in the cores: with the same seed, everything outside
     `core.` starts identical (UntiedRefiner builds and discards a shared Core to keep the RNG stream)."""
     torch.manual_seed(7)
-    looped = build_refiner(5).state_dict()
+    looped = build_refiner(5, MIDWAY).state_dict()  # midway: v1's non-core modules
     torch.manual_seed(7)
     untied = unrolled.UntiedRefiner(5).state_dict()
     shared = {k for k in looped if not k.startswith("core.")}
