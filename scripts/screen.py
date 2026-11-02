@@ -251,8 +251,13 @@ def build_wave4(ref):
         "w4s_placebo_draw": ("short_control", short({"placebo_draw": True})),
         "w4s_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
         # T6: enrichment replaces the grid flips (it does d4 on the RGB itself; check_signals forbids both)
-        "w4s_enrich": ("short", _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH})),
+        "w4s_enrich": ("short_addition", _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH})),
         "w4_enrich": ("addition", _merge(_without(one({}), "grid_flip"), {"enrich": W4_ENRICH})),
+        # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
+        "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
+        "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
+        # T4 step counter in z (cli/submission/v2.py LoopExtras): 10-epoch screen arm
+        "w4s_stepcount": ("short_addition", short({"v2": {"step_count": True}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

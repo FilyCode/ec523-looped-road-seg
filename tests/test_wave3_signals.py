@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 import torch
-from submission.model import build_refiner
+from submission.model import MIDWAY, build_refiner
 
 from roadseg import aux, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -44,7 +44,7 @@ class _Scripted:
 def test_default_unroll_loss_and_head_init_pinned_to_pre_wave3_values():
     """Literals measured on the commit before this change (7839900): the new keys absent change nothing."""
     torch.manual_seed(0)
-    model = build_refiner(8).eval()
+    model = build_refiner(8, MIDWAY).eval()  # literals measured on the midway (strip) architecture
     model.readout.weight.data.normal_(0, 0.05)
     f = torch.rand(2, 8, 4, 4)
     lab = torch.ones(2, 64, 64, dtype=torch.uint8)

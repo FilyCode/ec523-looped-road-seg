@@ -571,7 +571,7 @@ def test_wave4_arms_are_the_reference_with_one_change():
     assert screen.WAVE4["w4_placebo_draw"] == {**ref, "placebo_draw": True}
     assert {a: k for a, k in screen.KINDS4.items() if not a.startswith("w4s_")} == {
         "w4_window4": "addition", "w4_placebo_draw": "placebo", "w4_placebo_param": "placebo",
-        "w4_enrich": "addition"}
+        "w4_enrich": "addition", "w4_rgb": "addition"}
 
 
 def test_wave4_short_controls_differ_from_full_only_in_epochs():
@@ -587,7 +587,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4)
+    assert len(paths) == len(screen.WAVE4) == 11
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -601,3 +601,15 @@ def test_wave4_enrich_arms_replace_grid_flip():
         assert rest == {k: v for k, v in ref.items() if k != "grid_flip"}
         assert cfg.get("epochs") == epochs
         screen.make_config(arm)  # check_signals accepts it
+
+
+def test_wave4_rgb_arms_are_the_reference_plus_rgb_readout():
+    ref = screen.WAVE3[screen.W4_REF]
+    want = {**ref, "v2": {**ref["v2"], "rgb_readout": True}}
+    assert screen.WAVE4["w4_rgb"] == want
+    assert screen.WAVE4["w4s_rgb"] == {**want, "epochs": screen.W4_SHORT_EPOCHS}
+    assert screen.KINDS4["w4s_rgb"] == "short_addition"
+    cfg = screen.make_config("w4s_rgb")
+    assert cfg["variant"] == "v2" and cfg["epochs"] == 10 and train.needs_rgb(cfg)
+    assert not train.needs_rgb(screen.make_config("w4s_ref"))
+

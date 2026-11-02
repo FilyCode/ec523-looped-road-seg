@@ -1,14 +1,15 @@
-"""Midway submission = screen arm `strip`, seed 13 (owner decision 2026-10-28): the staff loader
-build_refiner(feature_channels) (cli/submission/model.py) builds exactly the model that run trained, and
+"""Midway submission = screen arm `strip`, seed 13 (owner decision 2026-10-28): build_refiner(c, MIDWAY)
+(cli/submission/model.py) builds exactly the model that run trained, and
 moving the strip pieces into cli/submission/v2.py left every screen arm's model unchanged. Variant "looped"
-stays refiner v1 in training and evaluation; variant "submission" is the staff loader."""
+stays refiner v1 in training and evaluation; variant "submission" is the staff loader (recipe k_final since
+the KL-100 port, tests/test_submission_port.py)."""
 import json
 
 import pytest
 import torch
 from safetensors import safe_open
 from safetensors.torch import load_file
-from submission.model import RECIPE, build_refiner
+from submission.model import MIDWAY, build_refiner
 from submission.refiner import LoopRefiner
 
 from roadseg import active_encoder as ae
@@ -18,6 +19,7 @@ from scripts import run_eval, screen
 
 STRIP_RUN = paths.TEAM / "runs" / "v2s_strip_s13"
 STRIP_CKPT = STRIP_RUN / "refiner_ema.safetensors"
+GRIDD4_CKPT = paths.TEAM / "runs" / "v2s_w3_gridd4_s11" / "refiner_ema.safetensors"  # recipe k_final
 ARMS = sorted({screen.BASE, *screen.ALL_ARMS})
 
 
@@ -53,9 +55,9 @@ def _strip_config():
     return json.loads((STRIP_RUN / "run.json").read_text())["config"]
 
 
-def test_recipe_equals_strip_run_config():
+def test_midway_equals_strip_run_config():
     cfg = _strip_config()
-    assert RECIPE == {"model": cfg["model"], "v2": cfg["v2"]}, "RECIPE differs from the strip run's model/v2"
+    assert MIDWAY == {"model": cfg["model"], "v2": cfg["v2"]}, "MIDWAY differs from the strip run's model/v2"
 
 
 def _strip_weights():
@@ -64,13 +66,14 @@ def _strip_weights():
     return load_file(str(STRIP_CKPT))
 
 
-def test_strip_checkpoint_loads_strict_into_build_refiner():
-    build_refiner(ae.CHANNELS).load_state_dict(_strip_weights(), strict=True)
+def test_strip_checkpoint_loads_strict_into_build_refiner_midway():
+    build_refiner(ae.CHANNELS, MIDWAY).load_state_dict(_strip_weights(), strict=True)
 
 
 def test_build_refiner_bit_identical_to_build_v2_on_cpu():
     cfg, weights = _strip_config(), _strip_weights()
-    sub, ref = build_refiner(ae.CHANNELS).eval(), build_v2(ae.CHANNELS, cfg["model"], cfg["v2"]).eval()
+    sub = build_refiner(ae.CHANNELS, MIDWAY).eval()
+    ref = build_v2(ae.CHANNELS, cfg["model"], cfg["v2"]).eval()
     sub.load_state_dict(weights, strict=True)
     ref.load_state_dict(weights, strict=True)
     g = torch.Generator().manual_seed(0)
@@ -104,15 +107,17 @@ def test_looped_is_v1_in_training_and_evaluation():
 
 
 def test_submission_variant_is_the_staff_loader():
-    unrolled.builder({"variant": "submission"}, ae.CHANNELS)().load_state_dict(_strip_weights(), strict=True)
+    if not GRIDD4_CKPT.exists():
+        pytest.skip(f"w3_gridd4 checkpoint not found: {GRIDD4_CKPT}")
+    unrolled.builder({"variant": "submission"}, ae.CHANNELS)().load_state_dict(load_file(str(GRIDD4_CKPT)))
     assert run_eval.BUILDS["submission"] is build_refiner, "run_eval submission must use cli/submission"
-    run_eval.check_checkpoint(STRIP_CKPT, "submission", run_eval.BUILDS["submission"])
+    run_eval.check_checkpoint(GRIDD4_CKPT, "submission", run_eval.BUILDS["submission"])
 
 
 def test_v1_checkpoint_refused_by_submission_with_clear_message():
     weights = _v1_weights()
     with pytest.raises(RuntimeError, match="Missing key"):  # the staff loader's strict load
         build_refiner(ae.CHANNELS).load_state_dict(weights, strict=True)
-    msg = r"variant 'submission' \(LocalRefiner\): 24 missing keys.*v1 checkpoints use --variant looped"
+    msg = r"variant 'submission' \(V2Refiner\): 38 missing keys.*v1 checkpoints use --variant looped"
     with pytest.raises(ValueError, match=msg):
         run_eval.check_checkpoint(V1_CKPT, "submission", build_refiner)

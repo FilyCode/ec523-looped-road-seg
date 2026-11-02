@@ -19,19 +19,25 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
 - axial: one block (`axial_block`) uses row then column attention over full grid lines instead of windows.
 - cap: y <- y + cap * tanh(delta / cap).
 - placebo_param: one unused zero parameter; draws one random number first, so the init stream shifts.
+- rgb_readout: the full-res RGB guides the logit update (`RGBGuide`, cli/submission/v2.py); features must be
+  `with_rgb(f, rgb)` (encoder C + 3 stride^2 channels) and z becomes a `LoopState` (tokens, guide, t).
+- step_count: z carries t (steps taken) and the global tokens get a learned, zero-init embedding of min(t, 8)
+  before the core (`LoopExtras`, cli/submission/v2.py).
 
 The staff contract holds: every per-step layer used inside the loop that is not a readout or gate lives in
-`self.core`, which is called exactly once per step; no step index, no K, no randomness. The local mixer
-(`LocalMix`, and the grid/token reshapes) is imported from cli/submission/v2.py, where the midway submission
-(local="strip") uses it; every other new layer lives here, outside the staff source hash.
+`self.core`, which is called exactly once per step; no K, no randomness, a step index only with step_count.
+The submission's layers (`LocalMix`, `MixFFN`, the ffn/local block, the smoother, the grid/token reshapes) are
+imported from cli/submission/v2.py, where the final submission (recipe k_final) uses them; every other new
+layer (axial attention, gate, readouts, skeleton tokeniser, placebo) lives here, outside the staff source
+hash.
 """
 from dataclasses import dataclass, fields
 
 import torch
-from submission.refiner import Block, Core, LoopRefiner, _attend
-from submission.v2 import LOCAL_KERNELS, LocalMix
+from submission.refiner import Core, LoopRefiner, _attend
+from submission.v2 import LoopExtras, MixFFN, zero_conv
+from submission.v2 import V2Block as _SubmissionBlock
 from submission.v2 import grid as _grid
-from submission.v2 import tokens as _tokens
 from torch import nn
 from torch.nn import functional as F
 
@@ -41,7 +47,7 @@ _CHOICES = {"state": ("carry", "none"), "readout": ("linear", "icnr", "convex", 
             "ffn": ("mlp", "mixffn"), "local": ("none", "dw7", "strip"), "ytok": ("plain", "skel"),
             "smooth_k": (3, 5)}
 _SKEL_ITERS = 3  # pooled pixels: skeletonises strokes up to ~7 pooled (14 full-res) px wide
-_BOOLS = ("gate", "smooth", "axial", "placebo_param")
+_BOOLS = ("gate", "smooth", "axial", "placebo_param", "rgb_readout", "step_count")
 
 
 @dataclass(frozen=True)
@@ -57,6 +63,8 @@ class V2Options:
     placebo_param: bool = False
     smooth_k: int = 3
     ytok: str = "plain"
+    rgb_readout: bool = False
+    step_count: bool = False
 
     def __post_init__(self):
         for k, allowed in _CHOICES.items():
@@ -85,47 +93,25 @@ class V2Options:
         return self.ffn == "mlp" and self.local == "none" and not self.axial
 
 
-class _MixFFN(nn.Module):
-    """Linear(d,4d) -> depthwise 3x3 on grid tokens (global tokens pass through) -> GELU -> Linear(4d,d)."""
-
-    def __init__(self, d):
-        super().__init__()
-        self.fc1, self.fc2 = nn.Linear(d, 4 * d), nn.Linear(4 * d, d)
-        self.dw = nn.Conv2d(4 * d, 4 * d, 3, padding=1, groups=4 * d)
-        self.act = nn.GELU()
-        self.grid = None  # (n, (h, w)); set by the owning block before every call (Block calls mlp(x))
-
-    def forward(self, x):
-        n, hw = self.grid
-        x = self.fc1(x)
-        x = torch.cat([_tokens(self.dw(_grid(x, n, hw))), x[:, n:]], 1)
-        return self.fc2(self.act(x))
-
-
-_LOCAL_KERNELS = {**LOCAL_KERNELS, "dw7": ((7, 7),)}  # "strip" (the midway submission): cli/submission/v2.py
-
-
-class V2Block(Block):
-    """`Block` plus the per-block options. With ffn="mlp", local="none", axial=False it is `Block`."""
+class V2Block(_SubmissionBlock):
+    """The submission's block (ffn, local; cli/submission/v2.py) plus the axial option. With ffn="mlp",
+    local="none", axial=False it is `Block`."""
 
     def __init__(self, d, heads, ws, shift, ffn="mlp", local="none", axial=False):
-        super().__init__(d, heads, ws, shift)
+        super().__init__(d, heads, ws, shift, ffn, local)
         self.axial = axial
-        self.local = LocalMix(d, _LOCAL_KERNELS[local]) if local != "none" else None
-        if ffn == "mixffn":
-            self.mlp = _MixFFN(d)
         if axial:  # no windows: drop the window bias, add the column-attention sublayer
             del self.bias, self.rel
             self.n1c, self.qkvc, self.projc = nn.LayerNorm(d), nn.Linear(d, 3 * d), nn.Linear(d, d)
 
     def forward(self, t, g, hw):
+        if not self.axial:
+            return super().forward(t, g, hw)
         n = t.shape[1]
         if self.local is not None:
             t = self.local(t, hw)
-        if isinstance(self.mlp, _MixFFN):
+        if isinstance(self.mlp, MixFFN):
             self.mlp.grid = (n, hw)
-        if not self.axial:
-            return super().forward(t, g, hw)
         t, g = self._line_attention(t, g, hw, self.n1, self.qkv, self.proj, rows=True)
         t, g = self._line_attention(t, g, hw, self.n1c, self.qkvc, self.projc, rows=False)
         x = torch.cat([t, g], 1)
@@ -206,7 +192,7 @@ class _TwoStageReadout(nn.Module):
         return self.ps2(self.conv(self.ps1(_grid(self.lin(c), c.shape[1], (h, w)))))
 
 
-class V2Refiner(LoopRefiner):
+class V2Refiner(LoopExtras, LoopRefiner):
     def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
                  opts=V2Options()):  # noqa: B008  (frozen dataclass: immutable default)
         if opts.placebo_param:
@@ -233,9 +219,8 @@ class V2Refiner(LoopRefiner):
             self.ytok = nn.Linear(2 * stride * stride, d)
         self.smooth = None
         if opts.smooth:
-            self.smooth = nn.Conv2d(1, 1, opts.smooth_k, padding=opts.smooth_k // 2)
-            nn.init.zeros_(self.smooth.weight)
-            nn.init.zeros_(self.smooth.bias)
+            self.smooth = zero_conv(opts.smooth_k)
+        self._init_extras(feature_channels, opts.rgb_readout, opts.step_count)
 
     def _decode(self, c, h, w):
         if isinstance(self.readout, nn.Linear):
@@ -253,6 +238,7 @@ class V2Refiner(LoopRefiner):
 
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
+        state, guide, t = self._open(state)
         h, w = features.shape[-2:]
         n, ng = h * w, self.global_tokens.shape[0]
         if state.shape[1] != n + ng:
@@ -263,14 +249,16 @@ class V2Refiner(LoopRefiner):
             x = torch.cat([tokens, self.global_tokens[None].expand(tokens.shape[0], -1, -1)], 1)
         else:
             x = state + F.pad(tokens, (0, 0, 0, ng))
+        x = self._add_step(x, n, t)
         c = self.core(x, n, (h, w))
         z = c if self.gate is None else state + torch.sigmoid(self.gate(c)) * (c - state)
         delta = self._decode(c[:, :n], h, w)
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
+        delta = self._rgb_update(delta, guide)
         cap = self.opts.cap
         y = previous_logits + cap * torch.tanh(delta / cap)
-        return z, y
+        return self._close(z, guide, t), y
 
 
 def build_v2(feature_channels, model: dict, opts: dict) -> V2Refiner:
