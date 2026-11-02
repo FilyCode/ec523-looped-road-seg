@@ -1,7 +1,7 @@
 # Team to-do (updated 25 Oct 2026)
 
-Tick a box and add your name when you finish something. Plans: `docs/superpowers/plans/2026-10-22-hypotheses-e0b-e1-e2.md`
-(section "Remaining work") and `docs/superpowers/plans/2026-10-25-report-readiness.md`. Facts for the report:
+Tick a box and add your name when you finish something. Plans: `docs/history/plans/2026-10-22-hypotheses-e0b-e1-e2.md`
+(section "Remaining work") and `docs/history/plans/2026-10-25-report-readiness.md`. Facts for the report:
 `docs/REPORT_FACTS.md`; generated numbers: `docs/RESULTS_TABLES.md` and `docs/figures/` (PR #7).
 `TEAM=/projectnb/ec523kb/students/phitro/team_shared`.
 

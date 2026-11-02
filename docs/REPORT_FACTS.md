@@ -175,8 +175,8 @@ Must not quote:
 ## 8c. v2 screen and wave 2 (status 2026-10-28; numbers only in `docs/SCREEN_RESULTS.md`)
 
 Question: which changes to refiner v1 add value, and which parts of v1 can be removed. Rules: D018, its amendment
-and amendment 2; design `docs/superpowers/specs/2026-10-25-v2-screen-design.md`; plans
-`docs/superpowers/plans/2026-10-25-v2-screen.md` (screen), `docs/superpowers/plans/2026-10-28-wave2-loo.md` (wave 2).
+and amendment 2; design `docs/history/specs/2026-10-25-v2-screen-design.md`; plans
+`docs/history/plans/2026-10-25-v2-screen.md` (screen), `docs/history/plans/2026-10-28-wave2-loo.md` (wave 2).
 
 | Where | What it holds |
 |---|---|

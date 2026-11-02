@@ -1,3 +1,5 @@
+Status: Archived 2026-11-02: done (E0b, E1, E2, E3 trained and evaluated); open items of its Remaining work section are carried by docs/TEAM_TODO.md.
+
 # Hypotheses E0/B, E1, E2 — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

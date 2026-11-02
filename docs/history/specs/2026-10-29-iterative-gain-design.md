@@ -1,3 +1,5 @@
+Status: Archived 2026-11-02: superseded by docs/superpowers/specs/2026-10-31-data-h0-encoder-design.md and docs/superpowers/plans/2026-11-02-wave4.md (D022, D023).
+
 # Iterative gain: a higher score with gains at every step (design, 2026-10-29)
 
 Status: APPROVED (owner, 2026-10-29).

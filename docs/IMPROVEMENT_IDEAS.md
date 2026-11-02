@@ -66,8 +66,8 @@ Verdicts and per-seed values: `SCREEN_RESULTS.md` (§1 wave 1, §3 wave 2, §4 w
 ## Background (25 Oct 2026)
 
 Updated 25 Oct 2026. Technical options only; the team decides what to test and writes any report text.
-The screen that tests most of these is `docs/superpowers/specs/2026-10-25-v2-screen-design.md` (rules: D018) and
-`docs/superpowers/plans/2026-10-25-v2-screen.md`; results will be in `docs/SCREEN_RESULTS.md`.
+The screen that tests most of these is `docs/history/specs/2026-10-25-v2-screen-design.md` (rules: D018) and
+`docs/history/plans/2026-10-25-v2-screen.md`; results will be in `docs/SCREEN_RESULTS.md`.
 Status 28 Oct: every arm has a seed-11 result, seeds 12/13 are running, and wave 2 (leave-one-out from the
 `kitchen` combination, D018 amendment 2) is queued; verdicts only from `docs/SCREEN_RESULTS.md`.
 Each idea names its screen arm in **bold**. Paper effects below are as reported by the paper, on its dataset and

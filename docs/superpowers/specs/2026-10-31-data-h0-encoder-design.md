@@ -1,8 +1,10 @@
+Note 2026-11-02: order and dates superseded by docs/superpowers/plans/2026-11-02-wave4.md; the content of N1-N4 and W1-W4 is still referenced.
+
 # Data, first guess and encoder: design (wave 4, for the December final)
 
 Status: DRAFT 2026-10-31, owner choices of 2026-10-31 (interactive) recorded; staff answers pending (email
 `$TEAM/staff_question_2026-10-29.md`, 10 questions). Replaces the gated tasks of
-`docs/superpowers/plans/2026-10-29-iterative-gain.md` (see that plan's outcome note) and follows D023
+`docs/history/plans/2026-10-29-iterative-gain.md` (see that plan's outcome note) and follows D023
 ("refiner architecture screening stops").
 
 Sources: findings `architect-setup-overlapping-claude-copilot-useage/.superpowers/findings/2026-10-31/`

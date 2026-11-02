@@ -66,8 +66,8 @@ where a refiner that works at full resolution can help.
 
 ## The plan up to midway (Nov 2)
 
-The design is in `docs/superpowers/specs/2026-10-14-refiner-v1-design.md` and the
-step-by-step plan is in `docs/superpowers/plans/2026-10-14-refiner-v1.md`. In short:
+The design is in `docs/history/specs/2026-10-14-refiner-v1-design.md` and the
+step-by-step plan is in `docs/history/plans/2026-10-14-refiner-v1.md`. In short:
 
 1. Commit the dev/holdout split and the staff-format manifests.
 2. Run the frozen encoder once over all tiles and save the features in the team folder

@@ -288,7 +288,7 @@ L40S found, demo refiner runs under deterministic mode, K=2 vs K=4 prefix bit-id
 The staff encoder is not released. Until then we use a frozen DINOv2-B/14 at 896 px as a stand-in
 (`DECISIONS.md` D002). The professor confirmed (2026-10-16) that pretrained encoders from anywhere are allowed, or a self-trained one;
 the staff baseline encoder may be used after the midterm if we want (D002). The encoder is named in `roadseg/active_encoder.py` (`NAME = "dinov2_b14_896"`); switching is not
-yet a one-file edit (D002; plan: "Switching encoders" in `docs/superpowers/plans/2026-10-14-refiner-v1.md`).
+yet a one-file edit (D002; plan: "Switching encoders" in `docs/history/plans/2026-10-14-refiner-v1.md`).
 A switch means rerunning the feature cache, H0 and refiner training.
 
 ### Team folder
@@ -408,12 +408,12 @@ Where to look:
 - What is decided and why: `DECISIONS.md`. Where we are, open items, measured results: `PROJECT_STATE.md`.
 - Every known limitation, with its fix trigger: `docs/KNOWN_LIMITATIONS.md`.
 - The data: `docs/DATA_AUDIT.md`. Memory and compute numbers: `docs/MEMORY_TABLE.md`.
-- Step-by-step plan with commands per task: `docs/superpowers/plans/2026-10-14-refiner-v1.md`; design: `docs/superpowers/specs/`.
+- Step-by-step plan with commands per task: `docs/history/plans/2026-10-14-refiner-v1.md`; design: `docs/superpowers/specs/`.
 - Rules for code and runs: `CLAUDE.md`.
 
 ## 9. What to do next
 
-Now: tblst800 runs G2 (§6; rrquiroz is done). Then the plan's Task 11 in `docs/superpowers/plans/2026-10-14-refiner-v1.md`:
+Now: tblst800 runs G2 (§6; rrquiroz is done). Then the plan's Task 11 in `docs/history/plans/2026-10-14-refiner-v1.md`:
 1. Team pre-registration `experiments/E0_refiner_v1_midway.md`, committed before any dev evaluation
    (`DECISIONS.md` D009); it covers the main run and the controls A, 2c and C.
    The main run, A, 2c and C are already trained (jobs 8149369, 8149370, 8171438, 8171751); none is evaluated.

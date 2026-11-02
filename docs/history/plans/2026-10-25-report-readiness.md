@@ -1,3 +1,5 @@
+Status: Archived 2026-11-02: done (pinhole measurement job 8278873, docs/RESULTS_TABLES.md section 5d).
+
 # Report readiness wave (2026-10-25 → before Nov 2)
 
 Source: wave-end review of 2026-10-25. Findings files (config repo

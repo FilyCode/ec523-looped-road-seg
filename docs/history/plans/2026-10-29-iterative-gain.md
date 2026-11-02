@@ -1,3 +1,5 @@
+Status: Archived 2026-11-02: partly done, superseded by docs/superpowers/plans/2026-11-02-wave4.md (Tasks 1b, 3, 4, 4b, 5, 6 not built, see Outcome below). Spec: docs/history/specs/2026-10-29-iterative-gain-design.md.
+
 # Iterative gain: implementation plan
 
 **Outcome (2026-10-31).** Tasks 1a, 2 and 2-run are done (D022, 57c56be; probes in
@@ -34,7 +36,7 @@ LocalRefiner path.
 **Tech Stack:** Python 3, PyTorch, the repo env at `/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python`
 (`$PY`), pytest, SGE.
 
-**Spec:** `docs/superpowers/specs/2026-10-29-iterative-gain-design.md` (APPROVED 2026-10-29). Where this revision
+**Spec:** `docs/history/specs/2026-10-29-iterative-gain-design.md` (APPROVED 2026-10-29). Where this revision
 and the spec disagree, this revision holds (owner rulings above).
 
 ## Global Constraints
