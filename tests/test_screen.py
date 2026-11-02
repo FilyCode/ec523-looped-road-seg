@@ -587,7 +587,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 8
+    assert len(paths) == len(screen.WAVE4) == 9
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 

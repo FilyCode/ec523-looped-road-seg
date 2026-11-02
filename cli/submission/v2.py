@@ -8,7 +8,7 @@
 
 Every new output layer is zero-init, so an untrained v2 block / smoother is the v1 block / a no-op. Everything
 else (tokeniser, context, global tokens, attention, readout, y <- y + 4 tanh(delta / 4)) is `LoopRefiner`:
-the shared `self.core` runs once per step, with no step index, no K and no randomness.
+the shared `self.core` runs once per step, with no K, no randomness and no step index unless step_count.
 
 RGB readout (option rgb_readout, wave 4 T5; RGB as a feature is allowed, docs/STAFF_ANSWERS.md 2026-11-01):
 the adapter `RGBFeatures` appends PixelUnshuffle(stride)(rgb) to the encoder features, so the runner's
@@ -21,6 +21,11 @@ learned). It is zero wherever delta is zero, so the RGB never writes logits on i
 bypass), and an untrained option returns today's logits. RGB never becomes a token: the core does not see
 it.
 
+Step counter (option step_count, wave 4 T4; a step count in z is allowed, docs/STAFF_ANSWERS.md 2026-11-01):
+z carries t, the number of steps taken (0 after initialize; the runner still never passes K), and each step
+adds step_embed[min(t, STEP_CAP)] (zero-init, so untrained = today) to the global tokens before the core.
+t depends only on the steps taken, so prefix consistency holds.
+
 roadseg/v2.py (the ablation screen) imports these classes, so the screen's arms and this file share one copy.
 """
 from typing import NamedTuple
@@ -32,6 +37,7 @@ from torch.nn import functional as F
 from submission.refiner import Block, Core, LoopRefiner
 
 LOCAL_KERNELS = {"strip": ((1, 15), (15, 1)), "dw7": ((7, 7),)}  # depthwise kernel sizes (rows, cols)
+STEP_CAP = 8  # step_count: steps t >= STEP_CAP share one embedding (the staff runner allows K <= 8)
 
 
 def grid(a, n, hw):
@@ -151,9 +157,11 @@ class RGBGuide(nn.Module):
 
 
 class LoopState(NamedTuple):
-    """z when rgb_readout is on: grid + global tokens [B,N+G,d] and the RGB guide [B,16,H,W]."""
+    """z when rgb_readout or step_count is on: grid + global tokens [B,N+G,d], the RGB guide [B,16,H,W] (None
+    without rgb_readout) and t, the number of steps taken."""
     tokens: torch.Tensor
     guide: torch.Tensor | None
+    t: int
 
 
 def tokens_of(state):
@@ -162,16 +170,21 @@ def tokens_of(state):
 
 
 class LoopExtras:
-    """Mixin (before `LoopRefiner`) for the options that need more than tokens in z: rgb_readout.
-    With it off it adds no parameter and z stays the token tensor, so the model is bit-identical to today."""
+    """Mixin (before `LoopRefiner`) for the options that need more than tokens in z: rgb_readout, step_count.
+    With both off it adds no parameter and z stays the token tensor: the model is bit-identical to today."""
 
-    def _init_extras(self, feature_channels, rgb_readout):
+    def _init_extras(self, feature_channels, rgb_readout, step_count=False):
         self.enc_channels = feature_channels
         self.rgb = RGBGuide() if rgb_readout else None
+        self.step_embed = None
+        if step_count:
+            if self.global_tokens.shape[0] == 0:
+                raise ValueError("step_count adds its embedding to the global tokens: it needs n_global > 0")
+            self.step_embed = nn.Parameter(torch.zeros(STEP_CAP + 1, self.d))
 
     @property
     def structured(self):
-        return self.rgb is not None
+        return self.rgb is not None or self.step_embed is not None
 
     def _context(self, features):
         if self.rgb is not None:
@@ -190,18 +203,25 @@ class LoopExtras:
         guide = None
         if self.rgb is not None:
             guide = self.rgb.stem(self.shuffle(features[:, self.enc_channels:]))
-        return LoopState(z, guide)
+        return LoopState(z, guide, 0)
 
     def _open(self, state):
-        """state -> (tokens, guide)."""
+        """state -> (tokens, guide, t)."""
         if not self.structured:
-            return state, None
+            return state, None, 0
         if not isinstance(state, LoopState):
-            raise TypeError(f"rgb_readout carries a LoopState in z (from initialize), got {type(state)}")
+            raise TypeError("rgb_readout / step_count carry a LoopState in z (from initialize), "
+                            f"got {type(state)}")
         return state
 
-    def _close(self, z, guide):
-        return LoopState(z, guide) if self.structured else z
+    def _close(self, z, guide, t):
+        return LoopState(z, guide, t + 1) if self.structured else z
+
+    def _add_step(self, x, n, t):
+        """step_count: x's global tokens (rows n:) + step_embed[min(t, STEP_CAP)]."""
+        if self.step_embed is None:
+            return x
+        return torch.cat([x[:, :n], x[:, n:] + self.step_embed[min(t, STEP_CAP)]], 1)
 
     def _rgb_update(self, delta, guide):
         return delta if self.rgb is None else delta + self.rgb(delta, guide)
@@ -211,25 +231,25 @@ class V2Refiner(LoopExtras, LoopRefiner):
     """`LoopRefiner` with a `V2Core` (if ffn or local is set), the optional smoother and the `LoopExtras`."""
 
     def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
-                 ffn="mlp", local="none", smooth=False, rgb_readout=False):
+                 ffn="mlp", local="none", smooth=False, rgb_readout=False, step_count=False):
         super().__init__(feature_channels, d, depth, heads, window, n_global, stride)
         if ffn != "mlp" or local != "none":
             self.core = V2Core(d, depth, heads, window, ffn, local)
         self.smooth = zero_conv(3) if smooth else None
-        self._init_extras(feature_channels, rgb_readout)
+        self._init_extras(feature_channels, rgb_readout, step_count)
 
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
-        state, guide = self._open(state)
+        state, guide, t = self._open(state)
         h, w = features.shape[-2:]
         n, ng = h * w, self.global_tokens.shape[0]
         if state.shape[1] != n + ng:
             raise ValueError("State does not match the feature grid")
         yt = self.ytok(self.unshuffle(torch.tanh(previous_logits / 4)).flatten(2).transpose(1, 2))
-        x = state + F.pad(self._context(features) + yt, (0, 0, 0, ng))
+        x = self._add_step(state + F.pad(self._context(features) + yt, (0, 0, 0, ng)), n, t)
         z = self.core(x, n, (h, w))
         delta = self.shuffle(self.readout(z[:, :n]).transpose(1, 2).reshape(z.shape[0], -1, h, w))
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
         delta = self._rgb_update(delta, guide)
-        return self._close(z, guide), previous_logits + 4.0 * torch.tanh(delta / 4.0)
+        return self._close(z, guide, t), previous_logits + 4.0 * torch.tanh(delta / 4.0)

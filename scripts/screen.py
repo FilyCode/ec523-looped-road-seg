@@ -251,6 +251,8 @@ def build_wave4(ref):
         # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
         "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
         "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
+        # T4 step counter in z (cli/submission/v2.py LoopExtras): 10-epoch screen arm
+        "w4s_stepcount": ("short_addition", short({"v2": {"step_count": True}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

@@ -97,9 +97,10 @@ def check_signals(config):
     if config.get("flip_cache") is not None and config.get("rot_cache") is not None:
         raise ValueError("config flip_cache and rot_cache are mutually exclusive: TileSet draws one cached "
                          "variant per sample from a single probability")
-    if needs_rgb(config) and config.get("state_noise") is not None:
-        raise ValueError("config v2 rgb_readout cannot be combined with state_noise: it noises z as a token "
-                         "tensor, rgb_readout makes z a LoopState")
+    structured = [k for k in ("rgb_readout", "step_count") if (config.get("v2") or {}).get(k)]
+    if structured and config.get("state_noise") is not None:
+        raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
+                         "token tensor, these options make z a LoopState")
     if config.get("enrich") is not None:
         both = [k for k in ENRICH_EXCLUSIVE if config.get(k) is not None]
         if both:

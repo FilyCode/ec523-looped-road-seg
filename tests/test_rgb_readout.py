@@ -151,7 +151,7 @@ def test_config_validation():
     with pytest.raises(TypeError, match="LoopState"):
         m.step(with_rgb(f, rgb), m.initialize(with_rgb(f, rgb), y0).tokens, y0)
     cfg = {"v2": {"rgb_readout": True}, "state_noise": {"p": 0.5, "sigma": 0.5}}
-    with pytest.raises(ValueError, match="rgb_readout cannot be combined with state_noise"):
+    with pytest.raises(ValueError, match=r"\[.rgb_readout.\] cannot be combined with state_noise"):
         train.check_signals(cfg)
 
 

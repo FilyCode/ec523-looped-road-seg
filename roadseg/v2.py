@@ -20,13 +20,16 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
 - cap: y <- y + cap * tanh(delta / cap).
 - placebo_param: one unused zero parameter; draws one random number first, so the init stream shifts.
 - rgb_readout: the full-res RGB guides the logit update (`RGBGuide`, cli/submission/v2.py); features must be
-  `with_rgb(f, rgb)` (encoder C + 3 stride^2 channels) and z becomes a `LoopState` (tokens, guide).
+  `with_rgb(f, rgb)` (encoder C + 3 stride^2 channels) and z becomes a `LoopState` (tokens, guide, t).
+- step_count: z carries t (steps taken) and the global tokens get a learned, zero-init embedding of min(t, 8)
+  before the core (`LoopExtras`, cli/submission/v2.py).
 
 The staff contract holds: every per-step layer used inside the loop that is not a readout or gate lives in
-`self.core`, which is called exactly once per step; no step index, no K, no randomness. The submission's
-layers (`LocalMix`, `MixFFN`, the ffn/local block, the smoother, the grid/token reshapes) are imported from
-cli/submission/v2.py, where the final submission (recipe k_final) uses them; every other new layer (axial
-attention, gate, readouts, skeleton tokeniser, placebo) lives here, outside the staff source hash.
+`self.core`, which is called exactly once per step; no K, no randomness, a step index only with step_count.
+The submission's layers (`LocalMix`, `MixFFN`, the ffn/local block, the smoother, the grid/token reshapes) are
+imported from cli/submission/v2.py, where the final submission (recipe k_final) uses them; every other new
+layer (axial attention, gate, readouts, skeleton tokeniser, placebo) lives here, outside the staff source
+hash.
 """
 from dataclasses import dataclass, fields
 
@@ -44,7 +47,7 @@ _CHOICES = {"state": ("carry", "none"), "readout": ("linear", "icnr", "convex", 
             "ffn": ("mlp", "mixffn"), "local": ("none", "dw7", "strip"), "ytok": ("plain", "skel"),
             "smooth_k": (3, 5)}
 _SKEL_ITERS = 3  # pooled pixels: skeletonises strokes up to ~7 pooled (14 full-res) px wide
-_BOOLS = ("gate", "smooth", "axial", "placebo_param", "rgb_readout")
+_BOOLS = ("gate", "smooth", "axial", "placebo_param", "rgb_readout", "step_count")
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,7 @@ class V2Options:
     smooth_k: int = 3
     ytok: str = "plain"
     rgb_readout: bool = False
+    step_count: bool = False
 
     def __post_init__(self):
         for k, allowed in _CHOICES.items():
@@ -216,7 +220,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
         self.smooth = None
         if opts.smooth:
             self.smooth = zero_conv(opts.smooth_k)
-        self._init_extras(feature_channels, opts.rgb_readout)
+        self._init_extras(feature_channels, opts.rgb_readout, opts.step_count)
 
     def _decode(self, c, h, w):
         if isinstance(self.readout, nn.Linear):
@@ -234,7 +238,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
 
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
-        state, guide = self._open(state)
+        state, guide, t = self._open(state)
         h, w = features.shape[-2:]
         n, ng = h * w, self.global_tokens.shape[0]
         if state.shape[1] != n + ng:
@@ -245,6 +249,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
             x = torch.cat([tokens, self.global_tokens[None].expand(tokens.shape[0], -1, -1)], 1)
         else:
             x = state + F.pad(tokens, (0, 0, 0, ng))
+        x = self._add_step(x, n, t)
         c = self.core(x, n, (h, w))
         z = c if self.gate is None else state + torch.sigmoid(self.gate(c)) * (c - state)
         delta = self._decode(c[:, :n], h, w)
@@ -253,7 +258,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
         delta = self._rgb_update(delta, guide)
         cap = self.opts.cap
         y = previous_logits + cap * torch.tanh(delta / cap)
-        return self._close(z, guide), y
+        return self._close(z, guide, t), y
 
 
 def build_v2(feature_channels, model: dict, opts: dict) -> V2Refiner:
