@@ -5,7 +5,8 @@ seed 13 (`REPORT_FACTS.md` §8d), unchanged.
 
 ## The package
 
-Code on branch `feat/midway-handin` (worktree `worktrees/midway-handin`, commit f90c716):
+Code on branch `feat/midway-handin` (worktree `worktrees/midway-handin`; f90c716 plus fixes 7017ab7 and the
+miniconda-unload fix):
 
 | Path | Role |
 |---|---|
@@ -28,10 +29,14 @@ Built package: `$TEAM/handin/midway_2026-11-02/` and `$TEAM/handin/midway_2026-1
   then H0 + exactly K steps (default 4). Non-1024 inputs are resized to 1024 for the model and the probability is
   resized back.
 
-## Verification (job 8389536)
+## Verification (job 8390657: PASS, 2026-11-01 22:07)
+
+Earlier attempts: 8389536 (build bug, dinov2_core import; also stuck in queue on mem_per_core=16G),
+8390621 (part A passed, 0 differing pixels; part B hit an Lmod miniconda/python3 conflict). Zip: 9.8 MiB.
 
 `verify_midway.qsub` on 20 urban + 20 rural dev tiles. Result: `$TEAM/handin/midway_2026-11-02.verify/VERIFY_RESULT.json`,
-log `$TEAM/runs/logs/rs_midway_verify.8389536.log`.
+log `$TEAM/runs/logs/rs_midway_verify.8390657.log`. Result: K4 and K0 masks 0 pixels differing from the
+staff runner (40 tiles, 41,943,040 px each); fresh venv 0 differing; single file = folder run; 700x800 in -> 700x800 out.
 
 - K=4 and K=0 masks vs the staff runner's masks of the same model (`v2s_strip_s13/eval_dev_submission/pred_k{4,0}`,
   job 8324848): pixels differing must be 0.
