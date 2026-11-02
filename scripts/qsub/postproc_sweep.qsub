@@ -1,0 +1,31 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_postproc
+#$ -l h_rt=08:00:00
+#$ -pe omp 12  # cores: Pool over (seed, K-set, tile) jobs; ~250k staff image_counts calls, ~0.3 s each, single-core would take ~20 h
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/postproc_sweep.qsub
+# (1) post-processing sweep, w3_gridd4 seeds 11/12/13: T in {0,16,64,256,1024} x closing radius r in {0,1,2,3},
+#     staff score per setting -> $TEAM/runs/analysis_2026-11-02/postproc/postproc_sweep.json (+ table in the log).
+#     Aborts (no JSON) if a raw pooled count or the raw score differs from eval_dev/report.json.
+# (2) the 30 worst K4 dev tiles of seed 11 -> $TEAM/runs/analysis_2026-11-02/worst30/ (contact sheets + txt + json).
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-02
+trap 'echo POSTPROC_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+mkdir -p "$OUT/postproc" "$OUT/worst30"
+$PY scripts/postproc_sweep.py sweep --manifest splits/manifests/dev.json --workers "${NSLOTS:-1}" \
+  --eval-dir s11=$TEAM/runs/v2s_w3_gridd4_s11/eval_dev --eval-dir s12=$TEAM/runs/v2s_w3_gridd4_s12/eval_dev \
+  --eval-dir s13=$TEAM/runs/v2s_w3_gridd4_s13/eval_dev --out "$OUT/postproc/postproc_sweep.json"
+[ -s "$OUT/postproc/postproc_sweep.json" ] || { echo "no postproc_sweep.json" >&2; false; }
+$PY scripts/postproc_sweep.py worst30 --eval-dir $TEAM/runs/v2s_w3_gridd4_s11/eval_dev \
+  --manifest splits/manifests/dev.json --out-dir "$OUT/worst30" --workers "${NSLOTS:-1}"
+[ -s "$OUT/worst30/worst_k4.json" ] || { echo "no worst_k4.json" >&2; false; }
+echo "POSTPROC_DONE end $(date +%s)"
