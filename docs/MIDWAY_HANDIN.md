@@ -60,3 +60,8 @@ staff runner (40 tiles, 41,943,040 px each); fresh venv 0 differing; single file
 1. Copy `$TEAM/handin/midway_2026-11-02.zip` to a laptop (scp or SCC OnDemand).
 2. Gradescope, "Midway Submission": upload the zip, group submission, add the teammates.
 3. Gradescope, "Midway Report": the report (syllabus template; method + future ideas, `IMPROVEMENT_IDEAS.md`).
+
+## Submitted
+
+2026-11-02: Philipp uploaded the zip (sha256 37d8f6d39879790c…, verify 8392064) to Gradescope "Midway Submission" and the
+report PDF to "Midway Report".
