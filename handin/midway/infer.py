@@ -52,7 +52,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # the bundled `submission` package and dinov2_encoder.py
 
 import dinov2_encoder as enc  # noqa: E402
-from submission.model import build_refiner  # noqa: E402
+from submission.model import MIDWAY, build_refiner  # noqa: E402
 
 TILE = 1024  # model input side; the encoder grid is 896 / 14 = 64 = 1024 / 16
 WEIGHTS = HERE / "weights"
@@ -118,7 +118,7 @@ def load_encoder(device):
 def load_head_and_refiner(device):
     head = enc.H0Head(enc.CHANNELS)
     head.load_state_dict(load_file(str(WEIGHTS / "h0.safetensors")), strict=True)
-    refiner = build_refiner(enc.CHANNELS)
+    refiner = build_refiner(enc.CHANNELS, MIDWAY)  # the midway model (strip s13); default RECIPE = k_final
     refiner.load_state_dict(load_file(str(WEIGHTS / "refiner.safetensors")), strict=True)
     return head.to(device).eval().requires_grad_(False), refiner.to(device).eval().requires_grad_(False)
 
@@ -170,7 +170,7 @@ def main(argv=None):
     p.add_argument(
         "--all-rounds",
         action="store_true",
-        help="also write the masks after every earlier round, masks_K0 .. masks_K{K-1} (same single loop run)",
+        help="also write the masks after every earlier round, masks_K0 .. masks_K{K-1} (one loop run)",
     )
     p.add_argument("--save-probs", action="store_true", help="also save float32 probabilities as .npy")
     p.add_argument("--keep-features", action="store_true", help="keep the phase-1 feature files")
