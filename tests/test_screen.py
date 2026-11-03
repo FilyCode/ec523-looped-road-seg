@@ -571,7 +571,8 @@ def test_wave4_arms_are_the_reference_with_one_change():
     assert screen.WAVE4["w4_placebo_draw"] == {**ref, "placebo_draw": True}
     assert {a: k for a, k in screen.KINDS4.items() if not a.startswith("w4s_")} == {
         "w4_window4": "addition", "w4_placebo_draw": "placebo", "w4_placebo_param": "placebo",
-        "w4_enrich": "addition", "w4_rgb": "addition"}
+        "w4_enrich": "addition", "w4_rgb": "addition", "w4_rgb_window4": "addition",
+        "w4_rgb_stepcount": "addition", "w4_rgb_window4_stepcount": "addition"}
 
 
 def test_wave4_short_controls_differ_from_full_only_in_epochs():
@@ -587,7 +588,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 12
+    assert len(paths) == len(screen.WAVE4) == 16
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -621,3 +622,27 @@ def test_wave4_enrich_half_is_half_strength_short():
     assert {k: v for k, v in cfg.items() if k != "enrich"} == {
         k: v for k, v in screen.WAVE4["w4s_enrich"].items() if k != "enrich"}
     screen.make_config("w4s_enrich_half")
+
+
+def test_wave4_enrich_color_keeps_grid_flip_and_turns_pixel_d4_off():
+    ref = screen.WAVE3[screen.W4_REF]
+    cfg = screen.WAVE4["w4s_enrich_color"]
+    assert cfg["grid_flip"] == ref["grid_flip"] and cfg["epochs"] == 10
+    assert cfg["enrich"] == {**screen.W4_ENRICH, "d4": False}
+    assert {k: v for k, v in cfg.items() if k not in ("enrich", "epochs")} == ref
+    assert screen.KINDS4["w4s_enrich_color"] == "short_addition"
+    assert screen.make_config("w4s_enrich_color")["enrich"]["d4"] is False
+
+
+def test_wave4_rgb_combination_arms_carry_the_intended_options():
+    ref = screen.WAVE3[screen.W4_REF]
+    # the base lacks both changes
+    assert ref.get("model", {}).get("window") != 4 and not ref["v2"].get("step_count")
+    for arm, window4, steps in (("w4_rgb_window4", True, False), ("w4_rgb_stepcount", False, True),
+                                ("w4_rgb_window4_stepcount", True, True)):
+        cfg = screen.make_config(arm)
+        assert screen.KINDS4[arm] == "addition" and cfg["epochs"] == 30
+        assert cfg["v2"]["rgb_readout"] is True and train.needs_rgb(cfg)
+        assert bool(cfg["v2"].get("step_count")) is steps
+        assert (cfg["model"].get("window") == 4) is window4
+        assert cfg["grid_flip"] == ref["grid_flip"]

@@ -257,11 +257,20 @@ def build_wave4(ref):
         "w4_enrich": ("addition", _merge(_without(one({}), "grid_flip"), {"enrich": W4_ENRICH})),
         "w4s_enrich_half": ("short_addition",
                             _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH_HALF})),
+        # owner 2026-11-03: colour-only enrichment keeping the grid flips; tests whether the pixel d4
+        # caused the enrich loss
+        "w4s_enrich_color": ("short_addition", short({"enrich": {**W4_ENRICH, "d4": False}})),
         # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
         "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
         "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
         # T4 step counter in z (cli/submission/v2.py LoopExtras): 10-epoch screen arm
         "w4s_stepcount": ("short_addition", short({"v2": {"step_count": True}})),
+        # owner 2026-11-03: combinations of the wave-4 survivors on the RGB base, seed 11 first; the good ones
+        # get 3 seeds plus RGB-base placebos later
+        "w4_rgb_window4": ("addition", one({"v2": {"rgb_readout": True}, "model": {"window": 4}})),
+        "w4_rgb_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True}})),
+        "w4_rgb_window4_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True},
+                                                      "model": {"window": 4}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
