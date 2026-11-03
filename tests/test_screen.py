@@ -587,7 +587,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 11
+    assert len(paths) == len(screen.WAVE4) == 12
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -613,3 +613,11 @@ def test_wave4_rgb_arms_are_the_reference_plus_rgb_readout():
     assert cfg["variant"] == "v2" and cfg["epochs"] == 10 and train.needs_rgb(cfg)
     assert not train.needs_rgb(screen.make_config("w4s_ref"))
 
+
+
+def test_wave4_enrich_half_is_half_strength_short():
+    cfg = screen.WAVE4["w4s_enrich_half"]
+    assert cfg["enrich"] == {k: v / 2 for k, v in screen.W4_ENRICH.items()} and cfg["epochs"] == 10
+    assert {k: v for k, v in cfg.items() if k != "enrich"} == {
+        k: v for k, v in screen.WAVE4["w4s_enrich"].items() if k != "enrich"}
+    screen.make_config("w4s_enrich_half")

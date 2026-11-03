@@ -235,6 +235,8 @@ W4_REF = "w3_gridd4"
 W4_SHORT_EPOCHS = 10  # one third of the full 30 (owner 2026-11-02)
 # T6 enrichment ranges (roadseg/enrich.py; the smoke job 8396650 used these: 0.73 s/step vs 0.74 cached)
 W4_ENRICH = {"brightness": 0.2, "contrast": 0.2, "saturation": 0.3, "hue": 0.05, "noise": 0.03, "blur": 1.0}
+# owner 2026-11-02: w4s_enrich failed the 10-epoch screen (-0.33): half strength, run beside full length
+W4_ENRICH_HALF = {k: v / 2 for k, v in W4_ENRICH.items()}
 
 
 def build_wave4(ref):
@@ -253,6 +255,8 @@ def build_wave4(ref):
         # T6: enrichment replaces the grid flips (it does d4 on the RGB itself; check_signals forbids both)
         "w4s_enrich": ("short_addition", _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH})),
         "w4_enrich": ("addition", _merge(_without(one({}), "grid_flip"), {"enrich": W4_ENRICH})),
+        "w4s_enrich_half": ("short_addition",
+                            _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH_HALF})),
         # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
         "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
         "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
