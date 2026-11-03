@@ -1,0 +1,33 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_emptyfg
+#$ -l h_rt=04:00:00
+#$ -pe omp 4
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/empty_first_guess.qsub
+# KL-018. Writes $OUT/empty_first_guess.json: dev tiles split into missed (K=0 mask empty, GT road
+# present) vs found, with the width and border-distance marginals, the same narrow share matched
+# inside road-area bins (all tiles and rural only), the miss rate per (area bin x narrow quartile),
+# and what the first guess holds on the missed tiles. The review sample (25 image|GT-overlay PNGs +
+# review.csv) goes to $OUT/empty_first_guess_review/ for hand-scoring.
+# OUT is this analysis's own dir: analysis_<date> dirs belong to whoever opened them, and
+# analysis_2026-10-29 is phitro's (step_transitions.json). CPU only; about 20 min on 4 cores
+# (skeletonize + EDT on 1112 tiles, then the pred_k0 probabilities of the missed tiles).
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-10-29_rrquiroz_kl018
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) cores=${NSLOTS:-?}"
+$PY scripts/empty_first_guess.py \
+  --eval-dir $TEAM/runs/refiner_v1_s11/eval_dev \
+  --manifest splits/manifests/dev.json \
+  --probs \
+  --review-dir $OUT/empty_first_guess_review \
+  --workers "${NSLOTS:-4}" \
+  --out $OUT/empty_first_guess.json
+echo "=== finished: $(date -Is)"
