@@ -129,9 +129,6 @@ is already testing.
 (theme G, T1); the step counter is already running (theme B, T4); DINOv3 and multi-layer features are already
 planned (theme E, T8).
 
-**Ask staff, in one email:** encoder fine-tuning / LoRA, the DINOv3 licence, multi-layer features. All three are
-on the `STAFF_ANSWERS.md` "not asked yet" list.
-
 **Two stale pointers found while checking these notes:**
 
 1. `IMPROVEMENT_IDEAS.md` theme D still says the Train/Val question is "Gated on staff for moves between Train
