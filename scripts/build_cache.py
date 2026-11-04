@@ -4,9 +4,12 @@ Variants aug_hflip / aug_vflip / aug_rot90 / aug_rot180 / aug_rot270: Train tile
 (signals.dihedral) before encoding.
 
 Stress copies come from staff make_stress.generate (unchanged) with seed 1001 (never 523).
+--splits (stress1001 only, default train): other splits, e.g. dev,holdout for CV training, get their own
+stress set $TEAM/stress/train_seed1001_<splits> generated from their staff manifests (splits/manifests/).
 Skips files that already exist and read back with the right key (resumable).
 """
 import argparse
+import json
 import os
 import shutil
 import time
@@ -27,7 +30,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--variant", choices=("clean", "stress1001", *AUG_VARIANTS), required=True)
     p.add_argument("--limit", type=int, default=0, help="first N tiles only (smoke)")
+    p.add_argument("--splits", default="train", help="stress1001 only: comma-separated splits to stress")
     args = p.parse_args()
+    splits = args.splits.split(",")
+    known = {"train", "dev", "holdout"}
+    if splits != ["train"] and (args.variant != "stress1001" or not set(splits) <= known):
+        p.error(f"--splits {args.splits}: only with --variant stress1001, splits among train,dev,holdout")
     torch.use_deterministic_algorithms(True)  # same mode as staff predict.py (forward only)
     key = ae.cache_key()
     enc = ae.load_encoder("cuda")
@@ -35,12 +43,19 @@ def main():
     stress_dir = paths.TEAM / "stress" / f"train_seed{paths.TRAIN_STRESS_SEED}"
     if args.variant == "stress1001":
         paths.assert_not_staff_seed(paths.TRAIN_STRESS_SEED)
-        tiles = [t for t in tiles if t.split == "train"]
+        tiles = [t for t in tiles if t.split in splits]
+        manifest = _bootstrap.REPO / "splits" / "manifests" / "train.json"
+        if splits != ["train"]:
+            stress_dir = stress_dir.with_name(f"{stress_dir.name}_{'_'.join(splits)}")
+            manifest = stress_dir.with_name(f"{stress_dir.name}.input.json")
         if not (stress_dir / "manifest.json").exists():
             from make_stress import generate  # staff, unchanged
             shutil.rmtree(stress_dir, ignore_errors=True)  # a crashed earlier run leaves a non-empty dir
-            train_manifest = _bootstrap.REPO / "splits" / "manifests" / "train.json"
-            generate(train_manifest, stress_dir, paths.TRAIN_STRESS_SEED)
+            if splits != ["train"]:  # staff format: the committed per-split manifests, concatenated
+                per_split = _bootstrap.REPO / "splits" / "manifests"
+                rows = [r for s in splits for r in json.loads((per_split / f"{s}.json").read_text())]
+                manifest.write_text(json.dumps(rows, indent=2) + "\n")
+            generate(manifest, stress_dir, paths.TRAIN_STRESS_SEED)
     if args.variant in AUG_VARIANTS:
         tiles = [t for t in tiles if t.split == "train"]
     if args.limit:

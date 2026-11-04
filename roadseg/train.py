@@ -39,6 +39,7 @@ CONFIG_KEYS = frozenset({
     "v2",  # model options (unrolled.builder); fit reads v2.rgb_readout only (needs_rgb: TileSet adds the RGB)
     "fold_scheme",  # data.FOLD_SCHEMES; absent = "id64" (every run so far): TileSet folds, fold-head check
     "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
+    "cv_round",  # CV schemes (data.CV_FOLDS) only, required there: scored fold 0..n-1 or "final" (all data)
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -235,9 +236,29 @@ def pick_weights(gen, config, sig_gen=None):
 
 @torch.no_grad()
 def oof_y0(fold_heads, f, fold, out_hw):
-    y_from = [h0_logits(h, f, out_hw) for h in fold_heads]  # y_from[k]: head trained on fold k
-    pick_other = (fold == 0).view(-1, 1, 1, 1).to(f.device)
-    return torch.where(pick_other, y_from[1], y_from[0])
+    """Out-of-fold first guess: each tile's y0 from the head mapped to its fold.
+
+    `fold_heads` is {fold: head that never saw that fold} (CV schemes, scripts/train_refiner.py
+    load_fold_heads) or the two-fold list [head trained on fold 0, head trained on fold 1], read as
+    {0: heads[1], 1: heads[0]} with every nonzero fold counted as 1 (the pick before CV: fold == 0 or not).
+    Each head runs on the whole batch and the rows are picked by fold, as that pick did (bit-identical to it).
+    ValueError if a tile's fold has no head."""
+    if not isinstance(fold_heads, dict):
+        if len(fold_heads) != 2:
+            raise ValueError(f"oof_y0 got a list of {len(fold_heads)} heads; a list means the two-fold set "
+                             "[fold-0 head, fold-1 head]; pass {fold: head} for more folds")
+        fold_heads, fold = {0: fold_heads[1], 1: fold_heads[0]}, (fold != 0).long()
+    present = sorted(set(fold.tolist()))
+    missing = [k for k in present if k not in fold_heads]
+    if missing:
+        raise ValueError(f"oof_y0: tiles of fold(s) {missing} have no out-of-fold head (heads for folds "
+                         f"{sorted(fold_heads)}); a tile of the scored fold must not be trained on")
+    fold = fold.view(-1, 1, 1, 1).to(f.device)
+    y = None
+    for k in present:
+        y_k = h0_logits(fold_heads[k], f, out_hw)
+        y = y_k if y is None else torch.where(fold == k, y_k, y)
+    return y
 
 
 FEEDBACK = ("previous", "initial")

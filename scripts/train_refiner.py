@@ -9,23 +9,37 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 
 from roadseg import active_encoder as ae
-from roadseg import data, paths, runlog, train, unrolled
+from roadseg import cache, data, paths, runlog, train, unrolled
 from roadseg.encoders import dinov2
+
+
+def head_metadata(path):
+    with safe_open(str(path), "pt") as f:
+        return f.metadata() or {}
 
 
 def head_scheme(path):
     """Fold scheme a fold-head file was trained on. Files saved before 2026-11-02 carry no metadata; the only
     scheme then was "id64"."""
-    with safe_open(str(path), "pt") as f:
-        return (f.metadata() or {}).get("fold_scheme", "id64")
+    return head_metadata(path).get("fold_scheme", "id64")
+
+
+def _frozen_head(path):
+    sd = load_file(str(path))
+    h = dinov2.H0Head(ae.CHANNELS)
+    h.load_state_dict({n[5:]: v for n, v in sd.items()}, strict=True)
+    return h.cuda().eval().requires_grad_(False)
 
 
 def load_fold_heads(cfg):
-    """The two frozen fold heads of the config's head set (config fold_heads, default data.FOLD_HEADS of
-    fold_scheme). ValueError if a head was trained on another fold scheme than the one TileSet folds by."""
+    """The frozen fold heads of the config's head set (config fold_heads, default data.FOLD_HEADS of
+    fold_scheme): two-fold schemes, the list [fold-0 head, fold-1 head]; CV schemes, load_cv_heads.
+    ValueError if a head was trained on another fold scheme than the one TileSet folds by."""
     scheme = cfg.get("fold_scheme", "id64")
     if scheme not in data.FOLD_SCHEMES:
         raise ValueError(f"config fold_scheme {scheme!r} unknown; known {data.FOLD_SCHEMES}")
+    if scheme in data.CV_FOLDS:
+        return load_cv_heads(scheme, cfg)
     prefix = cfg.get("fold_heads", data.FOLD_HEADS[scheme])
     heads = []
     for k in (0, 1):
@@ -33,11 +47,32 @@ def load_fold_heads(cfg):
         if head_scheme(path) != scheme:
             raise ValueError(f"fold head {path} was trained on fold scheme {head_scheme(path)!r} but config "
                              f"fold_scheme is {scheme!r}: oof_y0 would give tiles a head that saw their fold")
-        sd = load_file(str(path))
-        h = dinov2.H0Head(ae.CHANNELS)
-        h.load_state_dict({n[5:]: v for n, v in sd.items()}, strict=True)
-        heads.append(h.cuda().eval().requires_grad_(False))
+        heads.append(_frozen_head(path))
     return heads
+
+
+def load_cv_heads(scheme, cfg):
+    """{fold: frozen head} for config cv_round (data.y0_head_folds; files ae.h0_file(data.cv_head_tag(prefix,
+    excluded)), prefix = config fold_heads, default the scheme name). ValueError if cv_round is absent or a
+    head's metadata does not show it was trained without the tile's fold and the scored fold."""
+    if "cv_round" not in cfg:
+        raise ValueError(f"config fold_scheme {scheme!r} needs cv_round: the scored fold "
+                         f"0..{data.CV_FOLDS[scheme] - 1}, or 'final' for the all-data model")
+    cv_round = cfg["cv_round"]
+    scored = set() if cv_round == "final" else {cv_round}
+    heads = {}
+    for fold, excluded in data.y0_head_folds(scheme, cv_round).items():
+        path = ae.h0_file(data.cv_head_tag(cfg.get("fold_heads", scheme), excluded))
+        data.check_cv_head(head_metadata(path), scheme, {fold} | scored, path)
+        heads[fold] = _frozen_head(path)
+    return heads
+
+
+def missing_stress(tiles, key, stress_root):
+    """Tiles without a training-stress image under stress_root/images or without its stress1001 feature
+    file (TileSet reads both when its stress draw picks the tile)."""
+    return [t for t in tiles if not (Path(stress_root) / "images" / f"{data.tile_id(t)}.png").is_file()
+            or not cache.path_for(paths.TEAM / "features", key, t, "stress1001").is_file()]
 
 
 def main():
@@ -57,13 +92,29 @@ def main():
     if a.overfit:
         cfg = {**cfg, "stress_fraction": 0.0}
     key = ae.cache_key()
-    tiles = [t for t in data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv") if t.split == "train"]
+    scheme = cfg.get("fold_scheme", "id64")
+    tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
+    if scheme in data.CV_FOLDS:  # every labelled tile outside the scored fold (all of them for "final")
+        train_folds = data.y0_head_folds(scheme, cfg.get("cv_round"))
+        tiles = [t for t in tiles if data.fold_of(t, scheme) in train_folds]
+    else:
+        tiles = [t for t in tiles if t.split == "train"]
     if a.overfit:
         tiles = tiles[: a.overfit]
     fold_heads = load_fold_heads(cfg)
+    # CV: the Train stress set plus the dev/holdout one, merged by scripts/qsub/cv_stress.qsub
+    stress_root = paths.TEAM / "stress" / ("cv_train_seed1001" if scheme in data.CV_FOLDS
+                                           else "train_seed1001")
+    if scheme in data.CV_FOLDS and not a.overfit and cfg["stress_fraction"] > 0:
+        missing = missing_stress(tiles, key, stress_root)
+        if missing:
+            raise FileNotFoundError(f"{len(missing)} of {len(tiles)} training tiles lack a training-stress "
+                                    f"image in {stress_root} or its stress1001 features (first "
+                                    f"{data.tile_id(missing[0])}); stress_fraction {cfg['stress_fraction']} "
+                                    "would draw them")
     ts = train.TileSet(tiles, key, paths.TEAM / "features",
-                       None if a.overfit else paths.TEAM / "stress" / "train_seed1001",
-                       cfg["stress_fraction"], cfg["seed"], fold_scheme=cfg.get("fold_scheme", "id64"))
+                       None if a.overfit else stress_root,
+                       cfg["stress_fraction"], cfg["seed"], fold_scheme=scheme)
     run_dir = paths.TEAM / "runs" / a.name
     if a.resume and (run_dir / "run.json").exists():
         old_cfg = json.loads((run_dir / "run.json").read_text())["config"]
@@ -74,6 +125,9 @@ def main():
             raise ValueError(f"cannot resume {run_dir}: run.json records fold_scheme "
                              f"{old_cfg.get('fold_scheme', 'id64')!r}, the config has "
                              f"{cfg.get('fold_scheme', 'id64')!r}")
+        if old_cfg.get("cv_round") != cfg.get("cv_round"):
+            raise ValueError(f"cannot resume {run_dir}: run.json records cv_round "
+                             f"{old_cfg.get('cv_round')!r}, the config has {cfg.get('cv_round')!r}")
         rec = runlog.resume(run_dir)  # appends a segment; gpu_hours sums the segments
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
