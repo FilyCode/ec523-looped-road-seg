@@ -265,6 +265,15 @@ def build_wave4(ref):
         "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
         # T4 step counter in z (cli/submission/v2.py LoopExtras): 10-epoch screen arm
         "w4s_stepcount": ("short_addition", short({"v2": {"step_count": True}})),
+        # owner 2026-11-03: the RGB readout is the new base (w4_rgb confirmed +0.318). Colour-only enrichment
+        # on it, grid flips kept (enrich d4 False permits grid_flip)
+        "w4_rgb_enrich_color": ("addition",
+                                one({"v2": {"rgb_readout": True}, "enrich": {**W4_ENRICH, "d4": False}})),
+        # With the 3 w4_rgb seeds these two form the RGB-base pooled controls (D021: an arm is judged only
+        # against its own base's pool). Kind "rgb_placebo", not "placebo": pooled_controls() pools every
+        # kind=="placebo" row, which would mix them into the w3_gridd4 base's controls.
+        "w4_rgb_placebo_draw": ("rgb_placebo", one({"v2": {"rgb_readout": True}, "placebo_draw": True})),
+        "w4_rgb_placebo_param": ("rgb_placebo", one({"v2": {"rgb_readout": True, "placebo_param": True}})),
         # owner 2026-11-03: combinations of the wave-4 survivors on the RGB base, seed 11 first; the good ones
         # get 3 seeds plus RGB-base placebos later
         "w4_rgb_window4": ("addition", one({"v2": {"rgb_readout": True}, "model": {"window": 4}})),
@@ -457,7 +466,7 @@ class Promotion(enum.Enum):
 
 # Controller ruling (ii) / D018 ruling ii: placebos measure the null (need 3 seeds); readout arms are judged
 # on fill16, which the staff-score gate would bias by ~0.3; identification arms (wave 3) carry no verdict.
-RULE_KINDS = frozenset({"placebo", "readout", "ident"})
+RULE_KINDS = frozenset({"placebo", "rgb_placebo", "readout", "ident"})
 GO = (Promotion.PROMOTED, Promotion.PROMOTED_BY_RULE)
 
 
