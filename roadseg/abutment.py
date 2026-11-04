@@ -8,6 +8,7 @@ config-repo findings 2026-10-15 domain.md D1): tile i's right edge matches tile 
 grey levels, best j over every other tile. Vertical: i.bottom against j.top. Null control: the same search
 against candidate edges reversed along their length (same statistics, wrong geometry); it must find ~0.
 """
+import random
 from collections import Counter
 
 import numpy as np
@@ -106,6 +107,47 @@ def region_folds(domain_of, pairs):
         for d in domains:
             count[k][d] += add[d]
         fold.update(dict.fromkeys(comp, k))
+    return fold
+
+
+CV_OBJECTIVE = ("sum over folds of (n_f - N/k)^2 + sum over domains of (n_fd - N_d/k)^2; "
+                "components in a seeded random order, then stably sorted largest first; each into the fold "
+                "with the lowest objective after adding it (ties: lowest fold)")
+
+
+def cv_cost(count, totals, k):
+    """CV_OBJECTIVE of per-fold domain counts `count` [{domain: n}] against the totals {domain: N_d}."""
+    n = sum(totals.values())
+    return sum((sum(c.values()) - n / k) ** 2 + sum((c[d] - totals[d] / k) ** 2 for d in totals)
+               for c in count)
+
+
+def cv_folds(domain_of, pairs, k, seed):
+    """k folds of whole components of the abutment graph (CV_OBJECTIVE); deterministic for a given seed and
+    independent of the order of domain_of and pairs. domain_of: {tile id: domain}; pairs: [(id, id)]."""
+    if k < 2:
+        raise ValueError(f"k must be at least 2 for cross-validation, got {k}")
+    unknown = sorted({i for pair in pairs for i in pair} - set(domain_of))
+    if unknown:
+        raise ValueError(f"{len(unknown)} pair ids not in domain_of (first: {unknown[:3]})")
+    comps = components(sorted(domain_of), pairs)
+    if len(comps) < k:
+        raise ValueError(f"{len(comps)} components cannot fill k={k} folds")
+    random.Random(seed).shuffle(comps)
+    comps.sort(key=len, reverse=True)  # stable: equal sizes keep their seeded order
+    totals = Counter(domain_of.values())
+    count = [dict.fromkeys(totals, 0) for _ in range(k)]
+    fold = {}
+    for comp in comps:
+        add = Counter(domain_of[i] for i in comp)
+        cost = []
+        for f in range(k):
+            trial = [{d: c[d] + (add[d] if g == f else 0) for d in totals} for g, c in enumerate(count)]
+            cost.append(cv_cost(trial, totals, k))
+        best = cost.index(min(cost))
+        for d in add:
+            count[best][d] += add[d]
+        fold.update(dict.fromkeys(comp, best))
     return fold
 
 
