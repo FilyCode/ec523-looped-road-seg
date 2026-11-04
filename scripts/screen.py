@@ -235,6 +235,8 @@ W4_REF = "w3_gridd4"
 W4_SHORT_EPOCHS = 10  # one third of the full 30 (owner 2026-11-02)
 # T6 enrichment ranges (roadseg/enrich.py; the smoke job 8396650 used these: 0.73 s/step vs 0.74 cached)
 W4_ENRICH = {"brightness": 0.2, "contrast": 0.2, "saturation": 0.3, "hue": 0.05, "noise": 0.03, "blur": 1.0}
+# owner 2026-11-02: w4s_enrich failed the 10-epoch screen (-0.33): half strength, run beside full length
+W4_ENRICH_HALF = {k: v / 2 for k, v in W4_ENRICH.items()}
 
 
 def build_wave4(ref):
@@ -253,11 +255,31 @@ def build_wave4(ref):
         # T6: enrichment replaces the grid flips (it does d4 on the RGB itself; check_signals forbids both)
         "w4s_enrich": ("short_addition", _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH})),
         "w4_enrich": ("addition", _merge(_without(one({}), "grid_flip"), {"enrich": W4_ENRICH})),
+        "w4s_enrich_half": ("short_addition",
+                            _merge(_without(short({}), "grid_flip"), {"enrich": W4_ENRICH_HALF})),
+        # owner 2026-11-03: colour-only enrichment keeping the grid flips; tests whether the pixel d4
+        # caused the enrich loss
+        "w4s_enrich_color": ("short_addition", short({"enrich": {**W4_ENRICH, "d4": False}})),
         # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
         "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
         "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),
         # T4 step counter in z (cli/submission/v2.py LoopExtras): 10-epoch screen arm
         "w4s_stepcount": ("short_addition", short({"v2": {"step_count": True}})),
+        # owner 2026-11-03: the RGB readout is the new base (w4_rgb confirmed +0.318). Colour-only enrichment
+        # on it, grid flips kept (enrich d4 False permits grid_flip)
+        "w4_rgb_enrich_color": ("addition",
+                                one({"v2": {"rgb_readout": True}, "enrich": {**W4_ENRICH, "d4": False}})),
+        # With the 3 w4_rgb seeds these two form the RGB-base pooled controls (D021: an arm is judged only
+        # against its own base's pool). Kind "rgb_placebo", not "placebo": pooled_controls() pools every
+        # kind=="placebo" row, which would mix them into the w3_gridd4 base's controls.
+        "w4_rgb_placebo_draw": ("rgb_placebo", one({"v2": {"rgb_readout": True}, "placebo_draw": True})),
+        "w4_rgb_placebo_param": ("rgb_placebo", one({"v2": {"rgb_readout": True, "placebo_param": True}})),
+        # owner 2026-11-03: combinations of the wave-4 survivors on the RGB base, seed 11 first; the good ones
+        # get 3 seeds plus RGB-base placebos later
+        "w4_rgb_window4": ("addition", one({"v2": {"rgb_readout": True}, "model": {"window": 4}})),
+        "w4_rgb_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True}})),
+        "w4_rgb_window4_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True},
+                                                      "model": {"window": 4}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
@@ -444,7 +466,7 @@ class Promotion(enum.Enum):
 
 # Controller ruling (ii) / D018 ruling ii: placebos measure the null (need 3 seeds); readout arms are judged
 # on fill16, which the staff-score gate would bias by ~0.3; identification arms (wave 3) carry no verdict.
-RULE_KINDS = frozenset({"placebo", "readout", "ident"})
+RULE_KINDS = frozenset({"placebo", "rgb_placebo", "readout", "ident"})
 GO = (Promotion.PROMOTED, Promotion.PROMOTED_BY_RULE)
 
 

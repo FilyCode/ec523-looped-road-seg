@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Fit H0 (full Train), two fold heads for out-of-fold y0, and H0' (refiner loss mix); score on dev."""
+"""Fit H0 (full Train), two fold heads for out-of-fold y0, and H0' (refiner loss mix); score on dev.
+--fold-scheme region_v1: only the two fold heads, on the region folds (data.FOLD_SCHEMES), saved as a separate
+head set (data.FOLD_HEADS) and scored out of fold on Train."""
+import argparse
 import copy
 import json
+from collections import Counter
 
 import _bootstrap  # noqa: F401
 import torch
@@ -21,24 +25,52 @@ def load(tiles, key):
     return feats, labels, [t.domain for t in tiles]
 
 
-def save_head(tag, h):
+def save_head(tag, h, metadata=None):
     tensors = {f"head.{n}": v.contiguous().cpu() for n, v in h.state_dict().items()}
-    save_file(tensors, str(ae.h0_file(tag)))
+    save_file(tensors, str(ae.h0_file(tag)), metadata=metadata)
 
 
 def overall_a(s):
     return round(s["overall"]["quality"], 4)
 
 
+def fold_heads_only(scheme, key, train, run_dir):
+    """Region-scheme fold heads (same seeds 2/3 and recipe as the id64 ones), Train OOF score per fold."""
+    rec = runlog.start(run_dir, {"seeds": {"fold0": 2, "fold1": 3}, "epochs": 40, "bs": 8, "lr": 1e-3,
+                                 "fold_scheme": scheme, "encoder_key": key.__dict__})
+    ftr, ltr, dtr = load(train, key)
+    folds = torch.tensor([data.fold_of(t, scheme) for t in train])
+    print("FOLD_SIZES", [int((folds == k).sum()) for k in (0, 1)])
+    heads, tags = [], [f"{data.FOLD_HEADS[scheme]}{k}" for k in (0, 1)]
+    for k in (0, 1):
+        heads.append(train_h0.fit(ftr[folds == k], ltr[folds == k], seed=2 + k, tag=tags[k]))
+        save_head(tags[k], heads[k], {"fold_scheme": scheme})
+    doms = {k: [d for d, f in zip(dtr, folds.tolist(), strict=True) if f == k] for k in (0, 1)}
+    sizes = {k: dict(sorted(Counter(doms[k]).items())) for k in (0, 1)}
+    # out of fold: the tiles of fold k scored by the head trained on the other fold
+    oof = {k: train_h0.score(heads[1 - k], ftr[folds == k], ltr[folds == k], doms[k]) for k in (0, 1)}
+    runlog.finish(run_dir, rec, {"train_oof": oof, "fold_sizes": sizes,
+                                 "head_files": {t: str(ae.h0_file(t)) for t in tags},
+                                 "fold_file_sha256": data.sha256(data.FOLD_FILES[scheme])})
+    print(f"H0_FOLDS_DONE scheme={scheme} oof_A={[overall_a(oof[k]) for k in (0, 1)]} sizes={sizes}")
+
+
 def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--fold-scheme", default="id64", choices=data.FOLD_SCHEMES,
+                   help="id64: every head (full, folds, mix); other schemes: the two fold heads only")
+    a = p.parse_args()
     key = ae.cache_key()
     tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
+    train = [t for t in tiles if t.split == "train"]
+    if a.fold_scheme != "id64":
+        fold_heads_only(a.fold_scheme, key, train, paths.TEAM / "runs" / f"h0_{a.fold_scheme}_{ae.NAME}")
+        return
     iters = json.loads((_bootstrap.REPO / "configs" / "refiner_v1.json").read_text())["cldice_iters"]
     run_dir = paths.TEAM / "runs" / f"h0_v1_{ae.NAME}"
     rec = runlog.start(run_dir, {"seeds": {"full": 1, "fold0": 2, "fold1": 3, "mix": 4},
                                  "epochs": 40, "bs": 8,
                                  "lr": 1e-3, "cldice_iters": iters, "encoder_key": key.__dict__})
-    train = [t for t in tiles if t.split == "train"]
     ftr, ltr, _ = load(train, key)
     folds = torch.tensor([data.fold_of(t) for t in train])
     print("FOLD_SIZES", [int((folds == k).sum()) for k in (0, 1)])   # fold balance is unverified on real ids
@@ -48,7 +80,7 @@ def main():
     fold_heads = []
     for k in (0, 1):
         fold_heads.append(train_h0.fit(ftr[folds == k], ltr[folds == k], seed=2 + k, tag=f"fold{k}"))
-        save_head(f"fold{k}", fold_heads[k])
+        save_head(f"fold{k}", fold_heads[k], {"fold_scheme": "id64"})
     head_mix = train_h0.fit(ftr, ltr, seed=4, loss="mix", iters=iters, tag="mix")
     save_head("mix", head_mix)
     # out-of-fold calibration on Train: tiles of fold k scored by the head trained on the other fold

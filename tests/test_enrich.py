@@ -99,6 +99,24 @@ def test_draw_is_deterministic_and_within_the_configured_ranges():
     assert {p["t"] for p in ps} == set(signals.DIHEDRAL)
 
 
+def test_d4_off_gives_identity_geometry_and_the_same_photometric_draws():
+    on_cfg, off_cfg = {**FULL, "d4": True}, {**FULL, "d4": False}
+    for seed in range(50):
+        on, off = enrich.draw(random.Random(seed), on_cfg), enrich.draw(random.Random(seed), off_cfg)
+        assert off["t"] == 0
+        assert {k: v for k, v in on.items() if k != "t"} == {k: v for k, v in off.items() if k != "t"}
+    assert {enrich.draw(random.Random(s), on_cfg)["t"] for s in range(200)} == set(signals.DIHEDRAL)
+    absent = {enrich.draw(random.Random(s), FULL)["t"] for s in range(200)}
+    assert absent == set(signals.DIHEDRAL)  # no "d4" key = on
+
+
+def test_d4_off_leaves_the_geometry_unchanged_through_apply():
+    rgb, lab = torch.rand(3, 16, 24), _asym_labels()
+    p = enrich.draw(random.Random(3), {**ZERO, "d4": False})
+    out_rgb, out_lab = enrich.apply(rgb, lab, p)
+    assert torch.equal(out_rgb, rgb) and torch.equal(out_lab, lab)
+
+
 def test_apply_is_deterministic_under_a_fixed_draw():
     rgb, lab = torch.rand(3, 32, 32), _asym_labels(32, 32)
     p = enrich.draw(random.Random(7), FULL)
@@ -182,6 +200,14 @@ def test_tileset_enrich_uses_the_stress_png_when_drawn(tmp_path):
     ({"enrich": {**FULL, "blur": True}}, r"enrich blur"),
     ({"enrich": {**FULL, "blur": float("inf")}}, r"enrich blur"),
     ({"enrich": 0.5}, r"enrich must be a dict"),
+    ({"enrich": {**FULL, "d4": True}, "grid_flip": {"p": 0.5, "group": "d4"}},
+     r"cannot be combined with \['grid_flip'\]"),
+    ({"enrich": {**FULL, "d4": False}, "flip_cache": {"p": 0.5}},
+     r"cannot be combined with \['flip_cache'\]"),
+    ({"enrich": {**FULL, "d4": False}, "rot_cache": {"p": 0.5}},
+     r"cannot be combined with \['rot_cache'\]"),
+    ({"enrich": {**FULL, "d4": 1}}, r"enrich d4 must be a bool"),
+    ({"enrich": {**FULL, "d4": None}}, r"enrich d4 must be a bool"),
 ])
 def test_check_signals_rejects_bad_enrich_configs(cfg, match):
     with pytest.raises(ValueError, match=match):
@@ -192,6 +218,11 @@ def test_check_signals_accepts_enrich():
     assert "enrich" in train.CONFIG_KEYS
     train.check_signals({"enrich": FULL, "y0_noise": {"p": 0.5}})
     train.check_signals({"enrich": ZERO})
+    train.check_signals({"enrich": {**FULL, "d4": True}})
+
+
+def test_check_signals_accepts_colour_only_enrich_with_grid_flip():
+    train.check_signals({"enrich": {**FULL, "d4": False}, "grid_flip": {"p": 0.5, "group": "d4"}})
 
 
 CFG = {"seed": 11, "step_weights": [0.5, 0.5], "step_weights_k6": [0.5, 0.5], "p_k6": 0.0,
@@ -225,6 +256,24 @@ def test_fit_encodes_each_enriched_batch_and_y0_follows_it(tmp_path, monkeypatch
     assert enc.calls == [((2, 3, 64, 64), False)] * 3
     assert len(seen) == 3
     assert all(torch.equal(s, o.half().float()) for s, o in zip(seen, enc.outputs, strict=True))
+    log = json.loads((tmp_path / "run" / "loss_log.json").read_text())
+    assert np.isfinite(log[0]["loss"])
+
+
+def test_fit_runs_colour_only_enrich_with_grid_flip(tmp_path, monkeypatch):
+    ts = _tileset(tmp_path, None)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    cfg = {**CFG, "enrich": {**FULL, "d4": False}, "grid_flip": {"p": 1.0, "group": "d4"}}
+    train.check_signals(cfg)
+    enc, flips = _MockEncoder(), []
+    real = signals.dihedral  # only the 4x4 feature grid has width 4; enrich sees 64x64 tiles
+    monkeypatch.setattr(signals, "dihedral",
+                        lambda x, t: flips.append(t) or real(x, t) if x.shape[-1] == 4 else real(x, t))
+    monkeypatch.setattr(train, "loader_workers", lambda: 0)
+    (tmp_path / "run").mkdir()
+    train.fit(cfg, ts, heads, "cpu", tmp_path / "run", lambda: build_refiner(8), max_steps=2, encode=enc)
+    assert ts.enrich["d4"] is False and len(enc.calls) == 2
+    assert flips, "grid_flip never ran on the encoded batch"
     log = json.loads((tmp_path / "run" / "loss_log.json").read_text())
     assert np.isfinite(log[0]["loss"])
 

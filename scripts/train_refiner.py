@@ -5,11 +5,39 @@ import json
 from pathlib import Path
 
 import _bootstrap  # noqa: F401
+from safetensors import safe_open
 from safetensors.torch import load_file
 
 from roadseg import active_encoder as ae
 from roadseg import data, paths, runlog, train, unrolled
 from roadseg.encoders import dinov2
+
+
+def head_scheme(path):
+    """Fold scheme a fold-head file was trained on. Files saved before 2026-11-02 carry no metadata; the only
+    scheme then was "id64"."""
+    with safe_open(str(path), "pt") as f:
+        return (f.metadata() or {}).get("fold_scheme", "id64")
+
+
+def load_fold_heads(cfg):
+    """The two frozen fold heads of the config's head set (config fold_heads, default data.FOLD_HEADS of
+    fold_scheme). ValueError if a head was trained on another fold scheme than the one TileSet folds by."""
+    scheme = cfg.get("fold_scheme", "id64")
+    if scheme not in data.FOLD_SCHEMES:
+        raise ValueError(f"config fold_scheme {scheme!r} unknown; known {data.FOLD_SCHEMES}")
+    prefix = cfg.get("fold_heads", data.FOLD_HEADS[scheme])
+    heads = []
+    for k in (0, 1):
+        path = ae.h0_file(f"{prefix}{k}")
+        if head_scheme(path) != scheme:
+            raise ValueError(f"fold head {path} was trained on fold scheme {head_scheme(path)!r} but config "
+                             f"fold_scheme is {scheme!r}: oof_y0 would give tiles a head that saw their fold")
+        sd = load_file(str(path))
+        h = dinov2.H0Head(ae.CHANNELS)
+        h.load_state_dict({n[5:]: v for n, v in sd.items()}, strict=True)
+        heads.append(h.cuda().eval().requires_grad_(False))
+    return heads
 
 
 def main():
@@ -32,21 +60,20 @@ def main():
     tiles = [t for t in data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv") if t.split == "train"]
     if a.overfit:
         tiles = tiles[: a.overfit]
-    fold_heads = []
-    for k in (0, 1):
-        sd = load_file(str(ae.h0_file(f"fold{k}")))
-        h = dinov2.H0Head(ae.CHANNELS)
-        h.load_state_dict({n[5:]: v for n, v in sd.items()}, strict=True)
-        fold_heads.append(h.cuda().eval().requires_grad_(False))
+    fold_heads = load_fold_heads(cfg)
     ts = train.TileSet(tiles, key, paths.TEAM / "features",
                        None if a.overfit else paths.TEAM / "stress" / "train_seed1001",
-                       cfg["stress_fraction"], cfg["seed"])
+                       cfg["stress_fraction"], cfg["seed"], fold_scheme=cfg.get("fold_scheme", "id64"))
     run_dir = paths.TEAM / "runs" / a.name
     if a.resume and (run_dir / "run.json").exists():
-        old_seed = json.loads((run_dir / "run.json").read_text())["config"]["seed"]
-        if old_seed != cfg["seed"]:  # run.json is not rewritten on resume: refuse a mislabelled seed
-            raise ValueError(f"cannot resume {run_dir}: run.json records seed {old_seed}, "
+        old_cfg = json.loads((run_dir / "run.json").read_text())["config"]
+        if old_cfg["seed"] != cfg["seed"]:  # run.json is not rewritten on resume: refuse a mislabelled seed
+            raise ValueError(f"cannot resume {run_dir}: run.json records seed {old_cfg['seed']}, "
                              f"this invocation uses seed {cfg['seed']}")
+        if old_cfg.get("fold_scheme", "id64") != cfg.get("fold_scheme", "id64"):
+            raise ValueError(f"cannot resume {run_dir}: run.json records fold_scheme "
+                             f"{old_cfg.get('fold_scheme', 'id64')!r}, the config has "
+                             f"{cfg.get('fold_scheme', 'id64')!r}")
         rec = runlog.resume(run_dir)  # appends a segment; gpu_hours sums the segments
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
