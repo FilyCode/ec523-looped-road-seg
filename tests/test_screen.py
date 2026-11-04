@@ -573,7 +573,8 @@ def test_wave4_arms_are_the_reference_with_one_change():
         "w4_window4": "addition", "w4_placebo_draw": "placebo", "w4_placebo_param": "placebo",
         "w4_enrich": "addition", "w4_rgb": "addition", "w4_rgb_window4": "addition",
         "w4_rgb_stepcount": "addition", "w4_rgb_window4_stepcount": "addition",
-        "w4_rgb_enrich_color": "addition", "w4_rgb_placebo_draw": "rgb_placebo",
+        "w4_rgb_enrich_color": "addition", "w4_rgb_enrich_color_stepcount": "addition",
+        "w4_rgb_placebo_draw": "rgb_placebo",
         "w4_rgb_placebo_param": "rgb_placebo"}
 
 
@@ -590,7 +591,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 19
+    assert len(paths) == len(screen.WAVE4) == 20
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 

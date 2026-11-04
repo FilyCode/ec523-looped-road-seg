@@ -9,11 +9,22 @@ Subcommands:
                                              write $TEAM/runs/screen/manifest_<T>.tsv (a header line,
                                              then one row per task: arm seed config run variant
                                              config_sha256)
-  task-line --manifest M --index N           print "arm seed config run variant" of task N (1-based) after
-                                             checking the config's sha256 against the manifest
+  task-line --manifest M --index N           print "arm seed config run variant eval_manifest eval_name" of
+                                             task N (1-based) after checking the config's sha256 (CV rows:
+                                             and the eval manifest's) against the manifest; screen rows: dev
+                                             into eval_dev, CV rows: their fold manifest into eval_cv
+  eval-baseline --manifest M --index N       print the baseline file of task N: the default baseline for a
+                                             screen row; for a CV row encoder + head x{k}, built once, checked
   train-action RUN_DIR                       print skip | resume | fresh (amendment B1)
-  prep-eval RUN_DIR                          print skip | run; moves an eval_dev without report.json to
-                                             eval_dev.partial.<epoch seconds> (amendment I3)
+  prep-eval [--eval-name eval_dev] RUN_DIR   print skip | run; moves an eval dir without report.json to
+                                             <eval-name>.partial.<epoch seconds> (amendment I3)
+  cv-fold-manifests                          write splits/manifests/cv5_v1_fold{0..4}.json (staff format,
+                                             every labelled tile of the fold); refuses to change a file
+  cv-make-configs [--arms] [--rounds 0,..,4|final] [--out DIR]
+                                             write cv5_<arm>_r<k>.json / cv5_<arm>_final.json (arm config +
+                                             fold_scheme cv5_v1 + cv_round) into $TEAM/runs/screen/cfg/
+  cv-manifest --tag T [--arms] [--rounds]    write $TEAM/runs/screen/manifest_<T>.tsv with CV_MANIFEST_COLS
+                                             (seed 11, round-major), run by scripts/qsub/screen_run.qsub
   promote [--runs DIR] [--arms a,b] [--wave 1|3] [--names]
                                              s11 score >= mean(base s11-s13 score) - margin(); a missing
                                              report (or a null score) is the state `missing`, never
@@ -36,7 +47,9 @@ import copy
 import enum
 import hashlib
 import json
+import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -48,7 +61,13 @@ try:
 except ImportError:
     import _bootstrap
 
-from roadseg import paths, train
+import torch
+from safetensors import safe_open
+from safetensors.torch import load_file
+
+from roadseg import active_encoder as ae
+from roadseg import data, paths, train
+from roadseg.encoders import dinov2
 from roadseg.v2 import V2Options
 
 REPO = _bootstrap.REPO
@@ -59,6 +78,9 @@ SEEDS = (11, 12, 13)
 BASE = "base"
 NON_TRAINING = frozenset({"name", "model", "v2", "variant"})  # read by the builder / run log, not by fit
 MANIFEST_COLS = ("arm", "seed", "config", "run", "variant", "config_sha256")
+# T10 CV rows add the scored fold and its eval manifest (path relative to the repo root, the job's cwd)
+CV_MANIFEST_COLS = MANIFEST_COLS + ("cv_round", "eval_manifest", "eval_manifest_sha256")
+DEV_MANIFEST = "splits/manifests/dev.json"  # screen rows: eval on dev with the default baseline into eval_dev
 
 # Arm name -> overrides, deep-merged on configs/refiner_v1.json (dicts merge, everything else replaces).
 ARMS: dict[str, dict] = {
@@ -280,6 +302,9 @@ def build_wave4(ref):
         "w4_rgb_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True}})),
         "w4_rgb_window4_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True},
                                                       "model": {"window": 4}})),
+        # owner 2026-11-04: third T10 CV candidate, RGB + colour enrichment + step counter
+        "w4_rgb_enrich_color_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True},
+                                                           "enrich": {**W4_ENRICH, "d4": False}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
@@ -287,6 +312,13 @@ def build_wave4(ref):
 WAVE4, KINDS4 = build_wave4(W4_REF)
 ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4}
 ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4}
+# T10 cross-validation (plan 2026-11-02-wave4, owner 2026-11-04): each candidate is trained once per scored
+# fold (cv_round k: every labelled tile outside fold k, seed CV_SEED in every round), scored on fold k with
+# the baseline encoder + head x{k}; round "final" trains on all labelled tiles and is never evaluated here.
+CV_SCHEME = "cv5_v1"
+CV_ARMS = ("w4_rgb", "w4_rgb_enrich_color", "w4_rgb_enrich_color_stepcount")
+CV_SEED = 11
+CV_EVAL = "eval_cv"
 
 
 def margin() -> float:
@@ -387,10 +419,11 @@ def git_head():
                           text=True).stdout.strip()
 
 
-def write_manifest(path, rows, head=None):
-    """Line 1 records the commit the manifest was made at (task_line refuses any other HEAD)."""
-    text = f"#git_head={head or git_head()}\n#" + "\t".join(MANIFEST_COLS) + "\n" + "".join(
-        "\t".join(str(r[c]) for c in MANIFEST_COLS) + "\n" for r in rows)
+def write_manifest(path, rows, head=None, cols=MANIFEST_COLS):
+    """Line 1 records the commit the manifest was made at (task_line refuses any other HEAD), line 2 the
+    columns (MANIFEST_COLS, or CV_MANIFEST_COLS for CV rows)."""
+    text = f"#git_head={head or git_head()}\n#" + "\t".join(cols) + "\n" + "".join(
+        "\t".join(str(r[c]) for c in cols) + "\n" for r in rows)
     return _write_new_or_same(path, text)
 
 
@@ -406,19 +439,30 @@ def check_manifest_head(manifest, head=None):
 
 
 def task_line(manifest, index, head=None):
-    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config changed since or the
-    current git HEAD is not the one the manifest was made at."""
+    """Row `index` (1-based, = $SGE_TASK_ID) of a manifest; ValueError if its config (or, for a CV row, its
+    eval manifest) changed since or the current git HEAD is not the one the manifest was made at.
+    Every row gets cv_round (None for a screen row), eval_manifest and eval_name (screen: dev, eval_dev)."""
     lines = check_manifest_head(manifest, head)
+    cols = tuple(lines[1][1:].split("\t")) if len(lines) > 1 and lines[1].startswith("#") else None
+    if cols not in (MANIFEST_COLS, CV_MANIFEST_COLS):
+        raise ValueError(f"manifest {manifest} header {cols} is neither the screen columns {MANIFEST_COLS} "
+                         f"nor the CV columns {CV_MANIFEST_COLS}")
     rows = [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
     if not 1 <= index <= len(rows):
         raise IndexError(f"task {index} out of range: {manifest} has {len(rows)} rows")
-    row = dict(zip(MANIFEST_COLS, rows[index - 1], strict=True))
+    row = dict(zip(cols, rows[index - 1], strict=True))
     row["seed"] = int(row["seed"])
     got = sha256_file(row["config"])
     if got != row["config_sha256"]:
         raise ValueError(f"config sha256 mismatch for {row['config']}: manifest {row['config_sha256']}, "
                          f"file {got}")
-    return row
+    if cols == MANIFEST_COLS:
+        return {**row, "cv_round": None, "eval_manifest": DEV_MANIFEST, "eval_name": "eval_dev"}
+    got = sha256_file(REPO / row["eval_manifest"])
+    if got != row["eval_manifest_sha256"]:
+        raise ValueError(f"eval manifest sha256 mismatch for {row['eval_manifest']}: manifest "
+                         f"{row['eval_manifest_sha256']}, file {got}")
+    return {**row, "cv_round": int(row["cv_round"]), "eval_name": CV_EVAL}
 
 
 class TrainAction(enum.Enum):
@@ -559,6 +603,156 @@ def compare_logs(run_a, run_b):
             "weights_equal": weq, "ok": la == lb and weq}
 
 
+def cv_run_name(arm, cv_round):
+    return f"cv5_{arm}_final" if cv_round == "final" else f"cv5_{arm}_r{cv_round}"
+
+
+def make_cv_config(arm, cv_round):
+    """make_config(arm) with fold_scheme CV_SCHEME and cv_round (a fold 0..4, or "final" for the all-data
+    model); ValueError for any other round."""
+    data.y0_head_folds(CV_SCHEME, cv_round)  # ValueError unless a fold of the scheme or "final"
+    return {**make_config(arm), "name": cv_run_name(arm, cv_round), "fold_scheme": CV_SCHEME,
+            "cv_round": cv_round}
+
+
+def make_cv_configs(out_dir, arms, rounds):
+    """Write <cv_run_name>.json for every (arm, round); refuses to change an existing file."""
+    texts = {cv_run_name(a, k): _dump(make_cv_config(a, k)) for a in arms for k in rounds}
+    for name, text in texts.items():
+        p = Path(out_dir) / f"{name}.json"
+        if p.exists() and p.read_text() != text:
+            raise FileExistsError(f"{p} exists with other content; refusing to change a config a manifest "
+                                  "may reference")
+    return [_write_new_or_same(Path(out_dir) / f"{n}.json", t) for n, t in texts.items()]
+
+
+def _split_tiles():
+    return data.read_split(REPO / "splits" / "roadseg_v1.csv")
+
+
+def cv_fold_manifest_path(fold):
+    return REPO / "splits" / "manifests" / f"{CV_SCHEME}_fold{fold}.json"
+
+
+def cv_fold_rows(fold, tiles=None):
+    """Staff manifest rows of every labelled tile in CV fold `fold` (train, dev and holdout), in split-file
+    order."""
+    if fold not in range(data.CV_FOLDS[CV_SCHEME]) or isinstance(fold, bool):
+        raise ValueError(f"fold {fold!r} is not a fold of {CV_SCHEME}")
+    fold_tiles = [t for t in (tiles or _split_tiles()) if data.fold_of(t, CV_SCHEME) == fold]
+    splits = sorted({t.split for t in fold_tiles})
+    return [r for split in splits for r in data.staff_manifest(fold_tiles, split)]
+
+
+def cv_fold_text(fold, tiles=None):
+    return json.dumps(cv_fold_rows(fold, tiles), indent=2, allow_nan=False) + "\n"  # as staff write_json
+
+
+def write_cv_fold_manifests():
+    tiles = _split_tiles()
+    return [_write_new_or_same(cv_fold_manifest_path(k), cv_fold_text(k, tiles))
+            for k in range(data.CV_FOLDS[CV_SCHEME])]
+
+
+def cv_manifest_rows(cfg_dir, arms, rounds, seed=CV_SEED):
+    """One row per (round, arm), round-major (paired folds finish together); each config must equal what
+    make_cv_config produces now and each fold manifest what cv_fold_text produces now."""
+    paths.assert_not_staff_seed(seed)
+    if "final" in rounds:
+        raise ValueError("round final has no eval (every tile is in training): train it with "
+                         "train_refiner.qsub, not in a CV manifest")
+    names, tiles = _select(arms), _split_tiles()
+    for k in rounds:
+        if cv_fold_manifest_path(k).read_text() != cv_fold_text(k, tiles):
+            raise ValueError(f"{cv_fold_manifest_path(k)} differs from the fold file: run cv-fold-manifests")
+        for a in names:
+            p = Path(cfg_dir) / f"{cv_run_name(a, k)}.json"
+            if not p.exists() or p.read_text() != _dump(make_cv_config(a, k)):
+                raise ValueError(f"config of {a} round {k} at {p} is missing or stale: run cv-make-configs")
+    return [{"arm": a, "seed": int(seed), "config": str(Path(cfg_dir) / f"{cv_run_name(a, k)}.json"),
+             "run": cv_run_name(a, k), "variant": variant_of(a),
+             "config_sha256": sha256_file(Path(cfg_dir) / f"{cv_run_name(a, k)}.json"), "cv_round": k,
+             "eval_manifest": str(cv_fold_manifest_path(k).relative_to(REPO)),
+             "eval_manifest_sha256": sha256_file(cv_fold_manifest_path(k))}
+            for k in rounds for a in names]
+
+
+def cv_baseline_path(fold):
+    return ae.WEIGHTS_DIR / f"baseline_h0_{data.cv_head_tag(CV_SCHEME, (fold,))}.safetensors"
+
+
+def _st_meta(path):
+    with safe_open(str(path), "pt") as f:
+        return f.metadata() or {}
+
+
+def build_cv_baseline(fold, path=None, load_encoder=None, head_tag=None):
+    """Encoder + CV head (default x{fold}) as a staff-loadable baseline file (metadata as ae.save_baseline
+    plus the head's fold_scheme, excluded_folds, file name and sha256); written to a temp file, renamed."""
+    head_tag = head_tag or data.cv_head_tag(CV_SCHEME, (fold,))
+    head_path, path = ae.h0_file(head_tag), Path(path or cv_baseline_path(fold))
+    if not head_path.is_file():
+        raise FileNotFoundError(f"eval baseline of fold {fold} needs head file {head_path} "
+                                "(scripts/qsub/train_h0_cv.qsub)")
+    hmeta = _st_meta(head_path)
+    data.check_cv_head(hmeta, CV_SCHEME, {fold}, head_path)
+    head = dinov2.H0Head(ae.CHANNELS)
+    head.load_state_dict({n[5:]: v for n, v in load_file(str(head_path)).items()}, strict=True)
+    meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
+            "encoder_sha256": data.sha256(ae.ENCODER_FILE), "fold_scheme": hmeta["fold_scheme"],
+            "excluded_folds": hmeta["excluded_folds"],
+            "head_file": head_path.name, "head_sha256": data.sha256(head_path)}
+    tmp = path.with_name(f".{path.name}.{socket.gethostname()}.{os.getpid()}.tmp")  # tasks share the FS
+    dinov2.save_baseline(tmp, (load_encoder or ae.load_encoder)("cpu"), head, meta)
+    os.replace(tmp, path)
+    return path
+
+
+def check_cv_baseline(path, fold):
+    """ValueError unless the eval baseline at `path` holds head x{fold}: metadata fold_scheme CV_SCHEME and
+    excluded_folds exactly {fold}, every head.* tensor equal to the head file's, and the current encoder's
+    sha256."""
+    meta, tag = _st_meta(path), data.cv_head_tag(CV_SCHEME, (fold,))
+    data.check_cv_head(meta, CV_SCHEME, {fold}, path)
+    excluded = sorted(int(k) for k in meta["excluded_folds"].split(","))
+    if excluded != [fold]:
+        raise ValueError(f"eval baseline {path} records excluded folds {excluded}, but scored fold {fold} "
+                         f"must get y0 from head {tag}, trained without only fold {fold}")
+    want = load_file(str(ae.h0_file(tag)))
+    with safe_open(str(path), "pt") as f:
+        got = {k: f.get_tensor(k) for k in f.keys() if k.startswith("head.")}
+    if got.keys() != want.keys() or not all(torch.equal(got[k], want[k]) for k in want):
+        raise ValueError(f"eval baseline {path}: its head tensors differ from {ae.h0_file(tag)} (compared "
+                         "every head.* tensor); delete the baseline to rebuild it")
+    enc = data.sha256(ae.ENCODER_FILE)
+    if meta.get("encoder_sha256") != enc:
+        raise ValueError(f"eval baseline {path} records encoder_sha256 {meta.get('encoder_sha256')}, the "
+                         f"encoder file {ae.ENCODER_FILE} has {enc}")
+
+
+def ensure_cv_baseline(fold, load_encoder=None):
+    """The eval baseline of scored fold `fold`, built once (cv_baseline_path) and checked on every call; an
+    existing file that fails the check is never rebuilt over."""
+    path = cv_baseline_path(fold)
+    if not path.exists():
+        build_cv_baseline(fold, path, load_encoder)
+    check_cv_baseline(path, fold)
+    return path
+
+
+def eval_baseline(row):
+    """Baseline file for a task_line row: the default baseline for a screen row, else ensure_cv_baseline."""
+    if row["cv_round"] is None:
+        if not Path(ae.BASELINE_FILE).is_file():
+            raise FileNotFoundError(f"default baseline {ae.BASELINE_FILE} is missing")
+        return Path(ae.BASELINE_FILE)
+    return ensure_cv_baseline(row["cv_round"])
+
+
+def _rounds(text):
+    return [k if k == "final" else int(k) for k in _list(text)]
+
+
 def _list(text):
     return [x for x in (text or "").split(",") if x.strip()]
 
@@ -593,8 +787,24 @@ def main(argv=None):
     c = sub.add_parser("task-line")
     c.add_argument("--manifest", type=Path, required=True)
     c.add_argument("--index", type=int, required=True)
-    for name in ("train-action", "prep-eval"):
-        sub.add_parser(name).add_argument("run_dir", type=Path)
+    sub.add_parser("train-action").add_argument("run_dir", type=Path)
+    c = sub.add_parser("prep-eval")
+    c.add_argument("run_dir", type=Path)
+    c.add_argument("--eval-name", default="eval_dev")
+    sub.add_parser("cv-fold-manifests")
+    c = sub.add_parser("cv-make-configs")
+    c.add_argument("--out", type=Path, default=SCREEN / "cfg")
+    c.add_argument("--arms", type=_arms_arg, default=list(CV_ARMS))
+    c.add_argument("--rounds", type=_rounds, default=[0, 1, 2, 3, 4])
+    c = sub.add_parser("cv-manifest")
+    c.add_argument("--tag", required=True)
+    c.add_argument("--arms", type=_arms_arg, default=list(CV_ARMS))
+    c.add_argument("--rounds", type=_rounds, default=[0, 1, 2, 3, 4])
+    c.add_argument("--cfg", type=Path, default=SCREEN / "cfg")
+    c.add_argument("--out-dir", type=Path, default=SCREEN)
+    c = sub.add_parser("eval-baseline")
+    c.add_argument("--manifest", type=Path, required=True)
+    c.add_argument("--index", type=int, required=True)
     c = sub.add_parser("promote")
     c.add_argument("--runs", type=Path, default=RUNS)
     c.add_argument("--arms", type=_arms_arg, default=None)
@@ -626,11 +836,24 @@ def main(argv=None):
         print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6)")
     elif a.cmd == "task-line":
         r = task_line(a.manifest, a.index)
-        print(r["arm"], r["seed"], r["config"], r["run"], r["variant"])
+        print(r["arm"], r["seed"], r["config"], r["run"], r["variant"], r["eval_manifest"], r["eval_name"])
     elif a.cmd == "train-action":
         print(train_action(a.run_dir).value)
     elif a.cmd == "prep-eval":
-        print(prep_eval(a.run_dir).value)
+        print(prep_eval(a.run_dir, eval_name=a.eval_name).value)
+    elif a.cmd == "cv-fold-manifests":
+        for path in write_cv_fold_manifests():
+            print(path)
+    elif a.cmd == "cv-make-configs":
+        for path in make_cv_configs(a.out, a.arms, a.rounds):
+            print(path)
+    elif a.cmd == "cv-manifest":
+        rows = cv_manifest_rows(a.cfg, a.arms, a.rounds)
+        out = write_manifest(a.out_dir / f"manifest_{a.tag}.tsv", rows, cols=CV_MANIFEST_COLS)
+        print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6 -v MANIFEST={out} "
+              "scripts/qsub/screen_run.qsub)")
+    elif a.cmd == "eval-baseline":
+        print(eval_baseline(task_line(a.manifest, a.index)))
     elif a.cmd == "promote":
         res = promote(a.runs, a.arms, wave=a.wave)
         missing = [arm for arm, r in res.items() if r.status is Promotion.MISSING]

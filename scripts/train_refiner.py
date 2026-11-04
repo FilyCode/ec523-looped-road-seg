@@ -68,6 +68,16 @@ def load_cv_heads(scheme, cfg):
     return heads
 
 
+def training_tiles(cfg, tiles):
+    """The tiles a config trains on: CV schemes, every labelled tile outside the scored fold cv_round (all of
+    them for "final"); otherwise the Train split."""
+    scheme = cfg.get("fold_scheme", "id64")
+    if scheme in data.CV_FOLDS:
+        train_folds = data.y0_head_folds(scheme, cfg.get("cv_round"))
+        return [t for t in tiles if data.fold_of(t, scheme) in train_folds]
+    return [t for t in tiles if t.split == "train"]
+
+
 def missing_stress(tiles, key, stress_root):
     """Tiles without a training-stress image under stress_root/images or without its stress1001 feature
     file (TileSet reads both when its stress draw picks the tile)."""
@@ -93,12 +103,7 @@ def main():
         cfg = {**cfg, "stress_fraction": 0.0}
     key = ae.cache_key()
     scheme = cfg.get("fold_scheme", "id64")
-    tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
-    if scheme in data.CV_FOLDS:  # every labelled tile outside the scored fold (all of them for "final")
-        train_folds = data.y0_head_folds(scheme, cfg.get("cv_round"))
-        tiles = [t for t in tiles if data.fold_of(t, scheme) in train_folds]
-    else:
-        tiles = [t for t in tiles if t.split == "train"]
+    tiles = training_tiles(cfg, data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv"))
     if a.overfit:
         tiles = tiles[: a.overfit]
     fold_heads = load_fold_heads(cfg)

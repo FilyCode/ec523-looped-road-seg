@@ -9,15 +9,18 @@
 #$ -j y
 #$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
 #$ -cwd
-# v2 screen array task (D018): task $SGE_TASK_ID = data row N of $MANIFEST (scripts/screen.py manifest).
-# Trains (train_refiner.py --config --name --seed; skipped iff run.json has metrics, --resume iff resume.pt
-# exists), then evaluates on dev at K 0,1,2,4,8 + stress K4 (skipped iff eval_dev/report.json exists; a partial
-# eval_dev is moved to eval_dev.partial.<epoch seconds>).
+# v2 screen array task (D018): task $SGE_TASK_ID = data row N of $MANIFEST (scripts/screen.py manifest, or
+# cv-manifest for the T10 cross-validation rounds). Checks the eval baseline first (screen.py eval-baseline:
+# screen rows the default baseline; a CV row of round k builds encoder + head cv5_v1_x{k} once and checks it),
+# trains (train_refiner.py --config --name --seed; skipped iff run.json has metrics, --resume iff resume.pt
+# exists), then evaluates at K 0,1,2,4,8 + stress K4 on the row's eval manifest into <run>/<eval name>: dev into
+# eval_dev for a screen row, fold k's manifest into eval_cv for a CV row (skipped iff report.json exists; a
+# partial one is moved to <eval name>.partial.<epoch seconds>).
 # Submit from a pinned worktree at one clean commit (no commits there while jobs run); make the manifest
 # in that same worktree: task-line refuses a manifest recorded at another git HEAD.
 #   qsub -t 1-<N> -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_<tag>.tsv scripts/qsub/screen_run.qsub
-# Artifacts: $TEAM/runs/<run>/{run.json (with metrics), refiner_ema.safetensors, eval_dev/report.json};
-# log line SCREEN_DONE <arm> <seed> <run> score=<score>.
+# Artifacts: $TEAM/runs/<run>/{run.json (with metrics), refiner_ema.safetensors, <eval name>/report.json};
+# log line SCREEN_DONE <arm> <seed> <run> <eval name> score=<score>.
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
@@ -29,9 +32,11 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 echo "commit $(git rev-parse --short HEAD) task $SGE_TASK_ID manifest $MANIFEST"
 LINE=$($PY scripts/screen.py task-line --manifest "$MANIFEST" --index "$SGE_TASK_ID")
-read -r ARM SEED CFG RUN VARIANT <<< "$LINE"
+read -r ARM SEED CFG RUN VARIANT EVAL_MANIFEST EVAL_NAME <<< "$LINE"
 RUN_DIR=$TEAM/runs/$RUN
-echo "arm $ARM seed $SEED run $RUN variant $VARIANT config $CFG"
+echo "arm $ARM seed $SEED run $RUN variant $VARIANT config $CFG eval $EVAL_MANIFEST -> $EVAL_NAME"
+BASELINE=$($PY scripts/screen.py eval-baseline --manifest "$MANIFEST" --index "$SGE_TASK_ID")
+echo "baseline $BASELINE"
 
 ACTION=$($PY scripts/screen.py train-action "$RUN_DIR")
 case "$ACTION" in
@@ -46,15 +51,15 @@ esac
 [ "$($PY scripts/screen.py train-action "$RUN_DIR")" = skip ] || { echo "SCREEN_FAIL $ARM: run.json lacks metrics" >&2; exit 3; }
 [ -s "$RUN_DIR/refiner_ema.safetensors" ] || { echo "SCREEN_FAIL $ARM: no refiner_ema.safetensors" >&2; exit 3; }
 
-EV=$($PY scripts/screen.py prep-eval "$RUN_DIR")
+EV=$($PY scripts/screen.py prep-eval --eval-name "$EVAL_NAME" "$RUN_DIR")
 if [ "$EV" = run ]; then
-  $PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" \
-    --manifest splits/manifests/dev.json --out "$RUN_DIR/eval_dev" --device cuda \
+  $PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" --baseline "$BASELINE" \
+    --manifest "$EVAL_MANIFEST" --out "$RUN_DIR/$EVAL_NAME" --device cuda \
     --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" --train-run "$RUN_DIR/run.json" \
     --keep-probs ""  # screen reads only pred_*/masks; default 0,1,4 keeps ~15 GB per run
 else
-  echo "eval: skip ($RUN_DIR/eval_dev/report.json exists)"
+  echo "eval: skip ($RUN_DIR/$EVAL_NAME/report.json exists)"
 fi
-[ -s "$RUN_DIR/eval_dev/report.json" ] || { echo "SCREEN_FAIL $ARM: no eval_dev/report.json" >&2; exit 4; }
-SCORE=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$RUN_DIR/eval_dev/report.json")
-echo "SCREEN_DONE $ARM $SEED $RUN score=$SCORE"
+[ -s "$RUN_DIR/$EVAL_NAME/report.json" ] || { echo "SCREEN_FAIL $ARM: no $EVAL_NAME/report.json" >&2; exit 4; }
+SCORE=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$RUN_DIR/$EVAL_NAME/report.json")
+echo "SCREEN_DONE $ARM $SEED $RUN $EVAL_NAME score=$SCORE"
