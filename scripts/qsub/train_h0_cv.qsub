@@ -3,7 +3,7 @@
 #$ -N rs_h0_cv
 #$ -l h_rt=05:00:00
 #$ -pe omp 3  # cores: as train_h0_folds.qsub (main process + feature loading)
-#$ -l mem_per_core=16G  # all 4191 tiles in RAM: features 26.4 GB fp16 (file sizes) + 4.4 GB labels, no per-head copy
+#$ -l mem_per_core=12G  # 36 GB for 3 slots (no 16G on GPU jobs: narrows the hosts); all 4191 tiles in RAM: features 26.4 GB fp16 (file sizes) + 4.4 GB labels, no per-head copy
 #$ -l gpus=1
 #$ -l gpu_type=L40S
 #$ -j y
