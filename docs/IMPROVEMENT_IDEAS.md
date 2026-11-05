@@ -57,6 +57,7 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   Planned: leak size N1 (job 8397714 pending), then regenerate the training first guess (KL-005).
 - Considering: more balanced Train/Val split, k-fold over all labelled data, clustering of tiles for balanced
   folds, fine-tuning after training. Gated on staff for moves between Train and Val (wave-4 plan "Gated on staff").
+- Considering (owner 2026-11-02, idea only): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
 - Tested: clDice-mix H0: K0 0.4798 vs 0.4646.

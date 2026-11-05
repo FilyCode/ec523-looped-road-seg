@@ -7,7 +7,8 @@ tokens); the update cap and the tanh scaling are parsed out of LoopRefiner.step;
 roadseg.active_encoder. A label that cannot be derived raises instead of falling back to a typed value.
 With --model submission the submitted midway model (cli/submission/model.py RECIPE: v1 plus the strip local
 mixer before attention in every block, cli/submission/v2.py) is drawn instead, to
-method_diagram_submission.{png,pdf}; model sizes then come from RECIPE and a LocalRefiner built from it.
+method_diagram_submission.{png,pdf}; model sizes then come from the MIDWAY recipe (the submitted midway
+model) built by build_refiner.
 Without the flag the output is the v1 figure.
 Usage: method_diagram.py [--config configs/refiner_v1.json] [--out-dir docs/figures] [--model v1|submission]
 """
@@ -27,9 +28,9 @@ try:
     from scripts import _bootstrap
 except ImportError:
     import _bootstrap
-from submission.model import RECIPE  # noqa: E402
+from submission.model import MIDWAY, build_refiner  # noqa: E402
 from submission.refiner import LoopRefiner  # noqa: E402  (staff cli/ on the path via _bootstrap)
-from submission.v2 import LOCAL_KERNELS, LocalRefiner  # noqa: E402
+from submission.v2 import LOCAL_KERNELS  # noqa: E402
 
 from roadseg import active_encoder  # noqa: E402
 
@@ -57,12 +58,14 @@ def _n_params(module):
 
 def labels(cfg, submission=False):
     """Label strings of the diagram, keyed by box; derived from cfg and from a LoopRefiner built from it.
-    submission=True: sizes from RECIPE and a LocalRefiner; adds the keys mix / attn / mlp / core_title."""
-    m = RECIPE["model"] if submission else cfg["model"]
-    cls = LocalRefiner if submission else LoopRefiner
-    extra = {"local": RECIPE["v2"]["local"]} if submission else {}
-    net = cls(feature_channels=8, d=m["d"], depth=m["depth"], heads=m["heads"], window=m["window"],
-              n_global=m["n_global"], **extra)
+    submission=True: sizes from the MIDWAY recipe (strip s13, D020) built by `build_refiner`; adds the keys
+    mix / attn / mlp / core_title."""
+    m = MIDWAY["model"] if submission else cfg["model"]
+    if submission:
+        net = build_refiner(8, MIDWAY)
+    else:
+        net = LoopRefiner(feature_channels=8, d=m["d"], depth=m["depth"], heads=m["heads"],
+                          window=m["window"], n_global=m["n_global"])
     blocks = net.core.blocks
     stride = net.stride
     tok_scale, cap = _step_constants()
@@ -94,7 +97,7 @@ def labels(cfg, submission=False):
         "znext": "z(t+1)",
     }
     if submission:
-        kh = LOCAL_KERNELS[RECIPE["v2"]["local"]]
+        kh = LOCAL_KERNELS[MIDWAY["v2"]["local"]]
         blk = blocks[0]
         lab["core_title"] = (f"shared core R_theta (same weights at every step): {len(blocks)} blocks, "
                              f"d={net.d}, {_n_params(net.core) / 1e6:.2f} M parameters")
