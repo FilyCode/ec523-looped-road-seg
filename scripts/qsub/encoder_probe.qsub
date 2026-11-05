@@ -1,0 +1,35 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_encprobe
+#$ -l h_rt=01:00:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S          # must match run_eval.qsub: bf16 autocast differs on Volta
+#$ -pe omp 4
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/encoder_probe.qsub
+# W3 groundwork. Encodes the same seeded dev tiles with DINOv2-B/14@896 (control) and DINOv3-B/16@1024,
+# runs the SAME trained H0 head on both, scores K=0 with the staff metric. The v3 arm is expected to be
+# near zero: the head was fitted to the control encoder's basis. What is being checked is the geometry of
+# the swapped path (patch, grid, channels) and that the control reproduces the known dev K0 score.
+# The control arm is checked against the stored pred_k0 masks of refiner_v1_s11: if it does not
+# reproduce them the harness is wrong and the job exits non-zero. Writes $OUT/encoder_probe.json
+# plus the masks, in rrquiroz own analysis dir.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+MINE=/projectnb/ec523kb/students/rrquiroz
+OUT=$TEAM/runs/analysis_2026-11-04_rrquiroz_encoder_probe
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname)"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
+$PY scripts/encoder_probe.py \
+  --arm "ctl=vit_base_patch14_dinov2.lvd142m@896" \
+  --arm "v3=vit_base_patch16_dinov3.lvd1689m@1024:$MINE/weights/dinov3_b16_1024/encoder.safetensors" \
+  --manifest splits/manifests/dev.json \
+  --n 40 \
+  --save-masks $OUT/masks \
+  --verify-against $TEAM/runs/refiner_v1_s11/eval_dev \
+  --out $OUT/encoder_probe.json
+echo "=== finished: $(date -Is)"
