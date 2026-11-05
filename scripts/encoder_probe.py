@@ -4,20 +4,24 @@
 Encodes a seeded sample of dev tiles with two or more encoders and runs the SAME trained H0 head on each
 set of features, then scores the K=0 mask with the staff metric. Nothing is trained and nothing is cached.
 
-Why this is a plumbing test and not an experiment: H0 was fitted to one encoder's 768-d basis, so a
+Why this is a plumbing test and not an experiment: H0 was fitted to one encoder's feature basis, so a
 different encoder's features are uninterpreted, not merely worse. The expected result for any arm other
 than the control is A near zero. What the probe actually checks is that the swapped path produces the
 right geometry end to end -- patch size, grid, channels, dtype -- before W3 spends GPU-hours assuming it.
 A control arm that does NOT reproduce the known dev K0 score means the harness is wrong, not the encoder.
 
-`roadseg/encoders/dinov2.py:encode` hardcodes `g = img_size // 14`, so it cannot serve a patch-16 model;
-`encode_any` below mirrors it exactly (same resize, normalisation, bf16 autocast, half().float()) with the
-patch size read from the model. It is the reference for the eventual shared edit (KL-011: the encoder
-switch touches five modules).
+`roadseg/encoders/dinov2.py:encode` derives the token grid from a patch size fixed at 14, so it cannot
+serve a patch-16 model; `encode_any` below mirrors it exactly (same resize, normalisation, bf16 autocast,
+half().float()) with the patch size read from the model instead. It is the reference for the eventual
+shared edit (KL-011: the encoder switch touches five modules).
 
-Usage: encoder_probe.py --arm ctl=vit_base_patch14_dinov2.lvd142m@896
-       --arm v3=vit_base_patch16_dinov3.lvd1689m@1024:/path/to/encoder.safetensors
-       --manifest splits/manifests/dev.json --n 5 --out OUT.json [--device cuda]
+No encoder name or channel count appears in this file: every arm comes from the command line, and the
+control's weights default to active_encoder.ENCODER_FILE. See scripts/qsub/encoder_probe.qsub for the
+invocation the committed result used (the hardcode scan in tests/test_active_encoder.py covers scripts/).
+
+Usage: encoder_probe.py --arm NAME=<timm-model>@<px>[:WEIGHTS] --arm NAME=<timm-model>@<px>[:WEIGHTS]
+       --manifest splits/manifests/dev.json --n 40 --out OUT.json
+       [--save-masks DIR --verify-against EVAL_DIR] [--device cuda]
 """
 import argparse
 import sys
