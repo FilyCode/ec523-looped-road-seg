@@ -78,8 +78,10 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   0.5-0.8 points in waves 3-4 (w3_flipcache 50.51, w3_rotcache 50.82, w4_enrich 50.80 vs feature-grid flips 51.28);
   the mirror test (job 8474658) says mirrors are not exempt: adding the 4 pixel mirrors to colour enrichment with
   grid flips cost −0.36 at 10 epochs, all 3 seeds lower (plan Results).
-  Owner decision 2026-11-06 after the test: the >= 2 mirrored/rotated views get the flip on the feature grid, not
-  on the pixels; every view keeps the random colour/blur/noise changes on the pixels. Compute (UNMEASURED estimate): the
+  Owner decision 2026-11-06 (revised after the test): the pilot tests both, 1 seed each, no pixel rotations:
+  arm 1 gives the >= 2 geometry views a feature-grid flip; arm 2 gives them a random pixel mirror (4 axes) before
+  the encoder. Every view keeps the random colour/blur/noise changes. One seed only reads a gap above about 0.25
+  (seed sd about 0.12); a smaller gap counts as no difference and the grid flip stays. Compute (UNMEASURED estimate): the
   RGB + enrichment run took 2.46 GPU-h for 30 epochs on 2522 tiles; all 4191 tiles x 10 views is about 41 GPU-h per
   30 epochs, 60-80 GPU-h at 1.5-2x epochs.
   Multi-GPU: DROPPED (owner 2026-11-06: one GPU only; final run takes longer). Reason: Handout `handout/project_a.pdf` "Memory matters on one GPU": "No multi-GPU
