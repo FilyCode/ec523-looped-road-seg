@@ -1,0 +1,41 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_cv_stress
+#$ -l h_rt=03:00:00
+#$ -pe omp 3  # cores: staff stress generation (PIL, single process) + encoding
+#$ -l mem_per_core=8G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/cv_stress.qsub
+# Training stress (seed 1001, staff make_stress.generate) for the 1669 dev/holdout tiles, so CV rounds can draw
+# stress for every training tile:
+#   $TEAM/stress/train_seed1001_dev_holdout/ (images + manifest.json, 1669 rows; input manifest beside it)
+#   $TEAM/features/dinov2_b14_896-*/stress1001/{dev,holdout}/ (1112 + 557 feature files)
+#   $TEAM/stress/cv_train_seed1001/images/ = symlinks to both sets' images (4191), the stress root of CV training
+# The Train set (train_seed1001) and its features are not touched. Eval stress (seed 1002) needs no job: run_eval
+# generates the staff stress set of each scored manifest (ensure_shared_stress) on first use.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+S=/projectnb/ec523kb/students/phitro/team_shared/stress
+trap 'echo CV_STRESS_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+$PY env/check_env.py
+$PY scripts/build_cache.py --variant stress1001 --splits dev,holdout
+M=$S/cv_train_seed1001/images
+for src in train_seed1001 train_seed1001_dev_holdout; do
+    (cd "$S/$src/images" && find . -name '*.png') | while read -r f; do
+        mkdir -p "$M/$(dirname "$f")"
+        ln -sfn "$S/$src/images/$f" "$M/$f"
+    done
+done
+n=$(find -L "$M" -name '*.png' -type f | wc -l)
+F=$(ls -d /projectnb/ec523kb/students/phitro/team_shared/features/dinov2_b14_896-*/stress1001)
+nd=$(find "$F/dev" -name '*.safetensors' | wc -l); nh=$(find "$F/holdout" -name '*.safetensors' | wc -l)
+echo "CV_STRESS images=$n dev_features=$nd holdout_features=$nh"
+[ "$n" -eq 4191 ] && [ "$nd" -eq 1112 ] && [ "$nh" -eq 557 ] || { echo "stress coverage incomplete" >&2; false; }
+echo "CV_STRESS_JOB_DONE end $(date +%s)"

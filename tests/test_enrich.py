@@ -110,6 +110,31 @@ def test_d4_off_gives_identity_geometry_and_the_same_photometric_draws():
     assert absent == set(signals.DIHEDRAL)  # no "d4" key = on
 
 
+MIRRORS = (0, 1, 2, 6, 7)  # identity, horizontal, vertical, main diagonal, anti-diagonal
+
+
+def test_d4_mirrors_draws_only_identity_and_the_four_mirror_axes():
+    cfg = {**FULL, "d4": "mirrors"}
+    seen = {enrich.draw(random.Random(s), cfg)["t"] for s in range(500)}
+    assert seen == set(MIRRORS)
+
+
+def test_d4_mirrors_moves_image_and_labels_by_the_same_mirror():
+    lab = _asym_labels()
+    rgb = torch.stack([(lab == 3).float(), torch.rand(16, 24), torch.rand(16, 24)])
+    outs = set()
+    for t in MIRRORS:
+        out, out_lab = enrich.apply(rgb, lab, {**IDENTITY, "t": t})
+        assert torch.equal(out[0] == 1, out_lab == 3), t
+        outs.add(out_lab.numpy().tobytes())
+    # corner block (rows 0-5, cols 0-9) lands in a different corner per axis
+    h, v = enrich.apply(rgb, lab, {**IDENTITY, "t": 1})[1], enrich.apply(rgb, lab, {**IDENTITY, "t": 2})[1]
+    assert (h[0:6, -10:] == 3).all() and (v[-6:, 0:10] == 3).all()
+    ad = enrich.apply(rgb, lab, {**IDENTITY, "t": 7})[1]
+    assert ad.shape == (24, 16) and (ad[-10:, -6:] == 3).all()
+    assert len(outs) == 5
+
+
 def test_d4_off_leaves_the_geometry_unchanged_through_apply():
     rgb, lab = torch.rand(3, 16, 24), _asym_labels()
     p = enrich.draw(random.Random(3), {**ZERO, "d4": False})
@@ -206,8 +231,13 @@ def test_tileset_enrich_uses_the_stress_png_when_drawn(tmp_path):
      r"cannot be combined with \['flip_cache'\]"),
     ({"enrich": {**FULL, "d4": False}, "rot_cache": {"p": 0.5}},
      r"cannot be combined with \['rot_cache'\]"),
-    ({"enrich": {**FULL, "d4": 1}}, r"enrich d4 must be a bool"),
-    ({"enrich": {**FULL, "d4": None}}, r"enrich d4 must be a bool"),
+    ({"enrich": {**FULL, "d4": 1}}, r"enrich d4 must be a bool or 'mirrors'"),
+    ({"enrich": {**FULL, "d4": None}}, r"enrich d4 must be a bool or 'mirrors'"),
+    ({"enrich": {**FULL, "d4": "rot"}}, r"enrich d4 must be a bool or 'mirrors'"),
+    ({"enrich": {**FULL, "d4": "mirrors"}, "flip_cache": {"p": 0.5}},
+     r"cannot be combined with \['flip_cache'\]"),
+    ({"enrich": {**FULL, "d4": "mirrors"}, "rot_cache": {"p": 0.5}},
+     r"cannot be combined with \['rot_cache'\]"),
 ])
 def test_check_signals_rejects_bad_enrich_configs(cfg, match):
     with pytest.raises(ValueError, match=match):
@@ -219,6 +249,11 @@ def test_check_signals_accepts_enrich():
     train.check_signals({"enrich": FULL, "y0_noise": {"p": 0.5}})
     train.check_signals({"enrich": ZERO})
     train.check_signals({"enrich": {**FULL, "d4": True}})
+
+
+def test_check_signals_accepts_mirror_enrich_with_grid_flip():
+    train.check_signals({"enrich": {**FULL, "d4": "mirrors"}, "grid_flip": {"p": 0.5, "group": "d4"}})
+    train.check_signals({"enrich": {**FULL, "d4": "mirrors"}})
 
 
 def test_check_signals_accepts_colour_only_enrich_with_grid_flip():
