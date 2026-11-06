@@ -57,6 +57,19 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   Planned: leak size N1 (job 8397714 pending), then regenerate the training first guess (KL-005).
 - Considering: more balanced Train/Val split, k-fold over all labelled data, clustering of tiles for balanced
   folds, fine-tuning after training. Gated on staff for moves between Train and Val (wave-4 plan "Gated on staff").
+- Planned for the final training (owner 2026-11-06, research only, not tested): several random perturbed views per
+  tile before the encoder. Research (findings `.superpowers/findings/2026-11-06/ec523-multi-augmentation.md`):
+  (a) several augmented copies of each sample in one batch improve generalization at the same number of steps
+  (Hoffer et al., CVPR 2020: CIFAR-10 ResNet44 95.4% vs 93.7%; Fort et al. 2021, arXiv 2105.13343, also at
+  small batch); (b) one random op with random strength per view (TrivialAugment, Mueller and Hutter, ICCV 2021,
+  tuning-free) instead of our "all ops at once"; (c) AugMix (Hendrycks et al., ICLR 2020): mixed augmentation
+  chains plus a Jensen-Shannon consistency loss between clean and augmented views, best on corruption benchmarks
+  (relevant to our stress test). Gaps: no verified evidence for frozen-backbone heads or road segmentation.
+  Proposed setup: M = 2-4 views per tile per step (cost about M x per step; the encoder runs per view), a
+  TrivialAugment-style sampler over our photometric pool plus JPEG and gamma (match the stress test), a high
+  identity share for urban tiles, no pixel geometry (feature-grid flips stay; mirror test job 8474658 pending),
+  optional consistency loss as a second step, last 10-15% of epochs clean, 1.5-2x epochs (the 60-epoch curve,
+  job 8475164, sizes this). Cheapest test: 10-epoch screen, sampler at M = 1 vs M = 3 at equal steps, 3 seeds.
 - Considering (owner 2026-11-02, idea only): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
