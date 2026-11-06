@@ -70,7 +70,16 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   identity share for urban tiles, no pixel geometry (feature-grid flips stay; mirror test job 8474658 pending),
   optional consistency loss as a second step, last 10-15% of epochs clean, 1.5-2x epochs (the 60-epoch curve,
   job 8475164, sizes this). Cheapest test: 10-epoch screen, sampler at M = 1 vs M = 3 at equal steps, 3 seeds.
-- Considering (owner 2026-11-02, idea only): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
+  Owner spec (2026-11-06), replaces the view count above: per tile per epoch up to 10 views in total, each with
+  random perturbations whose kinds, strengths and combinations are drawn independently (several changes may combine,
+  each at its own strength); at least 1 view keeps the original geometry; at least 2 views get a random pixel mirror
+  or rotation before the encoder. Hard-example replay (below) is part of the final setup: tiles that keep scoring
+  badly are drawn more often. Evidence to weigh when building it: pixel rotations/mirrors before the encoder cost
+  0.5-0.8 points in waves 3-4 (w3_flipcache 50.51, w3_rotcache 50.82, w4_enrich 50.80 vs feature-grid flips 51.28);
+  the mirror test (job 8474658) decides whether mirrors are exempt. Compute (UNMEASURED estimate): the
+  RGB + enrichment run took 2.46 GPU-h for 30 epochs on 2522 tiles; all 4191 tiles x 10 views is about 41 GPU-h per
+  30 epochs, 60-80 GPU-h at 1.5-2x epochs.
+- Planned for the final training (owner 2026-11-06; was an idea 2026-11-02): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
 - Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
