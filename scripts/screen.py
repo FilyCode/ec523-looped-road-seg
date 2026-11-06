@@ -282,6 +282,11 @@ def build_wave4(ref):
         # owner 2026-11-03: colour-only enrichment keeping the grid flips; tests whether the pixel d4
         # caused the enrich loss
         "w4s_enrich_color": ("short_addition", short({"enrich": {**W4_ENRICH, "d4": False}})),
+        # owner 2026-11-06: pixel mirrors (horizontal, vertical, both diagonals) before the encoder, alone and
+        # together with the grid flips
+        "w4s_enrich_mirror": ("short_addition", _without(short({"enrich": {**W4_ENRICH, "d4": "mirrors"}}),
+                                                         "grid_flip")),
+        "w4s_enrich_mirror_grid": ("short_addition", short({"enrich": {**W4_ENRICH, "d4": "mirrors"}})),
         # T5 RGB readout (cli/submission/v2.py RGBGuide): 10-epoch screen arm and its full-length run
         "w4s_rgb": ("short_addition", short({"v2": {"rgb_readout": True}})),
         "w4_rgb": ("addition", one({"v2": {"rgb_readout": True}})),

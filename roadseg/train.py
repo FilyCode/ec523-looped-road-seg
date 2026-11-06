@@ -66,8 +66,8 @@ REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_c
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS)}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
-# on the fly: always refused. grid_flip is refused unless enrich d4 is False (enrich then applies no d4
-# element, and grid_flip acts on the encoded features inside forward_backward).
+# on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
+# no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
 ENRICH_EXCLUSIVE = ("grid_flip", "flip_cache", "rot_cache")
 
 
@@ -107,13 +107,14 @@ def check_signals(config):
         raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
                          "token tensor, these options make z a LoopState")
     if config.get("enrich") is not None:
-        colour_only = config["enrich"].get("d4", True) is False
+        colour_only = config["enrich"].get("d4", True) is False or config["enrich"].get("d4") == "mirrors"
         both = [k for k in ENRICH_EXCLUSIVE
                 if config.get(k) is not None and not (colour_only and k == "grid_flip")]
         if both:
             raise ValueError(f"config enrich cannot be combined with {both}: flip_cache/rot_cache read "
                              "cached features and enrich encodes on the fly; grid_flip needs enrich d4 False "
-                             "(otherwise enrich already applies a random d4 element before encoding)")
+                             "or 'mirrors' (with d4 True or absent enrich already applies a random d4 "
+                             "element before encoding)")
         enrich.check(config["enrich"])
 
 

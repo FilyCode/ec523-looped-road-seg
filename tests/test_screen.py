@@ -591,7 +591,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 20
+    assert len(paths) == len(screen.WAVE4) == 22
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -653,6 +653,21 @@ def test_wave4_enrich_color_keeps_grid_flip_and_turns_pixel_d4_off():
     assert {k: v for k, v in cfg.items() if k not in ("enrich", "epochs")} == ref
     assert screen.KINDS4["w4s_enrich_color"] == "short_addition"
     assert screen.make_config("w4s_enrich_color")["enrich"]["d4"] is False
+
+
+def test_wave4_mirror_arms_put_pixel_mirrors_before_the_encoder():
+    ref = screen.WAVE3[screen.W4_REF]
+    enr = {**screen.W4_ENRICH, "d4": "mirrors"}
+    only, both = screen.WAVE4["w4s_enrich_mirror"], screen.WAVE4["w4s_enrich_mirror_grid"]
+    assert only["epochs"] == both["epochs"] == 10
+    assert only["enrich"] == both["enrich"] == enr
+    assert "grid_flip" not in only and both["grid_flip"] == ref["grid_flip"]
+    assert {k: v for k, v in only.items() if k not in ("enrich", "epochs")} == {
+        k: v for k, v in ref.items() if k != "grid_flip"}
+    assert {k: v for k, v in both.items() if k not in ("enrich", "epochs")} == ref
+    assert screen.KINDS4["w4s_enrich_mirror"] == screen.KINDS4["w4s_enrich_mirror_grid"] == "short_addition"
+    screen.make_config("w4s_enrich_mirror")
+    screen.make_config("w4s_enrich_mirror_grid")
 
 
 def test_wave4_rgb_combination_arms_carry_the_intended_options():
