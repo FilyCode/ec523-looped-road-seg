@@ -79,10 +79,10 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   the mirror test (job 8474658) decides whether mirrors are exempt. Compute (UNMEASURED estimate): the
   RGB + enrichment run took 2.46 GPU-h for 30 epochs on 2522 tiles; all 4191 tiles x 10 views is about 41 GPU-h per
   30 epochs, 60-80 GPU-h at 1.5-2x epochs.
-  Multi-GPU: ON HOLD, policy unclear. Handout `handout/project_a.pdf` "Memory matters on one GPU": "No multi-GPU
+  Multi-GPU: DROPPED (owner 2026-11-06: one GPU only; final run takes longer). Reason: Handout `handout/project_a.pdf` "Memory matters on one GPU": "No multi-GPU
   or outside-model advantage in the main track", in a paragraph about training memory and GPU-hours;
   `handout/EC523_ProjectA_Outline.pdf` lists "multi-GPU advantage" under "Not allowed". Neither says whether
-  data-parallel training at the same batch and per-GPU memory counts; build nothing until staff answer.
+  data-parallel training at the same batch and per-GPU memory counts.
   Option as proposed (owner 2026-11-06, not built): data-parallel training (PyTorch DDP) across several GPUs if wall time
   needs it; it saves one set of weights, so the final model still runs on one GPU. The code has no multi-GPU path
   today (`command grep DistributedDataParallel roadseg scripts`: no hits; `train_refiner.qsub` asks `gpus=1`).
