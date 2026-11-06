@@ -2,8 +2,8 @@
 #$ -P ec523kb
 #$ -N rs_h0_cv
 #$ -l h_rt=05:00:00
-#$ -pe omp 3  # cores: as train_h0_folds.qsub (main process + feature loading)
-#$ -l mem_per_core=12G  # 36 GB for 3 slots (no 16G on GPU jobs: narrows the hosts); all 4191 tiles in RAM: features 26.4 GB fp16 (file sizes) + 4.4 GB labels, no per-head copy
+#$ -pe omp 4  # cores: 4 x 8G = 32 GB (L40S hosts offer 8G per core; 12G sat queued 2 days, job 8431995)
+#$ -l mem_per_core=8G  # all 4191 tiles in RAM: features 26.4 GB fp16 + 4.4 GB labels, ~31 GiB expected
 #$ -l gpus=1
 #$ -l gpu_type=L40S
 #$ -j y
