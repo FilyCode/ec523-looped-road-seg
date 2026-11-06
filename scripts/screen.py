@@ -259,6 +259,10 @@ W4_SHORT_EPOCHS = 10  # one third of the full 30 (owner 2026-11-02)
 W4_ENRICH = {"brightness": 0.2, "contrast": 0.2, "saturation": 0.3, "hue": 0.05, "noise": 0.03, "blur": 1.0}
 # owner 2026-11-02: w4s_enrich failed the 10-epoch screen (-0.33): half strength, run beside full length
 W4_ENRICH_HALF = {k: v / 2 for k, v in W4_ENRICH.items()}
+# (arm suffix, copies geometry, copies colour) of the two-copies arms x2_* (owner 2026-11-06)
+X2_ARMS = (("dup", "none", False), ("color", "none", True), ("mirror", "mirror", False),
+           ("rotate", "rotate", False), ("mirror_color", "mirror", True), ("rotate_color", "rotate", True),
+           ("gridmirror", "grid_mirror", False))
 
 
 def build_wave4(ref):
@@ -317,6 +321,13 @@ def build_wave4(ref):
         "w4_rgb_enrich_color_e60": ("diagnostic", one({"v2": {"rgb_readout": True},
                                                        "enrich": {**W4_ENRICH, "d4": False},
                                                        "epochs": 60, "val_every": 1})),
+        # owner 2026-11-06: does ADDING an enriched copy of each tile help? config copies: two items per tile
+        # per epoch (copy 0 the plain tile, copy 1 enriched), so twice the steps; grid_flip off (it moves the
+        # whole batch). x2_dup (copy 1 = the plain tile again) is the step-count control. Seed 11, no verdict.
+        **{f"x2_{name}": ("diagnostic", _without(short({"enrich": {**W4_ENRICH, "d4": False},
+                                                        "copies": {"n": 2, "geometry": geometry,
+                                                                   "colour": colour}}), "grid_flip"))
+           for name, geometry, colour in X2_ARMS},
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

@@ -42,6 +42,7 @@ CONFIG_KEYS = frozenset({
     "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
     "cv_round",  # CV schemes (data.CV_FOLDS) only, required there: scored fold 0..n-1 or "final" (all data)
     "val_every",  # epochs between dev validations (roadseg/devval.py); absent = none, nothing else changes
+    "copies",  # {"n", "geometry", "colour"}: TileSet yields n items per tile per epoch (roadseg/enrich.py)
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -62,11 +63,11 @@ SIGNAL_SUBKEYS = {
     "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p", "group"}),
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
-    "enrich": frozenset(enrich.KEYS) | {"d4"},
+    "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
-                    "enrich": set(enrich.KEYS)}
+                    "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
 # on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
 # no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
@@ -108,6 +109,26 @@ def check_signals(config):
     if structured and config.get("state_noise") is not None:
         raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
                          "token tensor, these options make z a LoopState")
+    cp = config.get("copies")
+    if cp is not None:
+        if (config.get("enrich") or {}).get("d4", True) is not False:
+            raise ValueError("config copies needs config enrich with d4 False: copies c >= 1 are made on the "
+                             "RGB tile before encoding and draw their own geometry; copy 0 must be the plain "
+                             "tile")
+        both = [k for k in ENRICH_EXCLUSIVE if config.get(k) is not None]
+        if both:
+            raise ValueError(f"config copies cannot be combined with {both}: grid_flip moves the whole "
+                             "batch (copy 0 would not stay the plain tile); flip_cache/rot_cache read cached "
+                             "features")
+        if isinstance(cp["n"], bool) or not isinstance(cp["n"], int) or cp["n"] < 2:
+            raise ValueError(f"config copies n must be an int >= 2 (items per tile per epoch), "
+                             f"got {cp['n']!r}")
+        if cp["geometry"] not in enrich.COPY_GEOMETRY:
+            raise ValueError(f"config copies geometry must be one of {sorted(enrich.COPY_GEOMETRY)}, "
+                             f"got {cp['geometry']!r}")
+        if not isinstance(cp["colour"], bool):
+            raise ValueError(f"config copies colour must be a bool (photometric chain on copies c >= 1), "
+                             f"got {cp['colour']!r}")
     if config.get("enrich") is not None:
         colour_only = config["enrich"].get("d4", True) is False or config["enrich"].get("d4") == "mirrors"
         both = [k for k in ENRICH_EXCLUSIVE
@@ -137,7 +158,14 @@ class TileSet(torch.utils.data.Dataset):
     With `rgb` True (fit sets it when config v2 rgb_readout is on) and no enrich, the item gets one more, last
     element: the RGB tile the features were encoded from (data.load_tile, float32 [3, H, W]; the stress PNG
     when the stress draw picks it), moved by the same d4 element as the labels. With enrich, fit keeps the RGB
-    batch."""
+    batch.
+
+    With `copies` set as well (fit copies config["copies"]), there are n items per tile: item i is copy
+    c = i // N of tile i % N (N tiles), parameters from roadseg.enrich.draw_copy. Copy 0 is the plain tile
+    and draws stress exactly as item i % N of a TileSet without copies; copy c >= 1 draws stress from its own
+    string. Geometry "grid_mirror": the RGB is not moved, the labels are, and the item gets one more, last
+    element, the signals.DIHEDRAL id t (0 for copy 0); fit moves that sample's encoded features by it
+    (dihedral_each)."""
 
     def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False,
                  fold_scheme="id64"):
@@ -147,23 +175,34 @@ class TileSet(torch.utils.data.Dataset):
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
         self.rot_p = None  # fit sets it from config["rot_cache"]["p"]; check_signals forbids both
         self.enrich = None  # fit sets it from config["enrich"]; None = cached features
+        self.copies = None  # fit sets it from config["copies"]; None = one item per tile
         self.rgb = False  # fit sets it from config v2 rgb_readout
 
     def __len__(self):
-        return len(self.tiles)
+        return len(self.tiles) * (1 if self.copies is None else self.copies["n"])
 
     def __getitem__(self, i):
+        c = 0
+        if self.copies is not None:
+            if not 0 <= i < len(self):
+                raise IndexError(f"TileSet item {i} out of range: {len(self)} items")
+            c, i = divmod(i, len(self.tiles))
         t = self.tiles[i]
-        rng = random.Random(f"{self.seed}:{self.epoch}:{i}")
+        rng = random.Random(f"{self.seed}:{self.epoch}:{i}" + (f":copy{c}" if c else ""))
         stress = self.stress_root is not None and rng.random() < self.stress_fraction
         src = replace(t, image=Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png") if stress else t
         rgb = None
         if self.enrich is not None:
             t = src
             rgb, labels = data.load_tile(t)
-            p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
+            flip_t = 0  # the d4 element is applied to the labels by enrich.apply
+            if self.copies is None:
+                p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
+            else:
+                p = enrich.draw_copy(c, f"{self.seed}:{self.epoch}:{i}:copies", self.enrich, self.copies)
+                if self.copies["geometry"] == "grid_mirror":  # labels only, below; fit moves the features
+                    flip_t, p = p["t"], {**p, "t": 0}
             f, labels = enrich.apply(torch.from_numpy(rgb), torch.from_numpy(labels), p)
-            flip_t = 0  # the d4 element is already applied to the labels
             rgb = None  # the augmented tile is f; fit keeps it before encoding
         elif stress:
             f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key,
@@ -186,10 +225,17 @@ class TileSet(torch.utils.data.Dataset):
                 labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
         labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
         extra = () if rgb is None else (rgb,)
+        if self.copies is not None and self.copies["geometry"] == "grid_mirror":
+            extra = (*extra, flip_t)
         fold = data.fold_of(t, self.fold_scheme)
         if self.aux:  # from the final labels (any label transform must come before this line)
             return (f, labels, fold, targets_from_labels(labels.numpy(), direction=self.aux_dir), *extra)
         return (f, labels, fold, *extra)
+
+
+def dihedral_each(x, ts):
+    """x [B, ...] with sample b moved by signals.DIHEDRAL element ts[b] (TileSet copies "grid_mirror")."""
+    return torch.stack([signals.dihedral(x[b], int(t)) for b, t in enumerate(ts)])
 
 
 def loader_workers(env=None):
@@ -564,9 +610,12 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             raise ValueError("config enrich needs a dataset with an `enrich` attribute (TileSet) that yields "
                              "augmented RGB tiles")
         train_set.enrich = dict(config["enrich"])
+        if config.get("copies") is not None:  # set before the loader exists: it changes len(train_set)
+            train_set.copies = dict(config["copies"])
         encode = encode or frozen_encode(device)
     elif encode is not None:
         raise ValueError("fit got an encoder but config enrich is unset: the dataset yields cached features")
+    grid_copies = (config.get("copies") or {}).get("geometry") == "grid_mirror"
     if needs_rgb(config) and config.get("enrich") is None:
         if not hasattr(train_set, "rgb"):
             raise ValueError("config v2 rgb_readout needs a dataset with an `rgb` attribute (TileSet) that "
@@ -614,6 +663,10 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                 rgb = f if needs_rgb(config) else None
                 with torch.no_grad():
                     f = encode(f).float()
+                if grid_copies:  # TileSet's last element: each sample's t (labels already moved)
+                    ts = rest.pop()
+                    f = dihedral_each(f, ts)
+                    rgb = None if rgb is None else dihedral_each(rgb, ts)
             aux = None
             if heads is not None:
                 if not rest:
