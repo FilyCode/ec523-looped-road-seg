@@ -310,6 +310,13 @@ def build_wave4(ref):
         # owner 2026-11-04: third T10 CV candidate, RGB + colour enrichment + step counter
         "w4_rgb_enrich_color_stepcount": ("addition", one({"v2": {"rgb_readout": True, "step_count": True},
                                                            "enrich": {**W4_ENRICH, "d4": False}})),
+        # owner 2026-11-06, T9 long-run curve (seed 11): 60 epochs, one cosine over all 60, dev validation
+        # after every epoch on all 1112 dev tiles (roadseg/devval.py) keeping the best-A_K4 EMA beside it
+        # Kind "diagnostic": no verdict, no pool, not in RULE_KINDS.
+        "w4_rgb_e60": ("diagnostic", one({"v2": {"rgb_readout": True}, "epochs": 60, "val_every": 1})),
+        "w4_rgb_enrich_color_e60": ("diagnostic", one({"v2": {"rgb_readout": True},
+                                                       "enrich": {**W4_ENRICH, "d4": False},
+                                                       "epochs": 60, "val_every": 1})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

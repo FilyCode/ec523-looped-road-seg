@@ -21,6 +21,8 @@
 #   qsub -t 1-<N> -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_<tag>.tsv scripts/qsub/screen_run.qsub
 # Artifacts: $TEAM/runs/<run>/{run.json (with metrics), refiner_ema.safetensors, <eval name>/report.json};
 # log line SCREEN_DONE <arm> <seed> <run> <eval name> score=<score>.
+# T9 runs (config val_every): also refiner_ema_best.safetensors, epoch_log.json and <run>/eval_dev_best/report.json;
+# log line BEST_DONE <arm> <seed> best_epoch=<N> eval_dev_best score=<score>. Other configs: unchanged.
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
@@ -51,15 +53,30 @@ esac
 [ "$($PY scripts/screen.py train-action "$RUN_DIR")" = skip ] || { echo "SCREEN_FAIL $ARM: run.json lacks metrics" >&2; exit 3; }
 [ -s "$RUN_DIR/refiner_ema.safetensors" ] || { echo "SCREEN_FAIL $ARM: no refiner_ema.safetensors" >&2; exit 3; }
 
-EV=$($PY scripts/screen.py prep-eval --eval-name "$EVAL_NAME" "$RUN_DIR")
-if [ "$EV" = run ]; then
-  $PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" --baseline "$BASELINE" \
-    --manifest "$EVAL_MANIFEST" --out "$RUN_DIR/$EVAL_NAME" --device cuda \
-    --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" --train-run "$RUN_DIR/run.json" \
-    --keep-probs ""  # screen reads only pred_*/masks; default 0,1,4 keeps ~15 GB per run
-else
-  echo "eval: skip ($RUN_DIR/$EVAL_NAME/report.json exists)"
-fi
-[ -s "$RUN_DIR/$EVAL_NAME/report.json" ] || { echo "SCREEN_FAIL $ARM: no $EVAL_NAME/report.json" >&2; exit 4; }
-SCORE=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$RUN_DIR/$EVAL_NAME/report.json")
+# eval_ckpt <checkpoint> <eval name>: the full dev eval of one checkpoint into $RUN_DIR/<eval name> (skipped iff
+# its report.json exists); sets SCORE
+eval_ckpt() {
+  local EV
+  EV=$($PY scripts/screen.py prep-eval --eval-name "$2" "$RUN_DIR")
+  if [ "$EV" = run ]; then
+    $PY scripts/run_eval.py --checkpoint "$1" --baseline "$BASELINE" \
+      --manifest "$EVAL_MANIFEST" --out "$RUN_DIR/$2" --device cuda \
+      --ks 0,1,2,4,8 --stress-ks 4 --variant "$VARIANT" --train-run "$RUN_DIR/run.json" \
+      --keep-probs ""  # screen reads only pred_*/masks; default 0,1,4 keeps ~15 GB per run
+  else
+    echo "eval: skip ($RUN_DIR/$2/report.json exists)"
+  fi
+  [ -s "$RUN_DIR/$2/report.json" ] || { echo "SCREEN_FAIL $ARM: no $2/report.json" >&2; exit 4; }
+  SCORE=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$RUN_DIR/$2/report.json")
+}
+eval_ckpt "$RUN_DIR/refiner_ema.safetensors" "$EVAL_NAME"
 echo "SCREEN_DONE $ARM $SEED $RUN $EVAL_NAME score=$SCORE"
+
+# T9 runs (config val_every): the best-dev-A_K4 EMA is scored the same way into eval_dev_best. Optimistic on
+# dev (selected on it); the run is for choosing the epoch count.
+if [ "$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"].get("val_every") is not None)' "$RUN_DIR/run.json")" = True ]; then
+  [ -s "$RUN_DIR/refiner_ema_best.safetensors" ] || { echo "SCREEN_FAIL $ARM: val_every set, no refiner_ema_best.safetensors" >&2; exit 3; }
+  BEST_EPOCH=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["metrics"]["best_epoch"])' "$RUN_DIR/run.json")
+  eval_ckpt "$RUN_DIR/refiner_ema_best.safetensors" eval_dev_best
+  echo "BEST_DONE $ARM $SEED best_epoch=$BEST_EPOCH eval_dev_best score=$SCORE"
+fi

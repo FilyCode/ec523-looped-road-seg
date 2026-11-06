@@ -575,7 +575,8 @@ def test_wave4_arms_are_the_reference_with_one_change():
         "w4_rgb_stepcount": "addition", "w4_rgb_window4_stepcount": "addition",
         "w4_rgb_enrich_color": "addition", "w4_rgb_enrich_color_stepcount": "addition",
         "w4_rgb_placebo_draw": "rgb_placebo",
-        "w4_rgb_placebo_param": "rgb_placebo"}
+        "w4_rgb_placebo_param": "rgb_placebo",
+        "w4_rgb_e60": "diagnostic", "w4_rgb_enrich_color_e60": "diagnostic"}  # T9, owner 2026-11-06
 
 
 def test_wave4_short_controls_differ_from_full_only_in_epochs():
@@ -591,7 +592,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 22
+    assert len(paths) == len(screen.WAVE4) == 24
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 

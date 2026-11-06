@@ -9,7 +9,7 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 
 from roadseg import active_encoder as ae
-from roadseg import cache, data, paths, runlog, train, unrolled
+from roadseg import cache, data, devval, paths, runlog, train, unrolled
 from roadseg.encoders import dinov2
 
 
@@ -85,6 +85,19 @@ def missing_stress(tiles, key, stress_root):
             or not cache.path_for(paths.TEAM / "features", key, t, "stress1001").is_file()]
 
 
+def dev_validator(cfg, build, tiles, key, device="cuda"):
+    """The DevValidator of config val_every (None without it): every dev tile, the baseline head logits as y0
+    (the head the evaluation uses)."""
+    if cfg.get("val_every") is None:
+        return None
+    sd = load_file(str(ae.BASELINE_FILE))
+    head = dinov2.H0Head(ae.CHANNELS)
+    head.load_state_dict({n[5:]: v for n, v in sd.items() if n.startswith("head.")}, strict=True)
+    head = head.to(device).eval().requires_grad_(False)
+    dev = [t for t in tiles if t.split == "dev"]
+    return devval.DevValidator(cfg, build, dev, key, paths.TEAM / "features", head, device)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", required=True)
@@ -137,10 +150,16 @@ def main():
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
                                      "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})
+    all_tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
     train.fit(cfg, ts, fold_heads, "cuda", run_dir, build=build,
-              max_steps=a.max_steps or None, resume=a.resume)
+              max_steps=a.max_steps or None, resume=a.resume,
+              val=dev_validator(cfg, build, all_tiles, key))
     log = json.loads((run_dir / "loss_log.json").read_text())
-    runlog.finish(run_dir, rec, {"first_loss": log[0]["loss"], "last_loss": log[-1]["loss"]})
+    metrics = {"first_loss": log[0]["loss"], "last_loss": log[-1]["loss"]}
+    if cfg.get("val_every") is not None:  # the dev-selected epoch (optimistic on dev; see roadseg/devval.py)
+        best = train.best_entry(json.loads((run_dir / train.EPOCH_LOG).read_text()))
+        metrics.update({"best_epoch": best["epoch"], "best_a_k4": best["a_k4"]})
+    runlog.finish(run_dir, rec, metrics)
     print("TRAIN_DONE", run_dir, "first", round(log[0]["loss"], 4), "last", round(log[-1]["loss"], 4))
 
 
