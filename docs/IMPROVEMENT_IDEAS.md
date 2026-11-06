@@ -79,6 +79,15 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   the mirror test (job 8474658) decides whether mirrors are exempt. Compute (UNMEASURED estimate): the
   RGB + enrichment run took 2.46 GPU-h for 30 epochs on 2522 tiles; all 4191 tiles x 10 views is about 41 GPU-h per
   30 epochs, 60-80 GPU-h at 1.5-2x epochs.
+  Multi-GPU (owner 2026-11-06, not built): data-parallel training (PyTorch DDP) across several GPUs if wall time
+  needs it; it saves one set of weights, so the final model still runs on one GPU. The code has no multi-GPU path
+  today (`command grep DistributedDataParallel roadseg scripts`: no hits; `train_refiner.qsub` asks `gpus=1`).
+  Needed: keep the global batch equal to the 1-GPU recipe (or retune LR), a distributed-aware replay sampler,
+  EMA, validation and checkpoint on rank 0 only. It cuts wall time, not GPU-hours (staff GPU-hour cap still
+  unknown). Check before use: a 2-GPU smoke matches 1-GPU loss on a fixed seed and its checkpoint scores the same
+  through the staff runner on 1 GPU.
+  Pilot before the final run (owner 2026-11-06): a 10-epoch screen of the multi-view sampler on 1 GPU, judged by
+  D026 against the 10-epoch controls, which also measures GPU-h per epoch to replace the estimate above.
 - Planned for the final training (owner 2026-11-06; was an idea 2026-11-02): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
