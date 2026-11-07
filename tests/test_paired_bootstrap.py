@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from scripts import paired_bootstrap  # noqa: E402  (tests/conftest.py puts REPO on sys.path)
+from scripts import paired_bootstrap as pb  # the KL-004 block tests below
 
 N_TILES = 6
 
@@ -276,3 +277,78 @@ def test_undefined_draws_counted():
     assert 0 < expected and r["n_undefined"] == expected  # liveness: some, not all, draws undefined
     assert r["lo"] is None and r["hi"] is None and r["mean"] is None
     assert r["point"] == 1.0
+
+
+# --- KL-004: cluster bootstrap over abutment components --------------------------------------
+
+def test_blocks_of_groups_neighbours_and_isolates_singletons():
+    ids = ["a", "b", "c", "d"]
+    blocks = pb.blocks_of(ids, [("a", "b")])
+    sizes = sorted(len(b) for b in blocks)
+    assert sizes == [1, 1, 2]
+    pair = next(b for b in blocks if len(b) == 2)
+    assert sorted(pair.tolist()) == [0, 1]              # positions of a and b
+    assert sum(len(b) for b in blocks) == len(ids)      # a partition: every tile exactly once
+
+
+def test_blocks_of_drops_edges_leaving_the_split():
+    """A dev tile abutting a holdout tile must not drag the holdout tile into a dev block."""
+    blocks = pb.blocks_of(["a", "b"], [("a", "zz"), ("a", "b")])
+    assert sorted(len(b) for b in blocks) == [2]
+    assert sorted(blocks[0].tolist()) == [0, 1]
+
+
+def test_blocks_of_is_a_partition_of_the_real_dev_split():
+    import json
+    from pathlib import Path
+
+    from common import load_manifest
+    repo = Path(__file__).resolve().parents[1]
+    rows = sorted(load_manifest(repo / "splits" / "manifests" / "dev.json"), key=lambda r: r["id"])
+    pairs = pb.load_pairs(repo / "splits" / "abutment_v1.json")
+    blocks = pb.blocks_of([r["id"] for r in rows], pairs)
+    seen = np.concatenate(blocks)
+    assert sorted(seen.tolist()) == list(range(len(rows)))   # partition, no tile lost or doubled
+    assert len(blocks) < len(rows)                           # and it really does group some of them
+    assert json.loads((repo / "splits" / "abutment_v1.json").read_text())["cross_domain_pairs"] == 0
+
+
+def test_block_draws_keep_members_together_and_vary_in_length():
+    blocks = [np.array([0, 1, 2]), np.array([3])]
+    idx = pb.block_draw_indices(blocks, n_boot=50, seed=7)
+    assert len(idx) == 50
+    for row in idx:
+        r = row.tolist()
+        assert r.count(0) == r.count(1) == r.count(2)   # the triple always arrives whole
+        assert len(r) in (2, 4, 6)                      # 2 blocks drawn, sizes 1 or 3
+    assert len({len(r) for r in idx}) > 1               # draw length genuinely varies
+
+
+def test_block_draws_are_seeded():
+    blocks = [np.array([0]), np.array([1, 2])]
+    a = pb.block_draw_indices(blocks, n_boot=20, seed=7)
+    b = pb.block_draw_indices(blocks, n_boot=20, seed=7)
+    c = pb.block_draw_indices(blocks, n_boot=20, seed=8)
+    assert all((x == y).all() for x, y in zip(a, b, strict=True))
+    assert any(x.shape != y.shape or (x != y).any() for x, y in zip(a, c, strict=True))
+
+
+def test_bootstrap_stat_accepts_block_draws_and_widens_a_correlated_interval():
+    """Perfectly correlated neighbours: the cluster interval must be wider than the tile interval.
+
+    Twelve tiles in four identical triples. Resampling tiles pretends there are 12 independent units;
+    resampling triples admits there are 4. The point estimate is unchanged either way.
+    """
+    rng = np.random.default_rng(0)
+    base = rng.integers(1, 50, size=(4, len(pb.FIELDS)))
+    counts = np.repeat(base, 3, axis=0)                 # tiles 0-2 identical, 3-5 identical, ...
+    blocks = [np.array([3 * i, 3 * i + 1, 3 * i + 2]) for i in range(4)]
+
+    def stat(a):
+        return float(a[1] / a[2]) if a[2] else None     # intersection / union, a ratio like IoU
+
+    tile = pb.bootstrap_stat(counts, stat, n_boot=400, seed=7)
+    block = pb.bootstrap_stat(counts, stat, n_boot=400, seed=7,
+                              idx=pb.block_draw_indices(blocks, 400, 7))
+    assert tile["point"] == block["point"]
+    assert (block["hi"] - block["lo"]) > (tile["hi"] - tile["lo"])
