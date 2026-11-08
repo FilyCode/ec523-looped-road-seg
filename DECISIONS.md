@@ -657,3 +657,33 @@ holdout; no independent score remains for the final model (KL-124). The reported
 chosen recipe, labelled as a selection-time estimate (optimistic by the selection among 2-3 candidates).
 Alternatives: exclude the holdout from the CV (fewer tiles, and the holdout abuts dev: 76 shared components, KL-118).
 Revisit: staff require an untouched test number.
+
+## D035 — W3 encoder A/B switch rule, pinned before the run (2026-11-06)
+
+Spec `specs/2026-10-31-data-h0-encoder-design.md` §W3/§8b.4 leaves the exact switch-rule number to the builder,
+pinned in DECISIONS before the run. Rule: train the H0 head (current `roadseg/encoders/dinov2.H0Head` recipe) 5
+epochs per arm on the W3 shard (`splits/shard_w3_v1.json`), 3 seeds (11/12/13, paired: same shard, same data
+order per seed across arms), scored K0 on the shard's dev part. E-ctl (today's DINOv2-B/14 @896, last layer) is
+measured first; its own spread over its 3 seeds (max − min of the 3 seed scores) is the noise measure, not the
+D021 pooled-control SD (that rule is for full-length refiner runs, not a 5-epoch head). An arm (E-ml, E-v3, or
+E-v3L if run) switches only if, at 5 epochs: (1) its 3-seed mean K0 dev A beats E-ctl's 3-seed mean by more than
+E-ctl's own spread, (2) staff Q1/Q3 allow shipping it (Q1 already yes for our own encoder; Q3, DINOv3 licence and
+multi-layer features, not yet asked), and (3) its licence permits hand-in (DINOv3 web weights: Meta's own "other"
+licence, to disclose in the report). A pass then means: build that one feature cache, delete the old one, retrain
+H0 and the reference refiner on it — not a mid-wave swap. Why this shape: the spec's own W3 section already states
+rules (1)-(3); this entry only fixes what "more than the seed spread" and "allow shipping" compute to, before any
+non-control arm's score is seen, so the threshold cannot be adjusted after the fact. Alternatives considered: the
+D021 pooled-control rule (rejected — no pooled controls exist for a 5-epoch H0 screen, and building 2 placebo arms
+at 5 epochs just to pool them would cost more GPU-time than the comparison itself); a fixed absolute bar like
+D026's "−0.25" (rejected — that bar was calibrated to full-length refiner noise, not 5-epoch H0 noise, which is
+unmeasured until E-ctl's 3 seeds run). Revisit: E-ctl's spread turns out close to 0 (every seed near-identical),
+in which case almost any positive arm would "pass" on noise alone and the rule should add an absolute floor.
+
+**Update (2026-11-06, same day, after `origin/feat/wave3` 83e72ad/2857cbf merged into view):** this entry was
+written while building the W3 harness, concurrently with the owner's decision (KL-125, wave4.md T8 row) that
+this wave's shipped recipe stays on DINOv2 — adopting a new encoder now would mean a new feature cache, a new
+screen and a new CV, which the timeline does not fit. T8 itself is not cancelled: the owner handed encoder
+comparison and encoder improvements to Rocio as her own track, independent of the CV critical path. The switch
+rule above still applies to that track's own decision of whether to ship a switch (it just cannot feed this
+wave's CV-selected recipe); no arm has been scored under it yet. The harness (`scripts/build_w3_shard.py`,
+`scripts/train_h0_shard.py`, `scripts/w3_arms.py`, `roadseg/encoders/common.py`) is committed and tested.

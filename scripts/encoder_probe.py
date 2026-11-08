@@ -29,7 +29,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import timm
 import torch
 from PIL import Image
 from safetensors.torch import load_file
@@ -42,6 +41,7 @@ from common import load_manifest, write_json  # staff
 from metrics import Counts, image_counts, summarize  # staff
 
 from roadseg import active_encoder as ae  # noqa: E402
+from roadseg.encoders import common as enc_common  # noqa: E402
 from roadseg.encoders import dinov2  # noqa: E402
 from roadseg.runlog import git_state  # noqa: E402
 
@@ -54,18 +54,7 @@ LIMITATION = ("plumbing probe, not a comparison: the H0 head is the one trained 
               "encoders. Few tiles, one head, no seeds.")
 
 
-def encode_any(vit, rgb, img_size, patch):
-    """dinov2.encode with the patch size read from the model instead of hardcoded to 14."""
-    mean = rgb.new_tensor(dinov2.MEAN).view(1, 3, 1, 1)
-    std = rgb.new_tensor(dinov2.STD).view(1, 3, 1, 1)
-    x = torch.nn.functional.interpolate(rgb, size=(img_size, img_size), mode="bilinear",
-                                        align_corners=False, antialias=True)
-    x = (x - mean) / std
-    with torch.autocast(rgb.device.type, dtype=torch.bfloat16, enabled=rgb.device.type == "cuda"):
-        t = vit.forward_features(x)
-    t = t[:, vit.num_prefix_tokens:]
-    g = img_size // patch
-    return t.transpose(1, 2).reshape(rgb.shape[0], -1, g, g).half().float()
+encode_any = enc_common.encode_any  # moved to roadseg.encoders.common (shared with the W3 on-the-fly trainer)
 
 
 def verify_against(eval_dir, name, masks_dir, tiles):
@@ -99,11 +88,9 @@ def parse_arm(s):
 
 
 def build(vit_name, img_size, weights, device):
-    """The timm model with our saved weights; pretrained=False so nothing is fetched at run time."""
-    vit = timm.create_model(vit_name, pretrained=False, img_size=img_size)
-    sd = load_file(str(weights)) if weights else load_file(str(ae.ENCODER_FILE))
-    vit.load_state_dict(sd, strict=True)
-    return vit.to(device).eval().requires_grad_(False)
+    """The timm model with our saved weights (default: the control's); pretrained=False so nothing is
+    fetched at run time."""
+    return enc_common.build(vit_name, img_size, weights or ae.ENCODER_FILE, device)
 
 
 def load_head(device):

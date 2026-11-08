@@ -3,6 +3,18 @@
 
 Uses every K with pred_k{K}/masks/ present; pools staff image_counts per stratum with staff summarize.
 An empty stratum is reported with n=0 and A=None. Writes <eval-dir>/strata.json.
+
+KL-098: the "empty first guess" cells pool two different things -- tiles with no ground-truth road, which
+are correctly empty, and tiles that do have road and were missed. Their A is set by the missed tiles
+alone, so the pooled cell understates how bad the miss is and overstates how many tiles are affected.
+`strata_by_gt_road` therefore repeats the same cells split by GT road presence. The original `strata`
+list is left exactly as it was, so existing readers are unaffected.
+
+The flag itself stays label-free and reads the RAW pred_k0 mask, which the staff runner writes without
+masking by valid. A tile can therefore be "not empty" while predicting no road on any valid pixel
+(`scripts/encoder_probe.py` found this on rural/3479). `gt_road` below is the label-side question and is
+independent of it.
+
 Usage: strata.py --eval-dir DIR --manifest splits/manifests/dev.json
 """
 import argparse
@@ -39,8 +51,21 @@ _ = _bootstrap
 DOMAINS = ("urban", "rural")  # staff evaluate's domains
 
 
+ROAD, IGNORE = 3, 0            # staff label encoding (handout section 5)
+
+
 def present_ks(eval_dir):
     return sorted(int(p.parent.name[len("pred_k"):]) for p in Path(eval_dir).glob("pred_k*/masks"))
+
+
+def has_gt_road(rows):
+    """Per tile: True if the label holds at least one valid road pixel (KL-098)."""
+    out = []
+    for row in rows:
+        with Image.open(row["label"]) as im:
+            lab = np.asarray(im)
+        out.append(bool(((lab == ROAD) & (lab != IGNORE)).any()))
+    return np.array(out, dtype=bool)
 
 
 def empty_first_guess(eval_dir, rows):
@@ -72,10 +97,16 @@ def strata(eval_dir, manifest):
     check_against_report(eval_dir, {k: overall["A"][str(k)] for k in ks})
     cells = [{"domain": d, "empty_first_guess": e, **pooled(counts, ks, (domain == d) & (flags == e))}
              for d in DOMAINS for e in (True, False)]
+    road = has_gt_road(rows)            # KL-098: separate correctly-empty tiles from missed ones
+    cells_road = [{"domain": d, "empty_first_guess": e, "gt_road": g,
+                   **pooled(counts, ks, (domain == d) & (flags == e) & (road == g))}
+                  for d in DOMAINS for e in (True, False) for g in (True, False)]
     return {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir),
             "ablation": ablation_of(eval_dir), "eval_dir": str(eval_dir),
             "manifest": str(manifest), "ks": ks, "overall": overall, "strata": cells,
-            "empty_first_guess": {r["id"]: bool(f) for r, f in zip(rows, flags, strict=True)}}
+            "strata_by_gt_road": cells_road,
+            "empty_first_guess": {r["id"]: bool(f) for r, f in zip(rows, flags, strict=True)},
+            "gt_road": {r["id"]: bool(g) for r, g in zip(rows, road, strict=True)}}
 
 
 def main(argv=None):
@@ -88,6 +119,12 @@ def main(argv=None):
     for s in [{"domain": "all", "empty_first_guess": "-", **res["overall"]}] + res["strata"]:
         a_str = "  ".join(f"A{k}=" + ("  n/a " if v is None else f"{v:.4f}") for k, v in s["A"].items())
         print(f"{s['domain']:5s} empty_k0={s['empty_first_guess']!s:5s} n={s['n']:5d}  {a_str}")
+    print("\nsplit by GT road presence (KL-098): the empty-first-guess cells above pool "
+          "correctly-empty tiles with missed ones")
+    for s in res["strata_by_gt_road"]:
+        a_str = "  ".join(f"A{k}=" + ("  n/a " if v is None else f"{v:.4f}") for k, v in s["A"].items())
+        print(f"{s['domain']:5s} empty_k0={s['empty_first_guess']!s:5s} "
+              f"gt_road={s['gt_road']!s:5s} n={s['n']:5d}  {a_str}")
     return res
 
 

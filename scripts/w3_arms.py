@@ -1,0 +1,42 @@
+"""W3 encoder A/B arm registry (spec `specs/2026-10-31-data-h0-encoder-design.md` W3): the four candidate
+first-guess encoders, as data -- no model name or channel count appears as a literal
+(`tests/test_active_encoder.py` hardcode scan); E-ctl reads today's active encoder from
+`roadseg.active_encoder` instead of repeating its name.
+
+This registry does NOT touch `roadseg/active_encoder.py`'s module-level constants: KL-011/KL-037 and the task
+brief are explicit that the encoder switch is not global during W3 (other jobs' caches key off the current
+active encoder). Each arm here is an independent (vit_name, img_size, weights, mode) tuple consumed by
+`scripts/train_h0_shard.py`, which builds its own encoder per job.
+
+E-v3L (DINOv3-L/16, optional in the spec) is deliberately left out: its weights are not fetched yet. Call it
+out as deferred, not silently dropped, if it comes up.
+"""
+import json
+from pathlib import Path
+
+from roadseg import active_encoder as ae
+
+DINOV3_B16_DIR = Path("/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024")
+
+
+class Arm:
+    def __init__(self, name, vit_name, img_size, weights, mode, n_layers=1, note=""):
+        self.name, self.vit_name, self.img_size = name, vit_name, img_size
+        self.weights, self.mode, self.n_layers, self.note = Path(weights), mode, n_layers, note
+
+
+def _dinov3_b16():
+    src = json.loads((DINOV3_B16_DIR / "source.json").read_text())
+    return Arm("v3", src["vit_name"], src["img_size"], DINOV3_B16_DIR / "encoder.safetensors", "last",
+              note="DINOv3-B/16, web weights (Meta 'other' licence -- disclose in the report); "
+                   "licence/Q3 not yet cleared for shipping, measurement only")
+
+
+ARMS = {
+    "ctl": Arm("ctl", ae.VIT_NAME, ae.IMG_SIZE, ae.ENCODER_FILE, "last",
+              note="today's features, the control"),
+    "ml": Arm("ml", ae.VIT_NAME, ae.IMG_SIZE, ae.ENCODER_FILE, "multilayer", n_layers=4,
+             note="same weights as ctl, last 4 layers concatenated (not projected -- see "
+                  "roadseg.encoders.common.encode_multilayer)"),
+    "v3": _dinov3_b16(),
+}

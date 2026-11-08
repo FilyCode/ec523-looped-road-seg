@@ -1,0 +1,31 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_emptyfg_train
+#$ -l h_rt=06:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root, after scripts/qsub/oof_first_guess.qsub has written the masks):
+#   qsub -hold_jid <oof job id> scripts/qsub/empty_first_guess_train.qsub
+# KL-018 fix trigger: score the Train side with the SAME committed script the dev side used, so the
+# Train-vs-dev ratio stops being two different code paths. One run per fold scheme; --probs is omitted
+# because the out-of-fold path writes masks only (the flag it feeds is label-free either way).
+# 2522 tiles of skeletonize + EDT, so roughly an hour per scheme on 8 cores.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-05_rrquiroz_kl018_train
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) cores=${NSLOTS:-?}"
+for scheme in id64 region_v1; do
+  echo "--- scheme $scheme"
+  $PY scripts/empty_first_guess.py \
+    --eval-dir "$OUT/oof_$scheme" \
+    --manifest splits/manifests/train.json \
+    --workers "${NSLOTS:-8}" \
+    --out "$OUT/empty_first_guess_train_$scheme.json"
+done
+echo "=== finished: $(date -Is)"
