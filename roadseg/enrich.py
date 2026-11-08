@@ -5,10 +5,14 @@ sample, every time it is drawn, gets the whole chain below, each step with its o
 drawn uniformly from a range that contains the identity (all six keys are required, so run.json records
 every range):
 
-  d4         element t ~ U{0..7} of signals.DIHEDRAL on image and labels. Optional key "d4" (a bool,
-             default True when absent); False gives t = 0 (colour-only enrichment, which may then be
-             combined with grid_flip). The draw for t is consumed either way, so the photometric draws
-             of one seed are identical with d4 on or off.
+  d4         element t ~ U{0..7} of signals.DIHEDRAL on image and labels. Optional key "d4" (True, False
+             or "mirrors"; default True when absent); False gives t = 0 (colour-only enrichment, which
+             may then be combined with grid_flip). The draw for t is consumed either way, so the
+             photometric draws of one seed are identical with d4 True or False. "mirrors" draws t
+             uniformly from MIRRORS = (0, 1, 2, 6, 7): identity, horizontal, vertical, main-diagonal and
+             anti-diagonal mirror (no 90/180/270 degree rotations); it consumes a draw over 5 values
+             instead of 8, so its photometric draws differ from those of d4 True. It may be combined
+             with grid_flip.
   brightness rgb * b,                     b ~ U(1 - m, 1 + m)
   contrast   blend with the mean luma,    c ~ U(1 - m, 1 + m)
   saturation blend with the pixel luma,   s ~ U(1 - m, 1 + m)
@@ -32,6 +36,7 @@ KEYS = ("brightness", "contrast", "saturation", "hue", "noise", "blur")
 # Largest allowed range per key: factors 1 +- m must stay positive; a hue turn beyond 0.5 repeats.
 LIMITS = {"brightness": 1.0, "contrast": 1.0, "saturation": 1.0, "hue": 0.5,
           "noise": math.inf, "blur": math.inf}
+MIRRORS = (0, 1, 2, 6, 7)  # signals.DIHEDRAL indices: identity and the four mirror axes
 LUMA = (0.299, 0.587, 0.114)
 _YIQ = torch.tensor([[0.299, 0.587, 0.114], [0.596, -0.274, -0.322], [0.211, -0.523, 0.312]],
                     dtype=torch.float64)
@@ -39,21 +44,26 @@ _YIQ = torch.tensor([[0.299, 0.587, 0.114], [0.596, -0.274, -0.322], [0.211, -0.
 
 def check(cfg):
     """ValueError unless every key in KEYS is a number with 0 <= m < LIMITS[key] (0 <= m for noise/blur)
-    and the optional "d4" is a bool."""
+    and the optional "d4" is a bool or the string "mirrors"."""
     for k in KEYS:
         m = cfg[k]
         if isinstance(m, bool) or not isinstance(m, (int, float)) or not 0 <= m < LIMITS[k]:
             bound = f"< {LIMITS[k]}" if math.isfinite(LIMITS[k]) else "finite"
             raise ValueError(f"config enrich {k} must be a number with 0 <= {k} and {k} {bound}, got {m!r}")
-    if "d4" in cfg and not isinstance(cfg["d4"], bool):
-        raise ValueError(f"config enrich d4 must be a bool (True = random d4 element per sample), "
+    if "d4" in cfg and not isinstance(cfg["d4"], bool) and cfg["d4"] != "mirrors":
+        raise ValueError(f"config enrich d4 must be a bool or 'mirrors' (True = random d4 element per "
+                         f"sample, False = none, 'mirrors' = identity or one of the 4 mirror axes), "
                          f"got {cfg['d4']!r}")
 
 
 def draw(rng, cfg):
     """One sample's parameters from random.Random `rng` and the ranges in `cfg` (see module docstring)."""
-    t = rng.randrange(len(signals.DIHEDRAL))  # drawn even with d4 off, so the other draws do not shift
-    return {"t": t if cfg.get("d4", True) else 0,
+    d4 = cfg.get("d4", True)
+    if d4 == "mirrors":
+        t = MIRRORS[rng.randrange(len(MIRRORS))]
+    else:
+        t = rng.randrange(len(signals.DIHEDRAL))  # drawn even with d4 off, so the other draws do not shift
+    return {"t": t if d4 else 0,
             "brightness": 1 + rng.uniform(-cfg["brightness"], cfg["brightness"]),
             "contrast": 1 + rng.uniform(-cfg["contrast"], cfg["contrast"]),
             "saturation": 1 + rng.uniform(-cfg["saturation"], cfg["saturation"]),

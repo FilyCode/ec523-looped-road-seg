@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image
+from safetensors import safe_open
 from safetensors.torch import save_file
 from submission.v2 import tokens_of, with_rgb
 
@@ -39,6 +40,8 @@ CONFIG_KEYS = frozenset({
     "v2",  # model options (unrolled.builder); fit reads v2.rgb_readout only (needs_rgb: TileSet adds the RGB)
     "fold_scheme",  # data.FOLD_SCHEMES; absent = "id64" (every run so far): TileSet folds, fold-head check
     "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
+    "cv_round",  # CV schemes (data.CV_FOLDS) only, required there: scored fold 0..n-1 or "final" (all data)
+    "val_every",  # epochs between dev validations (roadseg/devval.py); absent = none, nothing else changes
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -65,8 +68,8 @@ REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_c
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS)}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
-# on the fly: always refused. grid_flip is refused unless enrich d4 is False (enrich then applies no d4
-# element, and grid_flip acts on the encoded features inside forward_backward).
+# on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
+# no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
 ENRICH_EXCLUSIVE = ("grid_flip", "flip_cache", "rot_cache")
 
 
@@ -106,13 +109,14 @@ def check_signals(config):
         raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
                          "token tensor, these options make z a LoopState")
     if config.get("enrich") is not None:
-        colour_only = config["enrich"].get("d4", True) is False
+        colour_only = config["enrich"].get("d4", True) is False or config["enrich"].get("d4") == "mirrors"
         both = [k for k in ENRICH_EXCLUSIVE
                 if config.get(k) is not None and not (colour_only and k == "grid_flip")]
         if both:
             raise ValueError(f"config enrich cannot be combined with {both}: flip_cache/rot_cache read "
                              "cached features and enrich encodes on the fly; grid_flip needs enrich d4 False "
-                             "(otherwise enrich already applies a random d4 element before encoding)")
+                             "or 'mirrors' (with d4 True or absent enrich already applies a random d4 "
+                             "element before encoding)")
         enrich.check(config["enrich"])
 
 
@@ -235,9 +239,29 @@ def pick_weights(gen, config, sig_gen=None):
 
 @torch.no_grad()
 def oof_y0(fold_heads, f, fold, out_hw):
-    y_from = [h0_logits(h, f, out_hw) for h in fold_heads]  # y_from[k]: head trained on fold k
-    pick_other = (fold == 0).view(-1, 1, 1, 1).to(f.device)
-    return torch.where(pick_other, y_from[1], y_from[0])
+    """Out-of-fold first guess: each tile's y0 from the head mapped to its fold.
+
+    `fold_heads` is {fold: head that never saw that fold} (CV schemes, scripts/train_refiner.py
+    load_fold_heads) or the two-fold list [head trained on fold 0, head trained on fold 1], read as
+    {0: heads[1], 1: heads[0]} with every nonzero fold counted as 1 (the pick before CV: fold == 0 or not).
+    Each head runs on the whole batch and the rows are picked by fold, as that pick did (bit-identical to it).
+    ValueError if a tile's fold has no head."""
+    if not isinstance(fold_heads, dict):
+        if len(fold_heads) != 2:
+            raise ValueError(f"oof_y0 got a list of {len(fold_heads)} heads; a list means the two-fold set "
+                             "[fold-0 head, fold-1 head]; pass {fold: head} for more folds")
+        fold_heads, fold = {0: fold_heads[1], 1: fold_heads[0]}, (fold != 0).long()
+    present = sorted(set(fold.tolist()))
+    missing = [k for k in present if k not in fold_heads]
+    if missing:
+        raise ValueError(f"oof_y0: tiles of fold(s) {missing} have no out-of-fold head (heads for folds "
+                         f"{sorted(fold_heads)}); a tile of the scored fold must not be trained on")
+    fold = fold.view(-1, 1, 1, 1).to(f.device)
+    y = None
+    for k in present:
+        y_k = h0_logits(fold_heads[k], f, out_hw)
+        y = y_k if y is None else torch.where(fold == k, y_k, y)
+    return y
 
 
 FEEDBACK = ("previous", "initial")
@@ -460,16 +484,33 @@ def _atomic(path, write):
     os.replace(tmp, path)
 
 
-def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen, aux_heads=None):
+def _save_weights(path, sd, metadata=None):
+    _atomic(path, lambda t: save_file({k: v.contiguous().cpu() for k, v in sd.items()}, str(t),
+                                      metadata=metadata))
+
+
+EPOCH_LOG, BEST_FILE = "epoch_log.json", "refiner_ema_best.safetensors"
+
+
+def best_entry(epoch_log):
+    """The epoch_log entry with the highest dev A_K4 (the earliest on a tie), None for an empty log."""
+    return max(epoch_log, key=lambda e: e["a_k4"], default=None)
+
+
+def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen, aux_heads=None,
+                epoch_log=None):
     for name, sd in (("refiner_ema", ema.state_dict()), ("last", model.state_dict())):
-        _atomic(run_dir / f"{name}.safetensors",
-                lambda t, sd=sd: save_file({k: v.contiguous().cpu() for k, v in sd.items()}, str(t)))
+        _save_weights(run_dir / f"{name}.safetensors", sd)
     _atomic(run_dir / "loss_log.json", lambda t: t.write_text(json.dumps(log) + "\n"))
+    if epoch_log is not None:
+        _atomic(run_dir / EPOCH_LOG, lambda t: t.write_text(json.dumps(epoch_log, indent=1) + "\n"))
     state = {"step": step, "epoch": epoch, "model": model.state_dict(), "ema": ema.state_dict(),
              "opt": opt.state_dict(), "sched": sched.state_dict(), "gen": gen.get_state(),
              "sig_gen": sig_gen.get_state(), "torch_rng": torch.get_rng_state(), "log": log}
     if aux_heads is not None:  # training-only heads: resume.pt only, never a model checkpoint
         state["aux_heads"] = aux_heads.state_dict()
+    if epoch_log is not None:
+        state["epoch_log"] = epoch_log
     _atomic(run_dir / "resume.pt", lambda t: torch.save(state, t))
 
 
@@ -481,9 +522,18 @@ def frozen_encode(device):
     return lambda rgb: ae.encode(enc, rgb)
 
 
-def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False, encode=None):
+def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, resume=False, encode=None,
+        val=None):
     """config["enrich"] set: the loader yields augmented RGB tiles (TileSet.enrich) and each batch is encoded
-    on `device` under no_grad by `encode` (default frozen_encode(device)) before forward_backward."""
+    on `device` under no_grad by `encode` (default frozen_encode(device)) before forward_backward.
+
+    config["val_every"] = n (needs `val`, a callable EMA state dict -> {"val_loss", "a_k4", ...}, see
+    roadseg.devval.DevValidator): after every n-th epoch and after the last, append {epoch, step, train_loss
+    (mean over that epoch's steps), val_loss, a_k4, any other a_k4_* the validator returns (per domain),
+    val_sec (validation wall time)} to epoch_log.json (also kept in resume.pt, so a resume
+    continues it) and overwrite refiner_ema_best.safetensors (metadata "epoch") when a_k4 beats every earlier
+    entry. The cosine schedule is one curve over all epochs: an early best epoch is not a shorter run.
+    That checkpoint is selected on dev, so its dev score is optimistic; it is for choosing the epoch count."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
@@ -530,7 +580,13 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     total_steps = max_steps or config["epochs"] * len(loader)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / config["warmup_steps"])
                                               * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total_steps))))
-    log, step = [], 0
+    every = config.get("val_every")
+    if every is not None and (not isinstance(every, int) or isinstance(every, bool) or every < 1):
+        raise ValueError(f"config val_every must be a positive integer number of epochs, got {every!r}")
+    if (every is not None) != (val is not None):
+        raise ValueError(f"config val_every is {every!r} but val is {'set' if val else 'None'}: "
+                         "validation needs both the option and a validator")
+    log, step, epoch_log = [], 0, []
     if resume and (run_dir / "resume.pt").exists():
         st = torch.load(run_dir / "resume.pt", map_location="cpu", weights_only=False)
         if (heads is not None) != ("aux_heads" in st):
@@ -547,9 +603,10 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         if heads is not None:
             heads.load_state_dict(st["aux_heads"])
         log, step, train_set.epoch = st["log"], st["step"], st["epoch"]
+        epoch_log = st.get("epoch_log", [])
     t0 = time.time()
     while step < total_steps:
-        loss = None
+        loss, ep_loss, ep_steps = None, 0.0, 0
         for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
             rgb = rest.pop().to(device).float() if needs_rgb(config) and encode is None else None
@@ -577,11 +634,33 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                     entry["shares"] = {n: v / max(abs(loss.item()), 1e-12) for n, v in parts.items()}
                 log.append(entry)
             step += 1
+            if every is not None:  # a device tensor sum: no host sync per step
+                ep_loss, ep_steps = ep_loss + loss, ep_steps + 1
             if step >= total_steps:
                 break
         train_set.epoch += 1
-        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen, heads)
+        if every is not None and (train_set.epoch % every == 0 or step >= total_steps):
+            t_val = time.time()
+            res = val(ema.state_dict())
+            prev = best_entry(epoch_log)
+            epoch_log.append({"epoch": train_set.epoch, "step": step, "train_loss": float(ep_loss) / ep_steps,
+                              "val_loss": float(res["val_loss"]), "a_k4": float(res["a_k4"]),
+                              **{k: v for k, v in res.items() if k.startswith("a_k4_")},
+                              "val_sec": time.time() - t_val})
+            if prev is None or epoch_log[-1]["a_k4"] > prev["a_k4"]:
+                _save_weights(run_dir / BEST_FILE, ema.state_dict(), {"epoch": str(train_set.epoch)})
+            print(f"VAL epoch={train_set.epoch} val_loss={res['val_loss']:.4f} a_k4={res['a_k4']:.4f} "
+                  f"best_epoch={best_entry(epoch_log)['epoch']} val_sec={epoch_log[-1]['val_sec']:.0f}",
+                  flush=True)
+        _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen, heads,
+                    epoch_log if every is not None else None)
         print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{total_steps} "
               f"loss={loss.item() if loss is not None else float('nan'):.4f} sec={time.time() - t0:.0f}",
               flush=True)
+    if epoch_log:
+        with safe_open(str(run_dir / BEST_FILE), "pt") as fh:
+            have = int(fh.metadata()["epoch"])
+        if have != best_entry(epoch_log)["epoch"]:
+            raise RuntimeError(f"{BEST_FILE} holds epoch {have} but {EPOCH_LOG} says the best epoch is "
+                               f"{best_entry(epoch_log)['epoch']} (a crash between the two writes?)")
     return ema

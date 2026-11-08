@@ -9,13 +9,15 @@ from roadseg.encoders.dinov2 import H0Head, h0_logits
 from roadseg.losses import masked_bce, step_loss, targets
 
 
-def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8, tag="h0"):
+def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8, tag="h0", rows=None):
+    """`rows`: indices of the training tiles in feats / labels (None = all). Same draws and result as fitting
+    on feats[rows], without that copy in RAM."""
     torch.manual_seed(seed)
     t0 = time.time()
     done = 0
     head = H0Head(feats.shape[1]).to(device)
     opt = torch.optim.AdamW(head.parameters(), lr=1e-3, weight_decay=1e-4)
-    n = feats.shape[0]
+    n = feats.shape[0] if rows is None else len(rows)
     steps = epochs * max(1, n // bs)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
     g = torch.Generator().manual_seed(seed)
@@ -23,6 +25,8 @@ def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8
         perm = torch.randperm(n, generator=g)
         for i in range(max(1, n // bs)):
             idx = perm[i * bs:(i + 1) * bs]
+            if rows is not None:
+                idx = rows[idx]
             f = feats[idx].to(device).float()
             gt, valid = targets(labels[idx].to(device))
             logits = h0_logits(head, f, gt.shape[-2:])
@@ -40,10 +44,11 @@ def fit(feats, labels, seed, epochs=40, bs=8, device="cuda", loss="bce", iters=8
 
 
 @torch.no_grad()
-def score(head, feats, labels, domains):
+def score(head, feats, labels, domains, rows=None):
+    """Staff quality of `head` on the tiles `rows` of feats / labels / domains (None = all)."""
     device = next(head.parameters()).device
     total, by = Counts(), {}
-    for i in range(feats.shape[0]):
+    for i in range(feats.shape[0]) if rows is None else rows.tolist():
         y = h0_logits(head, feats[i:i + 1].to(device).float(), labels.shape[-2:])
         p = torch.sigmoid(y)[0, 0].cpu().numpy().astype(np.float32)
         c = image_counts(p, labels[i].numpy())

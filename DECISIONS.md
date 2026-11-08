@@ -612,7 +612,53 @@ Revisit: staff state a different evaluation protocol for the final.
 KL-100 closure: `cli/submission/model.py` builds `RECIPE` (k_final) by default and the midway model via `MIDWAY`
 (24f4994, merge 5054c83); the bit-exact check against the screen evaluation is job 8396638.
 
-## D031 — W3 encoder A/B switch rule, pinned before the run (2026-11-06)
+## D031 — RGB readout becomes the base recipe (2026-11-04)
+
+w4_rgb (w3_gridd4 + RGB readout, `cli/submission/v2.py` RGBGuide) passed the 10-epoch screen (+0.384, job 8399231)
+and was CONFIRMED at full length under D021: 51.729 / 51.569 / 51.471, +0.318 vs the gridd4 pool (C 51.272, n 9,
+2 SE 0.170; job 8410073). The gain grows with K (K1 +0.0008, K2 +0.0017, K4 +0.0041 quality) and is larger on rural
+(+0.0061) than urban (+0.0029). New pooled controls: w4_rgb s11-13 + w4_rgb_placebo_draw + w4_rgb_placebo_param,
+n 9, C 51.572, sd 0.092 (jobs 8427449; kind `rgb_placebo` so they never pool with the gridd4 base). window4 and the
+step counter, added to RGB, scored below RGB alone on seed 11 (−0.20, −0.12, both −0.17; job 8418023) and are dropped.
+Cost: 2.23 GPU-h per run (vs 1.79), peak 30.05 GiB (KL-116). Alternatives: keep gridd4 as base and stack later
+(rejected: the confirmed gain would sit outside every later control pool). Revisit: the CV (D033) ranks RGB below
+another candidate.
+
+## D032 — Enrichment: owner exception, then colour-only with grid flips (2026-11-04)
+
+Full enrichment (pixel d4 + colour/brightness/contrast/noise/blur, re-encoded, no grid flips) failed D026 at 10
+epochs (−0.326, job 8398450); the owner ran it at full length anyway (exception to D026) and a half-strength 10-epoch
+arm: full length 50.798, −0.473 vs the gridd4 pool (job 8410083), half strength −0.605 (job 8410165). Per domain it
+helped rural (+0.004 K4) and hurt urban (−0.010). Cause: the re-encoded pixel rotations (wave-3 w3_rotcache, also
+re-encoded rotations, scored 50.823). Colour-only enrichment (`enrich.d4` False, grid flips kept; commit 318faca)
+passed D026 (+0.306, every seed above C; job 8418024); on the RGB base w4_rgb_enrich_color 51.693 / 51.611 / 51.724,
++0.104 vs the RGB pool, every seed above, 2 SE 0.091, below the 0.25 margin: REMOVABLE (job 8427448); rural K4
+0.4242 vs 0.4189, stress K4 0.5163 vs 0.5143. Owner: the final model's enrichment is colour-only on the pixels with
+mirror/rotate on the feature grid, not pixel rotations; whether enrichment is in the final recipe is decided by the
+CV (D033). Revisit: an encoder that is rotation-robust (pixel rotations no longer cost).
+
+## D033 — Cross-validation design (2026-11-04)
+
+Folds: `splits/cv5_v1.json` (roadseg/abutment.py `cv_folds`, seed 0): 5 folds of whole abutment components over all
+4191 tiles, greedy on squared count and per-domain deviation; 0 of 6172 abutting pairs split; 829-874 tiles, urban
+share 0.420-0.502 (fold 4 is the floor set by component sizes, KL-117). First guess: leave two folds out (owner) —
+10 H0 heads trained without each fold pair {j, k} give y0 to training tiles of fold j in round k; 5 heads trained
+without fold k give the scored fold's y0 and are the out-of-fold heads of the final all-data model (commit fd44298;
+heads job 8473232). Runner: `screen.py cv-make-configs` / `cv-manifest`, `screen_run.qsub`, `scripts/cv_table.py`
+(per-fold scores, paired differences; commit 11e5c1e). Candidates (owner, cost about 15-17 GPU-h each): w4_rgb and
+w4_rgb_enrich_color first; RGB + enrichment + step counter only if enrichment wins. Alternatives: nested 2-fold heads
+(weaker training y0), reusing the Train-only heads (they saw 3 of 5 folds: optimistic). Revisit: the paired fold
+differences are inside their SE (then the simpler recipe wins).
+
+## D034 — The holdout is used for recipe selection (2026-11-06)
+
+Follows from D030: the CV folds contain holdout tiles (KL-122), so the CV that picks the final recipe also sees the
+holdout; no independent score remains for the final model (KL-124). The reported estimate is the CV score of the
+chosen recipe, labelled as a selection-time estimate (optimistic by the selection among 2-3 candidates).
+Alternatives: exclude the holdout from the CV (fewer tiles, and the holdout abuts dev: 76 shared components, KL-118).
+Revisit: staff require an untouched test number.
+
+## D035 — W3 encoder A/B switch rule, pinned before the run (2026-11-06)
 
 Spec `specs/2026-10-31-data-h0-encoder-design.md` §W3/§8b.4 leaves the exact switch-rule number to the builder,
 pinned in DECISIONS before the run. Rule: train the H0 head (current `roadseg/encoders/dinov2.H0Head` recipe) 5
@@ -632,3 +678,10 @@ at 5 epochs just to pool them would cost more GPU-time than the comparison itsel
 D026's "−0.25" (rejected — that bar was calibrated to full-length refiner noise, not 5-epoch H0 noise, which is
 unmeasured until E-ctl's 3 seeds run). Revisit: E-ctl's spread turns out close to 0 (every seed near-identical),
 in which case almost any positive arm would "pass" on noise alone and the rule should add an absolute floor.
+
+**Superseded before use (2026-11-06, same day):** this entry was written while building the W3 harness, in
+parallel with the owner's independent decision (merged in after, KL-125, wave4.md T8 row) to skip T8 entirely —
+adopting a new encoder now means a new feature cache, a new screen and a new CV, which the timeline does not fit.
+The rule above was never applied to a real run: no arm was scored under it. Kept as a record, not deleted
+(this register is append-only); the harness it was written for (`scripts/build_w3_shard.py`,
+`scripts/train_h0_shard.py`, `scripts/w3_arms.py`, `roadseg/encoders/common.py`) is committed, tested, and unused.

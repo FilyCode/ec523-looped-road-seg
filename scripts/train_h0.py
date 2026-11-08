@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Fit H0 (full Train), two fold heads for out-of-fold y0, and H0' (refiner loss mix); score on dev.
 --fold-scheme region_v1: only the two fold heads, on the region folds (data.FOLD_SCHEMES), saved as a separate
-head set (data.FOLD_HEADS) and scored out of fold on Train."""
+head set (data.FOLD_HEADS) and scored out of fold on Train.
+--fold-scheme cv5_v1: the 15 CV heads (data.cv_head_sets: one without each fold, one without each fold pair)
+on all labelled tiles, seeds CV_SEED0 + index (20..34), each scored on each fold it excluded."""
 import argparse
 import copy
 import json
@@ -55,13 +57,55 @@ def fold_heads_only(scheme, key, train, run_dir):
     print(f"H0_FOLDS_DONE scheme={scheme} oof_A={[overall_a(oof[k]) for k in (0, 1)]} sizes={sizes}")
 
 
+CV_SEED0 = 20  # CV head i of data.cv_head_sets gets seed CV_SEED0 + i (cv5_v1: 20..34; never 523)
+
+
+def cv_heads(scheme, key, tiles, run_dir):
+    """The H0 heads of a CV scheme, fold-head recipe (40 epochs, bs 8, lr 1e-3), all features in RAM once
+    (each head indexes its rows). Each head is saved with fold_scheme, excluded_folds, seed and git state, and
+    scored on each excluded fold alone (out of fold)."""
+    sets = data.cv_head_sets(scheme)
+    tags = [data.cv_head_tag(scheme, ex) for ex in sets]
+    seeds = {tag: CV_SEED0 + i for i, tag in enumerate(tags)}
+    for s in seeds.values():
+        paths.assert_not_staff_seed(s)
+    rec = runlog.start(run_dir, {"seeds": seeds, "epochs": 40, "bs": 8, "lr": 1e-3, "fold_scheme": scheme,
+                                 "encoder_key": key.__dict__})
+    fold_sha = data.sha256(data.FOLD_FILES[scheme])
+    feats, labels, doms = load(tiles, key)
+    folds = torch.tensor([data.fold_of(t, scheme) for t in tiles])
+    pairs = list(zip(doms, folds.tolist(), strict=True))
+    sizes = {str(k): dict(sorted(Counter(d for d, f in pairs if f == k).items()))
+             for k in range(data.CV_FOLDS[scheme])}
+    print("FOLD_SIZES", sizes, flush=True)
+    meta = {"fold_scheme": scheme, **{k: str(v) for k, v in runlog.git_state().items()},
+            "fold_file_sha256": fold_sha}
+    out = {}
+    for ex, tag in zip(sets, tags, strict=True):
+        rows = torch.nonzero(~torch.isin(folds, torch.tensor(ex))).flatten()
+        head = train_h0.fit(feats, labels, seed=seeds[tag], tag=tag, rows=rows)
+        save_head(tag, head, {**meta, "excluded_folds": ",".join(map(str, ex)), "seed": str(seeds[tag])})
+        oof = {str(k): train_h0.score(head, feats, labels, doms, rows=torch.nonzero(folds == k).flatten())
+               for k in ex}
+        out[tag] = {"excluded_folds": list(ex), "seed": seeds[tag], "n_train": len(rows),
+                    "file": str(ae.h0_file(tag)), "oof": oof}
+        print(f"H0_CV_HEAD tag={tag} n_train={len(rows)} oof_A={ {k: overall_a(v) for k, v in oof.items()} }",
+              flush=True)
+    runlog.finish(run_dir, rec, {"heads": out, "fold_sizes": sizes, "fold_file_sha256": fold_sha})
+    print(f"H0_CV_DONE scheme={scheme} heads={len(out)}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--fold-scheme", default="id64", choices=data.FOLD_SCHEMES,
-                   help="id64: every head (full, folds, mix); other schemes: the two fold heads only")
+                   help="id64: every head (full, folds, mix); region_v1: the two fold heads only; "
+                        "cv5_v1: the 15 CV heads on all labelled tiles")
     a = p.parse_args()
     key = ae.cache_key()
     tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
+    if a.fold_scheme in data.CV_FOLDS:
+        cv_heads(a.fold_scheme, key, tiles, paths.TEAM / "runs" / f"h0_{a.fold_scheme}_{ae.NAME}")
+        return
     train = [t for t in tiles if t.split == "train"]
     if a.fold_scheme != "id64":
         fold_heads_only(a.fold_scheme, key, train, paths.TEAM / "runs" / f"h0_{a.fold_scheme}_{ae.NAME}")
