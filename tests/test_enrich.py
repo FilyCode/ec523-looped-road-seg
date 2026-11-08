@@ -475,3 +475,87 @@ def test_check_signals_accepts_copies():
     assert "copies" in train.CONFIG_KEYS
     for g in enrich.COPY_GEOMETRY:
         train.check_signals({"enrich": COLOUR, "copies": {"n": 2, "geometry": g, "colour": True}})
+
+
+# --- config copies as per-copy lists: entry c - 1 is copy c's kind ------------------------------------------
+
+def test_string_copies_draw_the_same_params_as_before_the_list_form_existed():
+    # pinned from roadseg/enrich.py at 4264b67 (key "7:0:3:copies", COLOUR ranges, colour True)
+    want = {"brightness": 0.9450710655268393, "contrast": 0.867393130431392, "saturation": 1.1418534364813873,
+            "hue": -0.07209979356230463, "blur": 0.9092569801665733, "noise": 0.03036566926828297,
+            "noise_seed": 2286280109661138989}
+    for geometry, t in (("mirror", 1), ("rotate", 3)):
+        got = enrich.draw_copy(1, "7:0:3:copies", COLOUR, {"n": 2, "geometry": geometry, "colour": True})
+        assert got == {**want, "t": t}
+
+
+def test_draw_copy_with_a_list_draws_each_copys_own_kind():
+    cp = {"n": 4, "geometry": ["grid_mirror", "rotate", "mirror"], "colour": [True, False, True]}
+    seen = {1: set(), 2: set(), 3: set()}
+    for i in range(60):
+        key = f"7:0:{i}:copies"
+        for c in (1, 2, 3):
+            p = enrich.draw_copy(c, key, COLOUR, cp)
+            seen[c].add(p["t"])
+            same = enrich.draw_copy(c, key, COLOUR, {"n": 2, "geometry": cp["geometry"][c - 1],
+                                                     "colour": cp["colour"][c - 1]})
+            assert p == same  # copy c of a list is copy 1 of the string arm with that kind and colour
+    assert seen == {1: {1, 2, 6, 7}, 2: {3, 4, 5}, 3: {1, 2, 6, 7}}
+    assert enrich.draw_copy(2, "7:0:0:copies", COLOUR, cp)["brightness"] == 1.0  # colour False on copy 2
+    assert enrich.draw_copy(1, "7:0:0:copies", COLOUR, cp)["brightness"] != 1.0
+
+
+def test_tileset_mixed_list_gives_every_item_t_and_zero_for_non_grid_copies(tmp_path):
+    ts = _copies_set(tmp_path, ["none", "grid_mirror", "rotate"], False, n=4)
+    orig, n, seen = _asym_labels(64, 64), len(ts.tiles), {}
+    for ep in range(10):
+        ts.epoch = ep
+        for i in range(len(ts)):
+            item = ts[i]
+            assert len(item) == 4, "every item carries t, whatever its copy kind"
+            c = i // n
+            seen.setdefault(c, set()).add(item[3])
+            if c == 2:  # grid copy: pixels untouched, labels moved by t
+                assert torch.equal(item[1], signals.dihedral(orig, item[3]))
+    assert seen[0] == {0} and seen[1] == {0} and seen[3] == {0}  # plain, "none" and rotate (pixels) copies
+    assert seen[2] == {1, 2, 6, 7}
+
+
+def test_fit_mixed_list_moves_features_only_for_the_grid_copies(tmp_path, monkeypatch):
+    ts = _tileset(tmp_path, None)
+    heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
+    copies = {"n": 3, "geometry": ["none", "grid_mirror"], "colour": False}
+    cfg = {**CFG, "enrich": COLOUR, "copies": copies}
+    enc, seen = _MockEncoder(), []
+    real = train.forward_backward
+    monkeypatch.setattr(train, "forward_backward",
+                        lambda model, f, lab, *a, **k: seen.append((f, lab)) or real(model, f, lab, *a, **k))
+    monkeypatch.setattr(train, "loader_workers", lambda: 0)
+    (tmp_path / "run").mkdir()
+    train.fit(cfg, ts, heads, "cpu", tmp_path / "run", lambda: build_refiner(8), encode=enc)
+    assert len(ts) == 12 and len(seen) == 6
+    orig, ts_seen = _asym_labels(64, 64), []
+    for (f, lab), out in zip(seen, enc.outputs, strict=True):
+        for b in range(f.shape[0]):
+            t = _element(lab[b], orig)
+            ts_seen.append(t)
+            assert torch.equal(f[b], signals.dihedral(out[b].half().float(), t))
+    assert ts_seen.count(0) == 8 and set(ts_seen) - {0}  # copies 0 and 1 ("none") stay put; copy 2 moved
+
+
+@pytest.mark.parametrize("copies,match", [
+    ({"n": 3, "geometry": ["mirror"], "colour": False}, r"geometry as a list needs n - 1 = 2 entries.*got 1"),
+    ({"n": 2, "geometry": ["mirror", "rotate"], "colour": False}, r"geometry as a list needs n - 1 = 1"),
+    ({"n": 3, "geometry": ["mirror", "flip"], "colour": False}, r"geometry must be one of.*got 'flip'"),
+    ({"n": 3, "geometry": ["mirror", ["rotate"]], "colour": False}, r"must be one of.*got \['rotate'\]"),
+    ({"n": 3, "geometry": "mirror", "colour": [True]}, r"colour as a list needs n - 1 = 2 entries.*got 1"),
+    ({"n": 3, "geometry": "mirror", "colour": [True, 1]}, r"colour must be a bool.*got 1"),
+])
+def test_check_signals_rejects_bad_copy_lists(copies, match):
+    with pytest.raises(ValueError, match=match):
+        train.check_signals({"enrich": COLOUR, "copies": copies})
+
+
+def test_check_signals_accepts_copy_lists():
+    train.check_signals({"enrich": COLOUR, "copies": {"n": 4, "geometry": ["grid_mirror", "rotate", "mirror"],
+                                                      "colour": [True, False, True]}})

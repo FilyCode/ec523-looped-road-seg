@@ -27,9 +27,11 @@ DataLoader worker count; the training generators (gen, sig_gen) are not touched.
 
 config["copies"] = {"n", "geometry", "colour"} (needs enrich with d4 False; train.check_signals) makes TileSet
 yield n items per tile per epoch instead of one; draw_copy gives each copy's parameters. Copy 0 is the
-plain tile (NO_CHANGE). Copy c >= 1 gets t uniform from COPY_GEOMETRY[geometry] and, with colour True, the
-photometric chain drawn from the enrich ranges (else none). "grid_mirror" draws its t the same way, but
-TileSet moves only the labels and fit moves the encoded features of that sample (not the pixels).
+plain tile (NO_CHANGE). Geometry and colour are one value for every copy c >= 1, or a list of n - 1
+values with entry c - 1 for copy c, so one run can mix kinds. Copy c >= 1 gets t uniform from
+COPY_GEOMETRY[geometry] and, with colour True, the photometric chain drawn from the enrich ranges (else
+none). "grid_mirror" draws its t the same way, but TileSet moves only the labels and fit moves the encoded
+features of that sample (not the pixels).
 """
 import math
 import random
@@ -92,10 +94,22 @@ def draw_copy(c, key, cfg, copies):
     photometric draws."""
     if c == 0:
         return dict(NO_CHANGE)
-    ids = COPY_GEOMETRY[copies["geometry"]]
+    ids = COPY_GEOMETRY[copy_value(copies["geometry"], c)]
     t = ids[random.Random(f"{key}:{c}:geometry").randrange(len(ids))]
-    p = draw(random.Random(f"{key}:{c}:colour"), {**cfg, "d4": False}) if copies["colour"] else NO_CHANGE
+    coloured = copy_value(copies["colour"], c)
+    p = draw(random.Random(f"{key}:{c}:colour"), {**cfg, "d4": False}) if coloured else NO_CHANGE
     return {**p, "t": t}
+
+
+def copy_value(setting, c):
+    """Copy c >= 1's entry of a copies `geometry` or `colour` setting: the setting itself when it is a single
+    value (a str or bool, the same for every copy), else element c - 1 of the list of n - 1 values."""
+    return setting[c - 1] if isinstance(setting, list) else setting
+
+
+def has_grid_mirror(copies):
+    """True when any copy c >= 1 of config copies has geometry "grid_mirror" (items then carry t)."""
+    return any(copy_value(copies["geometry"], c) == "grid_mirror" for c in range(1, copies["n"]))
 
 
 def _luma(rgb):
