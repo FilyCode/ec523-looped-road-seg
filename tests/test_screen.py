@@ -578,6 +578,7 @@ def test_wave4_arms_are_the_reference_with_one_change():
         "w4_rgb_placebo_param": "rgb_placebo",
         "w4_rgb_e60": "diagnostic", "w4_rgb_enrich_color_e60": "diagnostic",  # T9, owner 2026-11-06
         "x2r_dup": "diagnostic", "x2r_gridmirror": "diagnostic",  # two copies on the real recipe
+        "x4r_combo": "diagnostic",  # four copies, 15 epochs
         **{f"x2_{name}": "diagnostic" for name, _, _ in screen.X2_ARMS}}  # two copies, owner 2026-11-06
 
 
@@ -594,7 +595,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 33
+    assert len(paths) == len(screen.WAVE4) == 34
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -714,3 +715,13 @@ def test_x2r_arms_double_the_real_recipe_with_a_colour_copy_and_validate_every_e
         assert "grid_flip" not in cfg and "grid_flip" in base
         rest = {k: v for k, v in screen.WAVE4[arm].items() if k not in ("copies", "val_every", "grid_flip")}
         assert rest == {k: v for k, v in base.items() if k != "grid_flip"}
+
+
+def test_x4r_combo_is_x2r_gridmirror_with_four_listed_copies_and_15_epochs():
+    cfg = screen.make_config("x4r_combo")  # make_config runs train.check_signals
+    assert screen.KINDS4["x4r_combo"] == "diagnostic"
+    assert cfg["copies"] == {"n": 4, "geometry": ["grid_mirror", "rotate", "mirror"], "colour": [True] * 3}
+    assert cfg["epochs"] == 15
+    differing = {k for k in {**screen.WAVE4["x2r_gridmirror"], **screen.WAVE4["x4r_combo"]}
+                 if screen.WAVE4["x2r_gridmirror"].get(k) != screen.WAVE4["x4r_combo"].get(k)}
+    assert differing == {"copies", "epochs"}
