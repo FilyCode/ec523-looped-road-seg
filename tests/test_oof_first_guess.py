@@ -82,8 +82,12 @@ def test_masks_are_the_raw_threshold_not_masked_by_valid():
 
 
 def test_scheme_names_and_head_prefixes_stay_in_step():
-    """Every fold scheme must have a head-file prefix, or the script picks a head that does not exist."""
+    """Every two-fold scheme (the ones oof_first_guess.py actually addresses) must have a head-file prefix,
+    or the script picks a head that does not exist. CV schemes (data.CV_FOLDS) are addressed a different way
+    (data.cv_head_tag) and are not in FOLD_HEADS by design -- scripts/train_h0.py's cv path, not this one."""
     for scheme in data.FOLD_SCHEMES:
+        if scheme in data.CV_FOLDS:
+            continue
         assert scheme in data.FOLD_HEADS
     assert data.FOLD_HEADS["id64"] == "fold"
 

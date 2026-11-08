@@ -679,9 +679,11 @@ D026's "−0.25" (rejected — that bar was calibrated to full-length refiner no
 unmeasured until E-ctl's 3 seeds run). Revisit: E-ctl's spread turns out close to 0 (every seed near-identical),
 in which case almost any positive arm would "pass" on noise alone and the rule should add an absolute floor.
 
-**Superseded before use (2026-11-06, same day):** this entry was written while building the W3 harness, in
-parallel with the owner's independent decision (merged in after, KL-125, wave4.md T8 row) to skip T8 entirely —
-adopting a new encoder now means a new feature cache, a new screen and a new CV, which the timeline does not fit.
-The rule above was never applied to a real run: no arm was scored under it. Kept as a record, not deleted
-(this register is append-only); the harness it was written for (`scripts/build_w3_shard.py`,
-`scripts/train_h0_shard.py`, `scripts/w3_arms.py`, `roadseg/encoders/common.py`) is committed, tested, and unused.
+**Update (2026-11-06, same day, after `origin/feat/wave3` 83e72ad/2857cbf merged into view):** this entry was
+written while building the W3 harness, concurrently with the owner's decision (KL-125, wave4.md T8 row) that
+this wave's shipped recipe stays on DINOv2 — adopting a new encoder now would mean a new feature cache, a new
+screen and a new CV, which the timeline does not fit. T8 itself is not cancelled: the owner handed encoder
+comparison and encoder improvements to Rocio as her own track, independent of the CV critical path. The switch
+rule above still applies to that track's own decision of whether to ship a switch (it just cannot feed this
+wave's CV-selected recipe); no arm has been scored under it yet. The harness (`scripts/build_w3_shard.py`,
+`scripts/train_h0_shard.py`, `scripts/w3_arms.py`, `roadseg/encoders/common.py`) is committed and tested.
