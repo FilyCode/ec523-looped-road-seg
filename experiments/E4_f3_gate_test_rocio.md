@@ -102,3 +102,65 @@ synthetic intervention the model never saw in training, so a null result for A i
 model's behaviour under an out-of-distribution input, not proof that no refiner could recover these tiles.
 Tile-level counts are not bootstrapped; if a contrast turns out close to its decision boundary it needs
 the cluster bootstrap (KL-004) before it is quoted.
+
+---
+
+## Result (2026-11-08, job 8516155)
+
+Artifact: `$TEAM/runs/analysis_2026-11-08_rrquiroz_e4_f3gate/f3_gate_s11.json`.
+Run `refiner_v1_s11`, dev manifest, K=4, seed disc radius 16, 198 missed and 198 sampled found tiles.
+
+| arm | outside recall (pooled) | mean | A | median predicted px outside disc |
+|---|---|---|---|---|
+| A seeded-missed | **0.0038** | 0.0084 | 0.0366 | 0 |
+| B found-baseline | 0.6256 | 0.6374 | 0.5322 | 44,844 |
+| C blanked-found | **0.0001** | 0.0010 | 0.0146 | 0 |
+
+**Primary contrast C − A = −0.0037** (predicted +0.07, range −0.05 to +0.25: inside the range, but only
+because the range straddled zero; the predicted *direction* is wrong).
+
+**The void condition is satisfied.** B must reproduce the recorded dev skeleton recall. `report.json` gives
+0.5462 at K=4 over all dev tiles; the missed tiles hold 13.2% of dev skeleton pixels and recover almost
+none, so found-only recall should be 0.5462 / 0.868 = 0.629. B measured 0.6256. The harness is sound.
+
+### Verdict against the pre-registered rule
+
+Branch 3 fires: **A and C both below 0.05 while B is normal.** As written, that means "the refiner needs a
+populated y0 regardless of tile. This is still not a learned tile-level gate — it is a refiner that cannot
+originate road from nothing."
+
+**Branch 4 also technically fires** (A ≥ C: 0.0038 ≥ 0.0001), which the rule says should keep the gate
+account live. This is a defect in the rule as I wrote it, recorded rather than quietly resolved: at 0.6% of
+B's recall both arms are at the floor, and the ordering between two floor values carries no information.
+Branch 4 should have been conditioned on A being meaningfully large. It is not evidence for a gate.
+
+### What the prediction got wrong
+
+I predicted "faint evidence, not a gate" — that the missed tiles' *features* carry no road signal for any
+refiner to amplify. **That account is refuted by C.** C uses tiles the refiner demonstrably handles, with
+features the encoder reads successfully, and blanking their first guess reduced recovery to 0.0001 — no
+better than the genuinely missed tiles, slightly worse. The failure travels with the **first guess**, not
+with the tile's features. I had the mechanism backwards.
+
+### What is and is not settled
+
+**Settled:** the missed tiles are not special. Their features are not the binding constraint; a healthy
+tile with a blanked first guess fails identically. Whatever stops the refiner is a property of y0.
+
+**Not settled:** a learned tile-level gate versus a mechanical reach limit. Both predict C ≈ 0, so this
+experiment cannot separate them, and the row must not claim it did.
+
+There is a specific reason to suspect reach rather than a gate. KL-020 records dev background logits at
+mean |logit| ≈ 15.6, and the per-step cap is 4 (`cli/submission/refiner.py`: y + 4·tanh(Δ/4)), so K=4 buys
+at most 16 logits of movement. Flipping a background pixel to road sits exactly at that budget, with
+nothing to spare for the tanh's compression near the cap. That makes KL-018 a likely instance of KL-017's
+cap-reach limit rather than a detection failure. Against it: the strata show A ≤ 0.006 even at K=8, where
+the budget is 32 — which a pure reach account does not obviously explain.
+
+### Registered follow-up
+
+Blank y0 to a **mild** background (−1 instead of ≈ −15.6) plus the same seed, on the same found tiles.
+Prediction, written now, before it runs: **recovery appears, outside recall ≥ 0.20**, because the only
+thing changed is how far the update must travel. If it stays near zero with a mild background, reach is
+ruled out and a learned gate becomes the leading account. This is outside E4's scope and needs its own
+entry before it is evaluated.
