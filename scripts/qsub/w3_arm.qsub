@@ -1,0 +1,34 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w3arm
+#$ -l h_rt=08:00:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -pe omp 8
+#$ -l mem_per_core=8G
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root):  qsub -v ARM=ctl scripts/qsub/w3_arm.qsub
+# T8 / W3 (spec W3, rule pinned in D035). One arm, seeds 11/12/13, on splits/shard_w3_v1.json.
+# D035 measures E-ctl FIRST: its own 3-seed spread (max - min) is the noise threshold every other arm
+# has to beat, so run ARM=ctl before ml or v3 and read its spread out of the summary line.
+# Nothing is cached to disk (D023): the shard is encoded in memory by the arm's own frozen encoder.
+# Features are held on the host as fp16 -- about 6 GB for a 768-channel arm, about 25 GB for ml's 4
+# concatenated layers (3072 channels) -- hence 8 cores x 8G. Idempotent: an existing result is skipped.
+set -euo pipefail
+: "${ARM:?set ARM=ctl|ml|v3 with qsub -v ARM=...}"
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-07_rrquiroz_w3
+mkdir -p "$OUT"
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) arm=$ARM"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
+for seed in 11 12 13; do
+  dest="$OUT/w3_${ARM}_s${seed}.json"
+  if [ -s "$dest" ]; then echo "--- $ARM s$seed: exists, skipping"; continue; fi
+  echo "--- $ARM s$seed"
+  $PY scripts/train_h0_shard.py --arm "$ARM" --seed "$seed" --out "$dest"
+done
+echo "=== finished: $(date -Is)"

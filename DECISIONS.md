@@ -687,3 +687,27 @@ comparison and encoder improvements to Rocio as her own track, independent of th
 rule above still applies to that track's own decision of whether to ship a switch (it just cannot feed this
 wave's CV-selected recipe); no arm has been scored under it yet. The harness (`scripts/build_w3_shard.py`,
 `scripts/train_h0_shard.py`, `scripts/w3_arms.py`, `roadseg/encoders/common.py`) is committed and tested.
+
+**Measured 2026-11-08 (jobs 8512042 ctl, 8512861 ml, 8512862 v3; shard `splits/shard_w3_v1.json`, 697 Train /
+300 dev, 0 tiles dropped for adjacency; artifacts `$TEAM/runs/analysis_2026-11-07_rrquiroz_w3/`):**
+
+| arm | s11 | s12 | s13 | mean | own spread | vs E-ctl | verdict |
+|---|---|---|---|---|---|---|---|
+| E-ctl (DINOv2-B/14 @896, last layer) | 0.4584 | 0.4502 | 0.4464 | 0.4517 | 0.0120 | - | control |
+| E-ml (same weights, last 4 layers, 3072 ch) | 0.4699 | 0.4471 | 0.4504 | 0.4558 | 0.0228 | +0.0041 | fails |
+| E-v3 (DINOv3-B/16 @1024) | 0.4439 | 0.4421 | 0.4453 | 0.4438 | 0.0032 | -0.0079 | fails |
+
+E-ctl's spread is 0.0120, so the bar is 0.4637. **Neither arm switches; the encoder stays DINOv2-B/14 @896,
+last layer.** The rule's "Revisit" clause does not fire: the spread is far from 0, so no absolute floor was
+needed and the rule was applied exactly as pinned.
+
+E-v3 is negative on 3 of 3 seeds (-0.0145 / -0.0081 / -0.0011) with the smallest spread of any arm (0.0032):
+stably worse, not noisily worse. E-ml is positive on 2 of 3 (+0.0115 / -0.0031 / +0.0040); its s11 score is the
+best single number in the experiment, so a one-seed screen would have passed it, and its spread is nearly double
+the control's. Four concatenated layers mostly bought variance. This is the clearest in-project argument for the
+3-seed rule.
+
+Conditions (2) and (3) were therefore never reached: staff Q3 (DINOv3 licence, multi-layer features) is still
+unasked, and it no longer gates anything for this wave. KL-125 moves from "not tested" to tested-and-negative.
+As a side effect this closes KL-003/anomaly A6 for H0 at this setting: the H0 seed spread, never previously
+measured, is 0.0120 at 5 epochs on the shard.
