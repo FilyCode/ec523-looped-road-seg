@@ -328,6 +328,16 @@ def build_wave4(ref):
                                                         "copies": {"n": 2, "geometry": geometry,
                                                                    "colour": colour}}), "grid_flip"))
            for name, geometry, colour in X2_ARMS},
+        # does a feature-grid-mirrored second copy help on the real recipe (w4_rgb_enrich_color, 30
+        # epochs, grid flips off as copies need)? x2r_dup is the control: the same colour-changed second copy
+        # without the mirror.
+        # Dev validation every epoch as the e60 arms. Seed 11, no verdict.
+        **{f"x2r_{name}": ("diagnostic", _merge(_without(one({"v2": {"rgb_readout": True},
+                                                              "enrich": {**W4_ENRICH, "d4": False}}),
+                                                         "grid_flip"),
+                                                {"copies": {"n": 2, "geometry": geometry, "colour": True},
+                                                 "val_every": 1}))
+           for name, geometry in (("dup", "none"), ("gridmirror", "grid_mirror"))},
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

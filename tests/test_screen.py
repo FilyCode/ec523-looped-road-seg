@@ -577,6 +577,7 @@ def test_wave4_arms_are_the_reference_with_one_change():
         "w4_rgb_placebo_draw": "rgb_placebo",
         "w4_rgb_placebo_param": "rgb_placebo",
         "w4_rgb_e60": "diagnostic", "w4_rgb_enrich_color_e60": "diagnostic",  # T9, owner 2026-11-06
+        "x2r_dup": "diagnostic", "x2r_gridmirror": "diagnostic",  # two copies on the real recipe
         **{f"x2_{name}": "diagnostic" for name, _, _ in screen.X2_ARMS}}  # two copies, owner 2026-11-06
 
 
@@ -593,7 +594,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 31
+    assert len(paths) == len(screen.WAVE4) == 33
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -701,3 +702,15 @@ def test_wave4_rgb_combination_arms_carry_the_intended_options():
         assert bool(cfg["v2"].get("step_count")) is steps
         assert (cfg["model"].get("window") == 4) is window4
         assert cfg["grid_flip"] == ref["grid_flip"]
+
+
+def test_x2r_arms_double_the_real_recipe_with_a_colour_copy_and_validate_every_epoch():
+    base = screen.WAVE4["w4_rgb_enrich_color"]
+    for arm, geometry in (("x2r_dup", "none"), ("x2r_gridmirror", "grid_mirror")):
+        cfg = screen.make_config(arm)  # make_config runs train.check_signals
+        assert screen.KINDS4[arm] == "diagnostic"
+        assert cfg["copies"] == {"n": 2, "geometry": geometry, "colour": True}
+        assert cfg["val_every"] == 1 and cfg["epochs"] == 30
+        assert "grid_flip" not in cfg and "grid_flip" in base
+        rest = {k: v for k, v in screen.WAVE4[arm].items() if k not in ("copies", "val_every", "grid_flip")}
+        assert rest == {k: v for k, v in base.items() if k != "grid_flip"}
