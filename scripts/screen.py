@@ -342,8 +342,8 @@ def build_wave4(ref):
         # control w4_rgb_enrich_color_e60's 60 x 315 = 18900 (0.08% more: drop_last rounds after the copies).
         "x4r_combo": ("diagnostic", _merge(_without(one({"v2": {"rgb_readout": True},
                                                          "enrich": {**W4_ENRICH, "d4": False}}), "grid_flip"),
-                                           {"copies": {"n": 4, "geometry": ["grid_mirror", "rotate", "mirror"],
-                                                       "colour": [True, True, True]},
+                                           {"copies": {"n": 4, "colour": [True, True, True],
+                                                       "geometry": ["grid_mirror", "rotate", "mirror"]},
                                             "val_every": 1, "epochs": 15})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
