@@ -711,3 +711,29 @@ Conditions (2) and (3) were therefore never reached: staff Q3 (DINOv3 licence, m
 unasked, and it no longer gates anything for this wave. KL-125 moves from "not tested" to tested-and-negative.
 As a side effect this closes KL-003/anomaly A6 for H0 at this setting: the H0 seed spread, never previously
 measured, is 0.0120 at 5 epochs on the shard.
+
+**E-v3L measured 2026-11-09 (job 8531344; arm added after the above, D009 prediction registered in `f0538f8`
+before this job ran): the optional arm passes.**
+
+| arm | s11 | s12 | s13 | mean | own spread | vs E-ctl | verdict |
+|---|---|---|---|---|---|---|---|
+| E-v3L (DINOv3-L/16 @1024, web weights) | 0.4800 | 0.4658 | 0.4580 | 0.4679 | 0.0221 | +0.0163 | **passes** |
+
+Paired per seed against E-ctl: +0.0216 / +0.0156 / +0.0116 — positive on 3 of 3, the same consistency pattern
+that made E-v3's failure convincing now runs the other way. Mean (0.4679) clears the 0.4637 bar even though
+E-v3L's own spread (0.0221) is nearly double E-ctl's, same shape as E-ml's higher spread but with the sign
+that matters going the right way here.
+
+**The registered prediction was wrong, stated plainly:** predicted −0.005 (range −0.015 to +0.010, "does not
+clear the bar"); measured +0.0163, outside the range and the wrong sign. I expected the same-family DINOv3
+pattern (E-v3's loss) to repeat at the larger size; a bigger frozen feature space evidently gave the 5-epoch
+head more to work with rather than more to misfit.
+
+**Condition (1) of the switch rule is met for the first time.** Conditions (2)/(3) are no longer moot for
+E-v3L specifically: staff Q3 (DINOv3 licence, multi-layer features) is live for this arm, and its licence
+(Meta's own "other", same as E-v3) needs disclosure if ever shipped. This does **not** reopen the wave's own
+recipe decision — the owner's choice to stay on DINOv2 this wave (KL-125, wave4.md T8 row) was made for
+timeline/logistics reasons (a switch means a new cache, screen and CV) independent of any arm's score, and
+stands regardless of this result. What changes is the honest status of the underlying question: the encoder
+was not merely "tested and found wanting" — one tested arm clears the pinned bar, and the project is choosing
+not to act on it this wave for reasons unrelated to its merit. KL-125 is updated accordingly, not re-closed.

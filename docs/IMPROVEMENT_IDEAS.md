@@ -63,8 +63,10 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
 - Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
 - Planned (T7, W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter,
   after the region folds.
-- Planned (T8, W3): encoder A/B on a ~900-tile shard: DINOv2 last-4-layers, DINOv3-B/16 at 1024 px, optional
-  DINOv3-L (TA: own encoder allowed if handed in or downloadable, 48 GB GPU; DINOv3 licence acceptance needed).
+- Tested (T8, W3, D035, 2026-11-08/09, Rocio's track): encoder A/B on a ~900-tile shard. DINOv2 last-4-layers
+  +0.0041 (fails, 2/3 seeds) and DINOv3-B/16 at 1024 px −0.0079 (fails, 0/3 seeds) both miss the bar; the
+  optional DINOv3-L/16 at 1024 px (web weights) +0.0163 **passes**, 3/3 seeds. This wave ships DINOv2 anyway
+  (KL-125: logistics, not merit). Staff Q3 (DINOv3 licence, multi-layer features) is live for DINOv3-L.
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 
