@@ -60,9 +60,13 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
 - Considering (owner 2026-11-02, idea only): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
-- Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
-- Planned (T7, W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter,
-  after the region folds.
+- Tested (T7, W2, D036, 2026-11-09, Rocio's track): H0 with d4 grid-flip augmentation, clDice mix, a bigger
+  head (3 conv, 256 ch), and KL-018 band-weighted oversampling, each against a freshly 3-seeded baseline
+  (0.4666 mean, 0.0112 spread, bar 0.4778; closes KL-003/anomaly A6 for H0). clDice-mix **passes**
+  (0.4800 mean, spread 0.0005, +0.0133, 3/3 seeds) -- the one-seed 0.4798 number was not a fluke. Bigger
+  head (+0.0019), grid-flip (+0.0037, positive on 3/3 seeds but inside base's own noise) and oversampling
+  (−0.0007, flat) all miss the bar. Optional FroFA feature jitter not run. Next per spec: one reference
+  refiner on the clDice-mix H0, 3 seeds -- not done yet.
 - Tested (T8, W3, D035, 2026-11-08/09, Rocio's track): encoder A/B on a ~900-tile shard. DINOv2 last-4-layers
   +0.0041 (fails, 2/3 seeds) and DINOv3-B/16 at 1024 px −0.0079 (fails, 0/3 seeds) both miss the bar; the
   optional DINOv3-L/16 at 1024 px (web weights) +0.0163 **passes**, 3/3 seeds. This wave ships DINOv2 anyway

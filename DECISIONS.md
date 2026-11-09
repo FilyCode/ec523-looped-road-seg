@@ -777,3 +777,97 @@ Predictions (K0 dev A, each variant vs the baseline's 3-seed mean), written befo
 | bighead (3 conv, 256 ch) | +0.000 | −0.010 to +0.010 | does not clear the bar | theme E's own prior note (web F1.4/B3) says simple heads generalise better on small data and capacity is not the lever; this is exactly that claim tested on H0 instead of the refiner |
 | gridflip (d4, feature grid) | −0.005 | −0.020 to +0.010 | does not clear the bar | the refiner's win from the same transform (w3_gridd4) refines an already-roughly-correct y0, while H0 has to produce correct patch-level content from the raw token; the comment in the code is a real concern, not a stale one, so I expect it to cost more than it helps here even though I can't rule out a surprise (E-v3L just was one) |
 | oversample (KL-018 band weights) | +0.005 | −0.005 to +0.020 | clears the bar | it directly targets the documented floor (low-road tiles miss far more often) and the meeting notes already argue this is the one lever that can move KL-018 by changing what H0 learns, not a guess |
+
+**Measured 2026-11-09 (jobs 8537404 base, 8538518 mix, 8538519 bighead, 8538520 gridflip, 8538521
+oversample; artifacts `$TEAM/runs/analysis_2026-11-09_rrquiroz_w2_h0/`): one variant passes.**
+
+| variant | s11 | s12 | s13 | mean | own spread | vs base | verdict |
+|---|---|---|---|---|---|---|---|
+| base (today's recipe) | 0.4633 | 0.4739 | 0.4627 | 0.4666 | 0.0112 | - | control |
+| mix (clDice-mix loss) | 0.4798 | 0.4798 | 0.4803 | 0.4800 | 0.0005 | +0.0133 | **passes** |
+| bighead (3 conv, 256 ch) | 0.4671 | 0.4710 | 0.4675 | 0.4685 | 0.0039 | +0.0019 | fails |
+| gridflip (d4, feature grid) | 0.4682 | 0.4762 | 0.4666 | 0.4703 | 0.0096 | +0.0037 | fails |
+| oversample (KL-018 band weights) | 0.4627 | 0.4692 | 0.4658 | 0.4659 | 0.0065 | -0.0007 | fails |
+
+Base's spread is 0.0112, so the bar is 0.4778. **mix is the only variant that clears it**, and clears it on
+every seed paired against base (+0.0165 / +0.0059 / +0.0176, 3/3 positive) with by far the tightest spread
+of any arm here (0.0005) -- the one-seed number already on record (0.4798) was not a fluke; three seeds land
+within 0.0005 of each other. This also finally gives clDice-mix, and the baseline, a seed spread at all
+(KL-003/anomaly A6).
+
+**Predictions, both halves, stated plainly:**
+- mix: predicted +0.010 (range 0.000 to +0.020, "clears the bar"). Measured +0.0133, inside the range,
+ verdict correct.
+- bighead: predicted +0.000 (range −0.010 to +0.010, "does not clear the bar"). Measured +0.0019, inside
+ the range, verdict correct -- theme E's "simple heads generalise better, capacity is not the lever" held
+ for H0 too.
+- gridflip: predicted −0.005 (range −0.020 to +0.010, "does not clear the bar"). Measured +0.0037: inside
+ the range but the wrong sign from what I expected, and positive on 3/3 paired seeds -- a small, consistent,
+ real gain that still does not clear base's own noise. Verdict correct; my worry about patch-level content
+ not surviving a flip was not borne out as a net negative, just not enough to win against base's spread.
+- oversample: predicted +0.005 (range −0.005 to +0.020, "clears the bar"). Measured −0.0007, inside the
+ range but the verdict is **wrong** -- essentially flat, not a win. KL-018's documented floor (low-road
+ tiles miss far more often) did not translate into a better head once overrepresented, at least at this
+ band-weighting and this training length; the meeting notes' argument that oversampling is "the one lever
+ that can move it" is not supported by this measurement.
+
+**Next step per spec:** W2 says "then one reference refiner on it, 3 seeds" for the surviving variant --
+clDice-mix H0 as the training first guess for a full refiner run. Not done here; this entry only measures
+the H0 head itself.
+
+## D037 — W-loop decision rule, pinned before any run (2026-11-09)
+
+The project's central question (handout/project_a.tex) is whether extra loop steps repair mistakes. Right
+now they measurably don't: A4 − A1 (quality at K=4 minus K=1, same training run) is ≈0 or slightly negative
+on all 3 main seeds, with bootstrap 95% CIs including 0 on every seed (`docs/RESULTS_TABLES.md` §5b;
+`docs/REPORT_FACTS.md` forbids quoting A4−A1 as a real looping gain for exactly this reason). A separate
+diagnostic (P3) shows a *perfect* y0 fed into the loop decays to ~0.70 quality by K4: the loop is net
+overwriting a good answer, not just failing to add value.
+
+This is Rocio's own track (same standing as W3/encoder and W2/better-H0, owner 2026-11-06), independent of
+the CV critical path (T10). Three candidates, cheapest and most diagnostic first, each a genuinely different
+mechanism from anything already tested or dropped (D023's iterative-gain tasks, the existing `gate` state
+option, the global clDice-weight sweeps cldice03/w3_cldice07/nocldice, the dropped `randk` screen arm):
+
+1. **delta_gate** (`roadseg/v2.py` `V2Options.delta_gate`): a per-pixel sigmoid gate multiplies the bounded
+   logit update itself (not the state, unlike the existing `gate` option), so keeping the previous answer is
+   the default and changing it must be learned. Targets the P3 decay directly.
+2. **random_k** kmax 8 (`roadseg/train.py` `pick_weights`, mechanism already existed): equal-weighted random
+   K in {1..8} per batch, so steps 1-8 must all stay individually correct rather than being tuned for one
+   fixed training depth. Note: this is a near-duplicate of the dropped `randk` arm (kmax 6), which failed
+   hard and alone at s11 (-0.555, `docs/SCREEN_RESULTS.md`) on the pre-RGB, pre-gridd4 base, never run past
+   one seed. Rerun here on today's base (w4_rgb, D031), 3 seeds, framed against that prior result.
+3. **cldice_from_step = 2** (`roadseg/train.py`, new config key): clDice (loss_weights[2]) is zeroed for
+   steps 0-1 of the 4-step unroll, so only steps 2-3 are scored on connectivity. Distinct from the
+   already-tested global clDice-weight sweeps, which changed the weight at every step including the first.
+
+Rule, modeled on D035/D036 and D026 (the wave-4 10-epoch short-screen protocol): each candidate runs 10
+epochs, 3 seeds (11/12/13), on today's base (w4_rgb) with one change, against new RGB-base short controls
+w5s_ref + w5s_placebo_draw + w5s_placebo_param (none existed before this entry: wave 4's w4s_* short
+controls predate the RGB base). A candidate passes the short screen if its 3-seed mean is at least the
+3-seed control mean − 0.25 and no seed is below control − 0.50 (the D018/D021/D026 removable bar). A pass
+is re-judged at full length (30 epochs, D021 pooled-control rule) before being called confirmed; only a
+full-length confirmation would be proposed for the final recipe (T10 CV), not a short-screen pass alone.
+
+Why this shape, not a bespoke one: D026's protocol is already the project's standard answer to "is this
+candidate worth running at full length," and reusing it (rather than inventing a fourth variant) keeps this
+track's verdicts comparable to every other wave-4/5 arm. GPU note: random_k8 draws up to K=8 unrolled steps,
+roughly double the K=4 activation memory on top of the RGB readout's own ~30 GiB peak (KL-116); run
+`screen.py smoke-prep`/`smoke-check` before a full submission and fall back to `grad_accum: 2` if it OOMs.
+
+Alternatives considered: building full-length pooled controls directly (rejected — same reasoning as
+D035/D036, this is an exploratory track and D026's cheap-first discipline exists precisely to avoid
+spending ~1.8 GPU-h per seed on candidates that are not worse); combining all three changes up front
+(rejected — same D018/D021 discipline of testing one change at a time before any combination).
+
+Predictions (3-seed mean A at K4, dev, each candidate vs the w5s_ref/placebo pooled short-control mean),
+written before any w5s_* job runs:
+
+| Candidate | Predicted Δ vs short controls | Range | Verdict predicted | Rationale |
+|---|---|---|---|---|
+| w5s_deltagate | +0.10 | −0.05 to +0.30 | clears the removable bar | zero-init weight / bias +5 keeps the untrained model within ~1% of today's update (`test_delta_gate_near_identity_at_init`), so this mostly changes what gradient reaches `delta_gate` vs `_decode`/smooth/rgb_update, not a capacity jump; expect a small, uncertain effect at only 10 epochs, more likely positive than not since it directly targets the one named failure mode (P3 decay) but with no precedent on this codebase at all |
+| w5s_randk8 | −0.30 | −1.0 to +0.10 | does not clear the removable bar | the closest prior evidence (`randk`, kmax 6) failed hard and alone (−0.555) on a weaker base; nothing about moving to kmax 8 on a stronger base changes the mechanism that plausibly hurt it (every step must now generalize to being "the last step" at unpredictable depths, diluting the gradient signal any one step gets); I expect it to fail again, possibly less badly on today's stronger base, hence the asymmetric range rather than predicting an equally bad score |
+| w5s_cldice2 | +0.05 | −0.10 to +0.20 | does not clear the removable bar | it only reweights which steps get an already-tested loss term, on 10 epochs (a third of training) where steps 2-3 of 4 see noticeably less effective training signal from the start; I expect too little signal at this length to show a clean win, but I can't rule out a surprise (E-v3L already was one in this project) |
+
+Why predict at all for a screen this short: D009 gates evaluation on a written prediction, not on
+confidence that it is right.
