@@ -737,3 +737,43 @@ timeline/logistics reasons (a switch means a new cache, screen and CV) independe
 stands regardless of this result. What changes is the honest status of the underlying question: the encoder
 was not merely "tested and found wanting" — one tested arm clears the pinned bar, and the project is choosing
 not to act on it this wave for reasons unrelated to its merit. KL-125 is updated accordingly, not re-closed.
+
+## D036 — W2 better-H0 decision rule, pinned before the run (2026-11-09)
+
+The encoder question (W3) is closed (D035); W2 ("a better H0", `IMPROVEMENT_IDEAS.md` theme E, still
+"Planned") is encoder-independent and is Rocio's own track, same as W3. Spec options: clDice-mix loss
+(already implemented, `loss="mix"` in `roadseg/train_h0.py:fit`, one-seed number 0.4798 on record but never
+given a seed spread — KL-003/anomaly A6), a bigger head (new, `H0HeadBig`), d4 grid-flip augmentation (the
+refiner's proven wave-3 lever, never wired into H0 training — `train_h0.fit`'s own comment says flipping the
+cached token grid doesn't flip each patch's content, which is exactly the claim this experiment tests rather
+than assumes), and the 2026-11-03 meeting's oversampling idea (KL-018: miss rate is 69.6% below 2,000 road
+px down to 1.3% above 120k, and the meeting notes state this can only move the number by changing what H0
+learns, not the refiner).
+
+Rule, modeled on D035: the baseline ("full" H0, today's shipped recipe -- bce loss, `H0Head`, no
+augmentation, uniform sampling) is measured first, 3 seeds (11/12/13), on the full cached Train set, scored
+K0 on the full dev split (not a shard -- the encoder is fixed, so there is no reason to subsample). Its own
+spread (max - min) is the noise floor, exactly as E-ctl's was for D035; this also finally measures a seed
+spread for H0 at all (KL-003). A variant (mix, bighead, gridflip, oversample) is a candidate for the H0
+recipe only if its 3-seed mean beats the baseline's 3-seed mean by more than the baseline's own spread.
+Variants are tested one change at a time against the shared baseline, not combined up front (same
+discipline as D018/D021): a win is combined with other wins only after each is confirmed alone.
+
+Every variant head is experiment-only, written under `$TEAM/runs/analysis_2026-11-09_rrquiroz_w2_h0/`, never
+to `active_encoder.h0_file(...)` or `active_encoder.BASELINE_FILE` -- those are read by the real refiner
+training and by every teammate's running job; nothing here may overwrite them.
+
+Alternatives considered: reusing the D021 pooled-control rule (rejected, same reason as D035 -- no pooled
+controls exist for a full H0 run, and building placebo arms to pool costs more than the comparison); a fixed
+absolute bar like D026's (rejected -- H0's own noise at full length is unmeasured until the baseline's 3
+seeds run, same as D035's reasoning). Revisit: the baseline's spread turns out near 0 (then an absolute
+floor is needed, as D035 already flagged for its own case).
+
+Predictions (K0 dev A, each variant vs the baseline's 3-seed mean), written before any job:
+
+| Variant | Predicted Δ vs baseline | Range | Verdict predicted | Rationale |
+|---|---|---|---|---|
+| mix (clDice-mix loss) | +0.010 | +0.000 to +0.020 | clears the bar | the one-seed number already on record (0.4798 vs 0.4646, +0.0152) came from a single seed with no spread; predicting a smaller but still positive gap allows for regression to the mean once 3 seeds are measured |
+| bighead (3 conv, 256 ch) | +0.000 | −0.010 to +0.010 | does not clear the bar | theme E's own prior note (web F1.4/B3) says simple heads generalise better on small data and capacity is not the lever; this is exactly that claim tested on H0 instead of the refiner |
+| gridflip (d4, feature grid) | −0.005 | −0.020 to +0.010 | does not clear the bar | the refiner's win from the same transform (w3_gridd4) refines an already-roughly-correct y0, while H0 has to produce correct patch-level content from the raw token; the comment in the code is a real concern, not a stale one, so I expect it to cost more than it helps here even though I can't rule out a surprise (E-v3L just was one) |
+| oversample (KL-018 band weights) | +0.005 | −0.005 to +0.020 | clears the bar | it directly targets the documented floor (low-road tiles miss far more often) and the meeting notes already argue this is the one lever that can move KL-018 by changing what H0 learns, not a guess |
