@@ -8,8 +8,11 @@ brief are explicit that the encoder switch is not global during W3 (other jobs' 
 active encoder). Each arm here is an independent (vit_name, img_size, weights, mode) tuple consumed by
 `scripts/train_h0_shard.py`, which builds its own encoder per job.
 
-E-v3L (DINOv3-L/16, optional in the spec) is deliberately left out: its weights are not fetched yet. Call it
-out as deferred, not silently dropped, if it comes up.
+E-v3L (DINOv3-L/16, web weights) was added after E-ctl/E-ml/E-v3 were already decided (D035): fetched via
+`scripts/fetch_encoder.py` with the large ViT name at img-size 1024, named dir `dinov3_l16_1024`, web
+weights (`.lvd1689m`), not the satellite checkpoint (`.sat493m`) the spec's literature review says not to
+start from. Same 64x64 grid; wider channel count than the other arms -- each arm trains its own H0 head
+from scratch, so the channel count does not need to match across arms.
 """
 import json
 from pathlib import Path
@@ -17,6 +20,7 @@ from pathlib import Path
 from roadseg import active_encoder as ae
 
 DINOV3_B16_DIR = Path("/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024")
+DINOV3_L16_DIR = Path("/projectnb/ec523kb/students/rrquiroz/weights/dinov3_l16_1024")
 
 
 class Arm:
@@ -25,11 +29,22 @@ class Arm:
         self.weights, self.mode, self.n_layers, self.note = Path(weights), mode, n_layers, note
 
 
+def _from_source_json(name, weights_dir, note):
+    src = json.loads((weights_dir / "source.json").read_text())
+    return Arm(name, src["vit_name"], src["img_size"], weights_dir / "encoder.safetensors", "last", note=note)
+
+
 def _dinov3_b16():
-    src = json.loads((DINOV3_B16_DIR / "source.json").read_text())
-    return Arm("v3", src["vit_name"], src["img_size"], DINOV3_B16_DIR / "encoder.safetensors", "last",
-              note="DINOv3-B/16, web weights (Meta 'other' licence -- disclose in the report); "
-                   "licence/Q3 not yet cleared for shipping, measurement only")
+    return _from_source_json("v3", DINOV3_B16_DIR,
+                             note="DINOv3-B/16, web weights (Meta 'other' licence -- disclose in the "
+                                  "report); licence/Q3 not yet cleared for shipping, measurement only")
+
+
+def _dinov3_l16():
+    return _from_source_json("v3l", DINOV3_L16_DIR,
+                             note="DINOv3-L/16, web weights (.lvd1689m, not .sat493m -- the spec's "
+                                  "literature review prefers web over satellite for this task); Meta "
+                                  "'other' licence; licence/Q3 not yet cleared for shipping")
 
 
 ARMS = {
@@ -39,4 +54,5 @@ ARMS = {
              note="same weights as ctl, last 4 layers concatenated (not projected -- see "
                   "roadseg.encoders.common.encode_multilayer)"),
     "v3": _dinov3_b16(),
+    "v3l": _dinov3_l16(),
 }
