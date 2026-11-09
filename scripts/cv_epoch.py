@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stopping epoch of an arm from its 5 CV rounds: one-standard-error rule on the dev A_K4 curve.
+"""Stopping epoch of an arm from its 5 CV rounds: paired one-standard-error rule on the held-out A_K4 curve.
 
 Usage: cv_epoch.py --arm w4_rgb_enrich_color_e60s45 [--runs DIR] --out PATH.json
 
@@ -8,7 +8,10 @@ Reads <runs>/cv5_<arm>_r{0..4}/epoch_log.json (roadseg/train.py fit: one row per
 is the row's `epoch`). Per epoch: mean and SE (sd / sqrt(n)) over folds of a_k4 and of each per-domain
 a_k4_*. The argmax epoch is the earliest one with the highest mean. The plateau is every epoch whose
 paired per-fold difference to the argmax epoch has mean <= its SE (the argmax itself always); the
-recommendation is the earliest plateau epoch (Hastie, Tibshirani, Friedman, ESL 7.10).
+recommendation is the earliest plateau epoch. This is a PAIRED variant of the one-standard-error rule of
+Hastie, Tibshirani, Friedman (ESL 7.10), not the textbook rule: the textbook rule keeps every epoch whose mean
+is >= max mean - SE of the max (unpaired) and picked epoch 28 on cv5_stop_epoch.json, where this rule picks
+33 (critic-reviewer 2026-11-09, KL-127). The choice of rule moves the epoch by 5.
 
 A round whose epoch_log.json is absent, rows that differ in count between rounds, epoch numbers that differ
 between rounds, or a row without a_k4 are refused with ValueError: never a partial average. Writes the JSON

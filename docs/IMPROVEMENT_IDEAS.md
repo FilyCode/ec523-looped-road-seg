@@ -57,54 +57,26 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   Planned: leak size N1 (job 8397714 pending), then regenerate the training first guess (KL-005).
 - Considering: more balanced Train/Val split, k-fold over all labelled data, clustering of tiles for balanced
   folds, fine-tuning after training. Gated on staff for moves between Train and Val (wave-4 plan "Gated on staff").
-- Planned for the final training (owner 2026-11-06, research only, not tested): several random perturbed views per
-  tile before the encoder. Research (findings `.superpowers/findings/2026-11-06/ec523-multi-augmentation.md`):
-  (a) several augmented copies of each sample in one batch improve generalization at the same number of steps
-  (Hoffer et al., CVPR 2020: CIFAR-10 ResNet44 95.4% vs 93.7%; Fort et al. 2021, arXiv 2105.13343, also at
-  small batch); (b) one random op with random strength per view (TrivialAugment, Mueller and Hutter, ICCV 2021,
-  tuning-free) instead of our "all ops at once"; (c) AugMix (Hendrycks et al., ICLR 2020): mixed augmentation
-  chains plus a Jensen-Shannon consistency loss between clean and augmented views, best on corruption benchmarks
-  (relevant to our stress test). Gaps: no verified evidence for frozen-backbone heads or road segmentation.
-  Proposed setup: M = 2-4 views per tile per step (cost about M x per step; the encoder runs per view), a
-  TrivialAugment-style sampler over our photometric pool plus JPEG and gamma (match the stress test), a high
-  identity share for urban tiles, no pixel geometry (feature-grid flips stay; mirror test job 8474658 pending),
-  optional consistency loss as a second step, last 10-15% of epochs clean, 1.5-2x epochs (the 60-epoch curve,
-  job 8475164, sizes this). Cheapest test: 10-epoch screen, sampler at M = 1 vs M = 3 at equal steps, 3 seeds.
-  Owner spec (2026-11-06), replaces the view count above: per tile per epoch up to 10 views in total, each with
-  random perturbations whose kinds, strengths and combinations are drawn independently (several changes may combine,
-  each at its own strength); at least 1 view keeps the original geometry; at least 2 views get a random pixel mirror
-  or rotation before the encoder. Hard-example replay (below) is part of the final setup: tiles that keep scoring
-  badly are drawn more often. Evidence to weigh when building it: pixel rotations/mirrors before the encoder cost
-  0.5-0.8 points in waves 3-4 (w3_flipcache 50.51, w3_rotcache 50.82, w4_enrich 50.80 vs feature-grid flips 51.28);
-  the mirror test (job 8474658) says mirrors are not exempt: adding the 4 pixel mirrors to colour enrichment with
-  grid flips cost −0.36 at 10 epochs, all 3 seeds lower (plan Results).
-  Owner decision 2026-11-06 (revised after the test): the pilot tests both, 1 seed each, no pixel rotations:
-  arm 1 gives the >= 2 geometry views a feature-grid flip; arm 2 gives them a random pixel mirror (4 axes) before
-  the encoder. Every view keeps the random colour/blur/noise changes. One seed only reads a gap above about 0.25
-  (seed sd about 0.12); a smaller gap counts as no difference and the grid flip stays. Compute (UNMEASURED estimate): the
-  RGB + enrichment run took 2.46 GPU-h for 30 epochs on 2522 tiles; all 4191 tiles x 10 views is about 41 GPU-h per
-  30 epochs, 60-80 GPU-h at 1.5-2x epochs.
-  Multi-GPU: DROPPED (owner 2026-11-06: one GPU only; final run takes longer). Reason: Handout `handout/project_a.pdf` "Memory matters on one GPU": "No multi-GPU
-  or outside-model advantage in the main track", in a paragraph about training memory and GPU-hours;
-  `handout/EC523_ProjectA_Outline.pdf` lists "multi-GPU advantage" under "Not allowed". Neither says whether
-  data-parallel training at the same batch and per-GPU memory counts.
-  Option as proposed (owner 2026-11-06, not built): data-parallel training (PyTorch DDP) across several GPUs if wall time
-  needs it; it saves one set of weights, so the final model still runs on one GPU. The code has no multi-GPU path
-  today (`command grep DistributedDataParallel roadseg scripts`: no hits; `train_refiner.qsub` asks `gpus=1`).
-  Needed: keep the global batch equal to the 1-GPU recipe (or retune LR), a distributed-aware replay sampler,
-  EMA, validation and checkpoint on rank 0 only. It cuts wall time, not GPU-hours (staff GPU-hour cap still
-  unknown). Check before use: a 2-GPU smoke matches 1-GPU loss on a fixed seed and its checkpoint scores the same
-  through the staff runner on 1 GPU.
-  Pilot before the final run (owner 2026-11-06): a 10-epoch screen of the multi-view sampler on 1 GPU, judged by
-  D026 against the 10-epoch controls, which also measures GPU-h per epoch to replace the estimate above.
+- Tested in wave 4 (plan Results, 2026-11-07/08): several changed copies of each tile per epoch. Two copies
+  (original + one changed copy; seed 11, 10 epochs, grid flips off): pixel mirror, pixel rotation, colour, or
+  combinations were within one-seed noise of a plain duplicate; a feature-grid-mirrored copy beat the plain
+  duplicate on 3 seeds (+0.61, SE 0.16), but that control had no geometry at all. On the recipe (30 epochs, two
+  copies) and with four mixed copies (15 epochs) neither beat one copy with grid flips at matched steps (seed 11).
+  Status: not shown better; not in the recipe. Research behind it (Hoffer 2020 batch augmentation, Fort 2021,
+  TrivialAugment, AugMix): `.superpowers/findings/2026-11-06/ec523-multi-augmentation.md`. Untested from that
+  research: one random op per view (TrivialAugment) and a consistency loss (AugMix), both aimed at the stress test.
+  Owner spec 2026-11-06 for a final multi-view run (up to 10 views, >= 1 original, >= 2 geometry views, hard-example
+  replay) is on hold with the final model (owner 2026-11-09). Code: config `copies` (roadseg/enrich.py,
+  roadseg/train.py; list form per copy). Multi-GPU training: dropped (handout "No multi-GPU ... advantage in the
+  main track"; owner 2026-11-06).
 - Planned for the final training (owner 2026-11-06; was an idea 2026-11-02): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
 - Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
 - Planned (T7, W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter,
   after the region folds.
-- Planned (T8, W3): encoder A/B on a ~900-tile shard: DINOv2 last-4-layers, DINOv3-B/16 at 1024 px, optional
-  DINOv3-L (TA: own encoder allowed if handed in or downloadable, 48 GB GPU; DINOv3 licence acceptance needed).
+- Tested (T8, Rocio, 2026-11-08, D035): encoder A/B on a ~900-tile shard, 3 seeds: DINOv2 last layer 0.4517,
+  last-4-layers 0.4558 (+0.0041, under the bar), DINOv3-B/16 @1024 0.4438 (worse on 3/3 seeds). No switch.
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 

@@ -1,63 +1,57 @@
-# Team to-do (updated 2 Nov 2026)
+# Team to-do (updated 9 Nov 2026)
 
-Tick a box and add your name when you finish something. Current plan: `docs/superpowers/plans/2026-11-02-wave4.md` (wave 4). Archived plans:
-`docs/history/plans/2026-10-22-hypotheses-e0b-e1-e2.md` (its "Remaining work" items are carried below) and
-`docs/history/plans/2026-10-25-report-readiness.md`. Facts for the report:
-`docs/REPORT_FACTS.md`; generated numbers: `docs/RESULTS_TABLES.md` and `docs/figures/` (PR #7).
-`TEAM=/projectnb/ec523kb/students/phitro/team_shared`.
+Tick a box and add your name when you finish something. Wave 4 is closed (plan
+`docs/superpowers/plans/2026-11-02-wave4.md`, sections "Results" and "Wave close"); ideas with status per item:
+`docs/IMPROVEMENT_IDEAS.md`; open limitations: `docs/KNOWN_LIMITATIONS.md`. Facts for the report:
+`docs/REPORT_FACTS.md`; generated numbers: `docs/RESULTS_TABLES.md`. `TEAM=/projectnb/ec523kb/students/phitro/team_shared`.
 
-## Where we are
+## Where we are (9 Nov)
 
-All runs are trained and evaluated on dev (clean evaluations; holdout is unopened).
+- Current recipe (not final): DINOv2-B/14 features + looped refiner with the RGB readout (D031), colour/blur/noise
+  changes on the pixels and feature-grid flips (D032), 30 epochs. Reference runs: `$TEAM/runs/v2s_w4_rgb_enrich_color_s1{1,2,3}`
+  (dev 51.693 / 51.611 / 51.724). Cross-validation over all 4191 tiles: D033, `$TEAM/runs/cv5_table.json`.
+- A 60-epoch cosine helps on held-out folds (+0.97 CV at epoch 45; +0.66 without fold 0, KL-128); the stop rule is
+  open (KL-127, KL-129). No final all-data model yet (owner 2026-11-09).
+- Encoder: no switch, DINOv2 stays (Rocio, D035). Not shown better: pixel rotations/mirrors, extra copies per tile,
+  window-4 attention, step counter, post-processing (plan Results).
+- Wave-1 runs (main 3 seeds, controls A/B/2c/C, avgpool) and their folders: `docs/REPORT_FACTS.md` and
+  `docs/RESULTS_TABLES.md`.
 
-| Run | What it tests | Folder in `$TEAM/runs/` |
-|---|---|---|
-| Main (3 seeds) | looped refiner, K=4 training | `refiner_v1_s11`, `_s12`, `_s13` |
-| avgpool (3 seeds) | E1: avg-pool answer tokeniser | `refiner_v1_avgpool_s11`, `_s12`, `_s13` |
-| Control A | same model, trained with K=1 only | `refiner_v1_k1_s11` |
-| Control B | one step, cap 16 (Rocio) | `refiner_v1_capb_s11` |
-| cap16k4 | E3 cell: cap 16, K=4 (Rocio) | `refiner_v1_cap16k4_s11` |
-| Control 2c | retrained without mask feedback (also reach-4, KL-096) | `refiner_v1_nofb_s11` |
-| Control C | 4 untied cores (exploratory) | `refiner_v1_untied_s11` |
+## 1. Next round (wave 5): research and task distribution
 
-Each run's evaluation is `<run>/eval_dev/` (`report.json`, `strata.json`, `gallery/`). The old folder
-`$TEAM/runs/eval_refiner_v1_s11_dev` is the first, dirty evaluation of main (81e1e46): do not quote it.
-Analyses: `$TEAM/runs/analysis_2026-10-24/`, `analysis_2026-10-25/`, `e1_width_recall/`.
+Before a final model, the team tests loop improvements, other architectures, encoder improvements, post-processing
+and stress/adversarial robustness (owner 2026-11-09). Each track writes its findings into `docs/IMPROVEMENT_IDEAS.md`
+and its runs into its own plan section.
 
-Review of 2026-10-25 (findings in the report-readiness plan): numbers re-derive exactly; most between-model
-contrasts that excluded zero on main s11 do not hold on s12/s13 (seed swap, `RESULTS_TABLES.md` §5b), and the
-masks contain a pinhole artefact that inflates clDice and lowers boundary IoU after K1 (KL-094, §5d). What the
-midway may and may not quote: `docs/REPORT_FACTS.md` §8b.
+- [ ] **Tzu-tong (Tony): stress tests.** Score the current recipe checkpoints (`v2s_w4_rgb_enrich_color_s1{1,2,3}`,
+  `refiner_ema.safetensors`) under the staff stress corruptions (shadow, occlusion, blur; `cli/make_stress.py`) and
+  further perturbations (JPEG, gamma, noise, rotation, scale), per domain (urban/rural) and per K. Question: where
+  does the loop break, and does K>1 help or hurt under corruption? Run through `scripts/run_eval.py`; one qsub per
+  sweep (`docs/GETTING_STARTED.md` §6).
+- [ ] **Tzu-tong (Tony): research on loop improvements.** Literature and best practice for looped/recurrent
+  refiners: step-wise loss weighting and deep supervision, adaptive halting (ACT/PonderNet style), state
+  normalisation, stochastic depth over steps, training K vs test K, feedback of the mask (our K-curve and
+  step diagnostics: `docs/RESULTS_TABLES.md`). Output: a short ranked list of candidates with citations and an
+  estimated cost per test, as a new theme in `docs/IMPROVEMENT_IDEAS.md`.
+- [ ] **Tzu-tong:** G2 setup check from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with
+  `G2_OK` (`docs/GETTING_STARTED.md` §6).
+- [ ] **Rocio:** encoder improvements (own track; last result D035) and the first-guess head H0 (T7).
+- [ ] **Philipp:** review follow-ups from wave 4: KL-127 (which 1-SE rule), KL-128 (fold 0: refiner below its first
+  guess on rural tiles, per-tile check), KL-129 (dev loss rise, per-tile loss split, ~20 min GPU), the schedule
+  test (epochs 30, stop at 15/22 vs the 60-epoch run, ~3 GPU-h; anomaly findings F2), post-processing of the K4
+  holes (about 111 enclosed holes per tile, KL-094).
+- [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
+- [ ] Owner: DINOv3 licence and Hugging Face token only if Rocio's track needs DINOv3 again.
 
-## 1. Midway (Nov 2): submitted
+## 2. Report (team)
 
-- [ ] **Tzu-tong:** run G2 from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with `G2_OK`
-  (`docs/GETTING_STARTED.md` §6). Tick G2 in `PROJECT_STATE.md`.
-- [x] Holdout at the midway: no (owner, D020, superseding D019); holdout stays unopened for the December final.
-- [x] Hand in the strip model as the midway model (D020): submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`, "Submitted").
-- [x] Midway report uploaded to Gradescope "Midway Report" (Philipp, 2026-11-02).
-- [x] Merge PR #7 (results tables) before PR #8 (report facts). (Claude, 25 Oct)
-- [ ] Team: fill the Result sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from the generated tables.
-- [ ] Team: update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
+- [ ] Fill the Result sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from the generated tables.
+- [ ] Update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
   2138b35; E3 revised in 569d0da), see KL-077.
-- [ ] Team: say whether Outline H1 (global tokens ablation) was replaced by E1.
-- [ ] Team: contribution log (who did what), required in the final report.
-- [ ] Ask staff how a submission with its own encoder is scored (`docs/STAFF_ANSWERS.md`: own encoder is eligible; confirm
-  the details).
-
-## 2. Wave 4 (Nov 2 onwards; no fixed recipe-freeze date)
-
-Plan, tracks and results: `docs/superpowers/plans/2026-11-02-wave4.md`. Ideas with status per item:
-`docs/IMPROVEMENT_IDEAS.md`. The Nov 8 "G3" and the Nov 29 "G4" were the team's own outline dates, not staff deadlines.
-
-- [ ] Owner: ask staff about moving tiles between Train and Val and k-fold training over all labelled data (wave-4 plan,
-  "Gated on staff").
-- [ ] Owner: DINOv3 licence acceptance and a Hugging Face read token (encoder A/B, track T8).
-- [ ] Decide the final recipe from the confirmed wave-4 results; one holdout comparison vs the midway model (D003);
-  port any architecture change into `cli/submission/` (KL-100 is closed once job 8396638 passes).
-- [ ] Spatial-block bootstrap on the surviving contrasts (KL-004).
+- [ ] Say whether Outline H1 (global tokens ablation) was replaced by E1.
+- [ ] Contribution log (who did what), required in the final report.
+- [ ] Spatial-block bootstrap on the surviving contrasts (KL-004; Rocio's cluster bootstrap, PR #23).
 - [ ] Clean env rebuild and re-freeze (`DECISIONS.md` D005; owner and date open, `PROJECT_STATE.md` O4).
-- [ ] Open limitations before the final report: `docs/KNOWN_LIMITATIONS.md` (status `open`).
 
 ## 3. Final package (before Dec 14), carried from the archived hypotheses plan
 
@@ -65,5 +59,6 @@ Plan, tracks and results: `docs/superpowers/plans/2026-11-02-wave4.md`. Ideas wi
 - [ ] Run manifest linking every reported number to seed, checkpoint and job; parameter table; method diagram.
 - [ ] Report and slides in the course templates (team), with limitations, contributions and AI/code-use disclosure.
 - [ ] Leaderboard submissions (policy from staff); nominate one checkpoint.
-- [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`; Rocio decides on her
-  `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
+- [ ] Final model: recipe and stop rule from wave 5, trained on all labelled data (arm pattern
+  `w4_rgb_enrich_color_e60s33`, `scripts/qsub/train_refiner.qsub`), one holdout comparison vs the midway model (D003/D034).
+- [ ] Rocio decides on `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
