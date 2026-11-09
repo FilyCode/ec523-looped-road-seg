@@ -39,6 +39,17 @@ class H0Head(nn.Sequential):
                          nn.Conv2d(128, 1, 1))
 
 
+class H0HeadBig(nn.Sequential):
+    """W2 "slightly bigger head" variant (spec's own suggested size): 3 convs at 256 channels instead of
+    H0Head's 2 at 128. Experiment-only (scripts/train_h0_w2.py); H0Head itself stays the production head."""
+
+    def __init__(self, c):
+        super().__init__(nn.Conv2d(c, 256, 3, padding=1), nn.GroupNorm(8, 256), nn.GELU(),
+                         nn.Conv2d(256, 256, 3, padding=1), nn.GroupNorm(8, 256), nn.GELU(),
+                         nn.Conv2d(256, 256, 3, padding=1), nn.GroupNorm(8, 256), nn.GELU(),
+                         nn.Conv2d(256, 1, 1))
+
+
 def h0_logits(head, f, out_hw):
     return F.interpolate(head(f), size=tuple(out_hw), mode="bilinear", align_corners=False)
 
