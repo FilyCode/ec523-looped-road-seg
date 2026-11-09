@@ -1,0 +1,43 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_e3seeds
+#$ -l h_rt=12:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/e3_seeds.qsub
+# KL-003 + KL-004 on E3. The cap x steps interaction
+#   [A(4, cap16k4) - A(1, B)] - [A(4, main) - A(1, A)]
+# computed MATCHED at each of seeds 11/12/13 -- every cell at its own seed, nothing substituted --
+# and each one twice: the plain tile bootstrap the project has used, and the cluster bootstrap over
+# abutment components (--blocks, KL-004: the plain interval is 2.05-2.17x too narrow on A(4)-A(0)).
+# Until now only s11 existed for the control cells, so the published -0.0079 rests on one training
+# run per cell and the seed-swap check could only substitute the main term.
+# Idempotent: an existing output is skipped, so a timed-out job can just be resubmitted.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+R=$TEAM/runs
+OUT=$R/analysis_2026-11-09_rrquiroz_e3_seeds
+mkdir -p "$OUT"
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) cores=${NSLOTS:-?}"
+for s in 11 12 13; do
+  for unit in tile block; do
+    dest="$OUT/e3_interaction_s${s}_${unit}.json"
+    if [ -s "$dest" ]; then echo "--- s$s / $unit: exists, skipping"; continue; fi
+    args=(--term "+$R/refiner_v1_cap16k4_s$s/eval_dev:4"
+          --term "-$R/refiner_v1_capb_s$s/eval_dev:1"
+          --term "-$R/refiner_v1_s$s/eval_dev:4"
+          --term "+$R/refiner_v1_k1_s$s/eval_dev:1"
+          --manifest splits/manifests/dev.json
+          --name "E3 interaction s$s ($unit)" --out "$dest")
+    [ "$unit" = block ] && args+=(--blocks splits/abutment_v1.json)
+    echo "--- s$s / $unit"
+    $PY scripts/contrast_bootstrap.py "${args[@]}"
+  done
+done
+echo "=== finished: $(date -Is)"
