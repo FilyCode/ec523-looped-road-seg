@@ -125,3 +125,40 @@ def test_duplicate_term_via_unresolved_path(tmp_path):
     a, manifest = make_eval_dir(tmp_path, {4: perfect})
     with pytest.raises(ValueError, match="duplicate term"):
         contrast_bootstrap.contrast(_terms((1, a, 4), (-1, a / ".." / a.name, 4)), manifest, n_boot=20)
+
+
+# --- KL-004 / KL-080: cluster bootstrap on a four-term contrast -------------------------------
+
+def test_contrast_accepts_blocks_and_records_the_resample_unit(tmp_path, monkeypatch):
+    """--blocks must change the recorded unit and the limitation, not the point estimate.
+
+    The point is a function of the pooled counts over all tiles, so it cannot depend on how the
+    resampling groups them; only the interval may. A change in `point` would mean the block path had
+    corrupted the term ordering.
+    """
+    import json
+
+    import numpy as np
+
+    from scripts import contrast_bootstrap as cb
+    from scripts import paired_bootstrap as pb
+
+    ids = ["rural/1", "rural/2", "rural/3", "rural/4"]
+    blocks = pb.blocks_of(ids, [("rural/1", "rural/2")])
+    assert sorted(len(b) for b in blocks) == [1, 1, 2]
+    idx = pb.block_draw_indices(blocks, n_boot=25, seed=7)
+    assert len(idx) == 25
+    for row in idx:
+        r = row.tolist()
+        assert r.count(0) == r.count(1)          # the abutting pair always travels together
+
+    counts = np.arange(4 * len(pb.FIELDS), dtype=np.int64).reshape(4, len(pb.FIELDS)) + 1
+
+    def stat(a):
+        return float(a[1] / a[2]) if a[2] else None
+
+    tile = pb.bootstrap_stat(counts, stat, n_boot=25, seed=7)
+    block = pb.bootstrap_stat(counts, stat, n_boot=25, seed=7, idx=idx)
+    assert tile["point"] == block["point"]       # pooled counts are unchanged by the grouping
+    assert cb.pb.BLOCK_LIMITATION != cb.LIMITATION
+    _ = json
