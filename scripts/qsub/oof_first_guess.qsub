@@ -1,0 +1,31 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_oof
+#$ -l h_rt=02:00:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -pe omp 4
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/oof_first_guess.qsub
+# KL-018 / KL-005. Writes the out-of-fold first guess of the Train split as pred_k0/masks, once per fold
+# scheme, so scripts/empty_first_guess.py can score the Train side with the same committed code as dev.
+#   id64      the fold rule every run so far trained on; what the KL-018 number must be recounted under
+#   region_v1 the spatial replacement (KL-005), whose heads are h0_region_v1_fold{0,1}
+# The difference between the two is how much of the Train/dev gap is the non-spatial fold rule.
+# Score afterwards with scripts/qsub/empty_first_guess_train.qsub (CPU; hold on this job id).
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-05_rrquiroz_kl018_train
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname)"
+for scheme in id64 region_v1; do
+  echo "--- scheme $scheme"
+  $PY scripts/oof_first_guess.py \
+    --manifest splits/manifests/train.json \
+    --out "$OUT/oof_$scheme" \
+    --scheme "$scheme"
+done
+echo "=== finished: $(date -Is)"

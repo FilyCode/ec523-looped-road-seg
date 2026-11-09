@@ -1,0 +1,37 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_blockboot
+#$ -l h_rt=12:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/block_bootstrap.qsub
+# KL-004. The same contrasts twice on the same eval dirs: the plain tile bootstrap the project has used
+# so far, and a cluster bootstrap over abutment components (--blocks), which keeps neighbours together.
+# Dev holds 1112 tiles in only 354 components (largest 148), so the plain interval resamples far more
+# independent units than exist and is too narrow; this job measures by how much.
+# Both outputs go to rrquiroz's own analysis dir; nothing overwrites an existing bootstrap.json.
+# Each run takes about an hour (per-tile staff counts for K=0,1,4 over 1112 tiles), so the job is
+# idempotent: a run whose output already exists is skipped and a timed-out job can just be resubmitted.
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+R=$TEAM/runs
+OUT=$R/analysis_2026-11-06_rrquiroz_kl004
+mkdir -p "$OUT"
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) cores=${NSLOTS:-?}"
+for seed_run in refiner_v1_s11 refiner_v1_s12 refiner_v1_s13; do
+  for unit in tile block; do
+    dest="$OUT/${seed_run}_${unit}.json"
+    if [ -s "$dest" ]; then echo "--- $seed_run / $unit: exists, skipping"; continue; fi
+    args=(--eval-dir "$R/$seed_run/eval_dev" --manifest splits/manifests/dev.json --out "$dest")
+    [ "$unit" = block ] && args+=(--blocks splits/abutment_v1.json)
+    echo "--- $seed_run / $unit"
+    $PY scripts/paired_bootstrap.py "${args[@]}"
+  done
+done
+echo "=== finished: $(date -Is)"

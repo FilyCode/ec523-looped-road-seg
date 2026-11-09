@@ -26,6 +26,9 @@ from roadseg.runlog import git_state  # noqa: E402
 _ = _bootstrap
 KS = (0, 1, 4)
 LIMITATION = "plain tile bootstrap; spatial correlation not modelled"
+BLOCK_LIMITATION = ("cluster bootstrap over abutment components (KL-004): neighbours resample together, "
+                    "so the interval is wider and honest about spatial correlation. Still one training "
+                    "run per arm, and components are only as good as the abutment matcher.")
 FIELDS = [f.name for f in fields(Counts)]
 
 
@@ -55,6 +58,39 @@ def draw_indices(n, n_boot=2000, seed=7):
     (paired contrasts across K/models) is bootstrapped on these same indices."""
     rng = np.random.default_rng(seed)
     return rng.integers(0, n, size=(n_boot, n))
+
+
+def load_pairs(path):
+    """Abutting tile pairs [(id, id)] from splits/abutment_v1.json (scripts/abutment.py output)."""
+    return [(p["a"], p["b"]) for p in read_json(path)["pairs"]]
+
+
+def blocks_of(ids, pairs):
+    """Index blocks for the cluster bootstrap: one block per connected component of the abutment graph.
+
+    KL-004: abutting tiles share ground, so resampling tiles independently treats correlated units as
+    independent and makes every interval too narrow. Resampling whole components instead keeps
+    neighbours together. Edges touching an id outside `ids` are dropped, so a component is always
+    within the split being bootstrapped; an isolated tile is a block of one.
+    """
+    from roadseg import abutment
+    pos = {t: i for i, t in enumerate(ids)}
+    inside = [(a, b) for a, b in pairs if a in pos and b in pos]
+    return [np.array([pos[t] for t in comp], dtype=np.int64)
+            for comp in abutment.components(list(ids), inside)]
+
+
+def block_draw_indices(blocks, n_boot=2000, seed=7):
+    """Cluster bootstrap: draw len(blocks) blocks with replacement and concatenate their tile indices.
+
+    Returns a list of index arrays, not a rectangular array -- blocks differ in size, so each draw holds
+    a different number of tiles. That is fine for the pooled-count ratios A is built from, and it is what
+    makes the interval honest: a draw that happens to take the 148-tile component twice really is a
+    sample in which that neighbourhood counts twice.
+    """
+    rng = np.random.default_rng(seed)
+    pick = rng.integers(0, len(blocks), size=(n_boot, len(blocks)))
+    return [np.concatenate([blocks[b] for b in row]) for row in pick]
 
 
 def bootstrap_stat(counts, stat, n_boot=2000, seed=7, idx=None):
@@ -115,20 +151,33 @@ def check_against_report(eval_dir, point, tol=1e-9):
                 f" (tol {tol}); manifest/eval-dir mismatch?")
 
 
-def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=()):
-    """compare: list of (other_eval_dir, k_other, k_main) -> out["comparisons"]."""
+def bootstrap(eval_dir, manifest, n_boot=2000, seed=7, compare=(), pairs_file=None):
+    """compare: list of (other_eval_dir, k_other, k_main) -> out["comparisons"].
+
+    pairs_file: abutment pairs JSON -> cluster bootstrap over components instead of tiles (KL-004).
+    """
     rows = sorted(load_manifest(manifest), key=lambda r: r["id"])
     main_ks = sorted(set(KS) | {c[2] for c in compare})
     counts = {k: tile_counts(eval_dir, rows, k) for k in main_ks}
     n = len(rows)
-    idx = draw_indices(n, n_boot, seed)
+    blocks = None
+    if pairs_file:
+        blocks = blocks_of([r["id"] for r in rows], load_pairs(pairs_file))
+        idx = block_draw_indices(blocks, n_boot, seed)
+    else:
+        idx = draw_indices(n, n_boot, seed)
     qs = {k: np.array([quality(counts[k][i].sum(axis=0)) for i in idx]) for k in main_ks}
     point = {k: quality(counts[k].sum(axis=0)) for k in main_ks}
     check_against_report(eval_dir, point)
     out = {**git_state(), "checkpoint_sha256": checkpoint_sha256(eval_dir), "ablation": ablation_of(eval_dir),
            "n_tiles": n, "n_boot": n_boot,
            "seed": seed, "eval_dir": str(eval_dir), "manifest": str(manifest),
-           "A": {str(k): point[k] for k in KS}, "limitation": LIMITATION}
+           "A": {str(k): point[k] for k in KS},
+           "resample_unit": "abutment_component" if blocks else "tile",
+           "pairs_file": str(pairs_file) if pairs_file else None,
+           "n_blocks": len(blocks) if blocks else None,
+           "largest_block": int(max(len(b) for b in blocks)) if blocks else None,
+           "limitation": BLOCK_LIMITATION if blocks else LIMITATION}
     for name, hi_k, lo_k in (("A4_minus_A0", 4, 0), ("A4_minus_A1", 4, 1)):
         f = len(FIELDS)
 
@@ -185,15 +234,22 @@ def main(argv=None):
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--compare", type=parse_compare, action="append", default=[],
                    help="OTHER_EVAL_DIR:K_OTHER[:K_MAIN] (K_MAIN default 4); repeatable")
+    p.add_argument("--blocks", type=Path, default=None,
+                   help="abutment pairs JSON: resample whole components, not tiles (KL-004)")
+    p.add_argument("--out", type=Path, default=None,
+                   help="output path (default <eval-dir>/bootstrap.json); use it to keep both variants")
     a = p.parse_args(argv)
-    res = bootstrap(a.eval_dir, a.manifest, a.n_boot, a.seed, a.compare)
-    write_json(a.eval_dir / "bootstrap.json", res)
+    res = bootstrap(a.eval_dir, a.manifest, a.n_boot, a.seed, a.compare, a.blocks)
+    write_json(a.out or (a.eval_dir / "bootstrap.json"), res)
+    print(f"resample unit: {res['resample_unit']}"
+          + (f" ({res['n_blocks']} blocks, largest {res['largest_block']} tiles, "
+             f"{res['n_tiles']} tiles)" if res["n_blocks"] else f" ({res['n_tiles']} tiles)"))
     for key in ("A4_minus_A0", "A4_minus_A1"):
         print(key, "mean %.4f  CI95 [%.4f, %.4f]" % (res[key]["mean"], *res[key]["ci95"]))
     for c in res.get("comparisons", []):
         print(f"A{c['k_main']}(main) - A{c['k_other']}({c['other_eval_dir']})",
               "mean %.4f  CI95 [%.4f, %.4f]" % (c["mean"], *c["ci95"]))
-    print("note:", LIMITATION)
+    print("note:", res["limitation"])
     return res
 
 
