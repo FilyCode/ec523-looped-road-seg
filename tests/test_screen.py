@@ -578,6 +578,7 @@ def test_wave4_arms_are_the_reference_with_one_change():
         "w4_rgb_placebo_param": "rgb_placebo",
         "w4_rgb_e60": "diagnostic", "w4_rgb_enrich_color_e60": "diagnostic",  # T9, owner 2026-11-06
         "w4_rgb_enrich_color_e60s45": "diagnostic",  # CV epoch choice, owner 2026-11-07
+        "w4_rgb_enrich_color_e60s33": "diagnostic",  # final all-data model, owner 2026-11-09
         "x2r_dup": "diagnostic", "x2r_gridmirror": "diagnostic",  # two copies on the real recipe
         "x4r_combo": "diagnostic",  # four copies, 15 epochs
         **{f"x2_{name}": "diagnostic" for name, _, _ in screen.X2_ARMS}}  # two copies, owner 2026-11-06
@@ -596,7 +597,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 35
+    assert len(paths) == len(screen.WAVE4) == 36
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 

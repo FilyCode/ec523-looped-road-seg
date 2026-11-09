@@ -328,6 +328,11 @@ def build_wave4(ref):
         "w4_rgb_enrich_color_e60s45": ("diagnostic", one({"v2": {"rgb_readout": True},
                                                           "enrich": {**W4_ENRICH, "d4": False},
                                                           "epochs": 60, "stop_epoch": 45, "val_every": 1})),
+        # owner 2026-11-09: the final all-data model: the same recipe on the same 60-epoch cosine, stopped at
+        # epoch 33. No val_every: round "final" has no held-out tile (train_refiner.dev_validator refuses it).
+        "w4_rgb_enrich_color_e60s33": ("diagnostic", one({"v2": {"rgb_readout": True},
+                                                          "enrich": {**W4_ENRICH, "d4": False},
+                                                          "epochs": 60, "stop_epoch": 33})),
         # owner 2026-11-06: does ADDING an enriched copy of each tile help? config copies: two items per tile
         # per epoch (copy 0 the plain tile, copy 1 enriched), so twice the steps; grid_flip off (it moves the
         # whole batch). x2_dup (copy 1 = the plain tile again) is the step-count control. Seed 11, no verdict.

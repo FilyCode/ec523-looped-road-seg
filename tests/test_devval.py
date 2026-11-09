@@ -244,3 +244,24 @@ def test_stop_epoch_arm_is_the_e60_arm_stopped_at_45():
     diff = {k for k in {*cfg, *ref} if cfg.get(k) != ref.get(k)}
     assert diff == {"name", "stop_epoch"} and cfg["stop_epoch"] == 45 and cfg["epochs"] == 60
     assert screen.ALL_KINDS["w4_rgb_enrich_color_e60s45"] == "diagnostic"
+
+
+def test_final_arm_is_the_s45_arm_stopped_at_33_without_validation():
+    cfg = screen.make_config("w4_rgb_enrich_color_e60s33")
+    ref = screen.make_config("w4_rgb_enrich_color_e60s45")
+    diff = {k for k in {*cfg, *ref} if cfg.get(k) != ref.get(k)}
+    assert diff == {"name", "stop_epoch", "val_every"}
+    assert (cfg["stop_epoch"], cfg["epochs"], "val_every" in cfg) == (33, 60, False)
+    assert screen.ALL_KINDS["w4_rgb_enrich_color_e60s33"] == "diagnostic"
+
+
+def test_final_arm_config_for_round_final_passes_the_train_checks(tmp_path, capsys, monkeypatch):
+    arm = "w4_rgb_enrich_color_e60s33"
+    assert screen.main(["cv-make-configs", "--out", str(tmp_path), "--arms", arm, "--rounds", "final"]) == 0
+    assert capsys.readouterr().out.split() == [str(tmp_path / f"cv5_{arm}_final.json")]
+    cfg = json.loads((tmp_path / f"cv5_{arm}_final.json").read_text())
+    assert (cfg["cv_round"], cfg["fold_scheme"], cfg["stop_epoch"]) == ("final", "cv5_v1", 33)
+    monkeypatch.syspath_prepend(str(data.REPO / "scripts"))
+    import train_refiner
+    train.check_signals(cfg)  # raises ValueError on a config the trainer would refuse
+    assert train_refiner.dev_validator(cfg, None, [], None) is None  # no val_every: no held-out tile needed
