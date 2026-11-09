@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import torch
 
 from roadseg import active_encoder as ae
 from roadseg import train, unrolled
@@ -219,6 +220,17 @@ def test_probe_config_forces_largest_draw():
     train.check_signals(p)
     assert "force" not in screen.probe_config("gate").get("progress", {})
     assert screen.probe_config("gate")["p_k6"] == 1.0
+
+
+def test_probe_config_forces_random_k_to_kmax():
+    """p_k6 = 1 has no effect on random_k (pick_weights returns before reading it): the probe must instead
+    replace step_weights with kmax equal weights, the worst-case unroll length."""
+    p = screen.probe_config("w5s_randk8")
+    assert "random_k" not in p
+    assert p["step_weights"] == p["step_weights_k6"] == [0.125] * 8
+    train.check_signals(p)
+    g, s = torch.Generator().manual_seed(0), torch.Generator().manual_seed(0)
+    assert len(train.pick_weights(g, p, s)) == 8
 
 
 def test_smoke_manifest_two_per_domain(tmp_path):
@@ -683,3 +695,47 @@ def test_wave4_rgb_combination_arms_carry_the_intended_options():
         assert bool(cfg["v2"].get("step_count")) is steps
         assert (cfg["model"].get("window") == 4) is window4
         assert cfg["grid_flip"] == ref["grid_flip"]
+
+
+# --- W-loop (D037): w4_rgb with one change each, 10-epoch short screen -------------------------------------
+def test_wave5_arms_are_the_rgb_base_with_one_change():
+    ref = screen.WAVE4[screen.W5_REF]
+    assert screen.W5_REF == "w4_rgb" and set(screen.WAVE5) == set(screen.KINDS5)
+    assert not set(screen.WAVE5) & (set(screen.ARMS) | set(screen.WAVE2) | set(screen.WAVE3)
+                                    | set(screen.WAVE4))
+    assert screen.WAVE5["w5s_ref"] == {**ref, "epochs": 10}
+    assert screen.WAVE5["w5s_placebo_draw"] == {**ref, "placebo_draw": True, "epochs": 10}
+    assert screen.WAVE5["w5s_placebo_param"] == {**ref, "v2": {**ref["v2"], "placebo_param": True},
+                                                 "epochs": 10}
+    assert screen.KINDS5 == {"w5s_ref": "short_control", "w5s_placebo_draw": "short_control",
+                             "w5s_placebo_param": "short_control", "w5s_deltagate": "short_addition",
+                             "w5s_randk8": "short_addition", "w5s_cldice2": "short_addition"}
+
+
+def test_wave5_arms_carry_exactly_their_one_change():
+    ref = screen.WAVE4[screen.W5_REF]
+    gate = screen.WAVE5["w5s_deltagate"]
+    assert gate["v2"] == {**ref["v2"], "delta_gate": True} and gate["epochs"] == 10
+    assert {k: v for k, v in gate.items() if k not in ("v2", "epochs")} == \
+        {k: v for k, v in ref.items() if k not in ("v2", "epochs")}
+    randk = screen.WAVE5["w5s_randk8"]
+    assert randk["random_k"] == {"kmax": 8} and randk["p_k6"] == 0.0 and randk["epochs"] == 10
+    # measured 39.3 GiB at grad_accum 1 (smoke 8541124), over the 32 GiB target
+    assert randk["grad_accum"] == 2
+    assert randk["v2"] == ref["v2"]
+    cldice = screen.WAVE5["w5s_cldice2"]
+    assert cldice["cldice_from_step"] == 2 and cldice["epochs"] == 10
+    assert cldice["v2"] == ref["v2"]
+
+
+def test_wave5_configs_are_10_epoch_rgb_base_and_validate():
+    for arm in screen.WAVE5:
+        cfg = screen.make_config(arm)
+        assert cfg["epochs"] == 10
+        assert cfg["v2"]["rgb_readout"] is True and train.needs_rgb(cfg)
+        assert cfg["grid_flip"] == screen.WAVE4[screen.W5_REF]["grid_flip"]  # unchanged from the RGB base
+
+
+def test_wave5_list_arms(capsys):
+    assert screen.main(["list-arms", "--wave", "5"]) == 0
+    assert capsys.readouterr().out.split() == list(screen.WAVE5)

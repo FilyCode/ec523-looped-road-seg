@@ -851,9 +851,12 @@ full-length confirmation would be proposed for the final recipe (T10 CV), not a 
 
 Why this shape, not a bespoke one: D026's protocol is already the project's standard answer to "is this
 candidate worth running at full length," and reusing it (rather than inventing a fourth variant) keeps this
-track's verdicts comparable to every other wave-4/5 arm. GPU note: random_k8 draws up to K=8 unrolled steps,
-roughly double the K=4 activation memory on top of the RGB readout's own ~30 GiB peak (KL-116); run
-`screen.py smoke-prep`/`smoke-check` before a full submission and fall back to `grad_accum: 2` if it OOMs.
+track's verdicts comparable to every other wave-4/5 arm.
+
+**GPU memory, measured (job 8541124, `w5_option_smoke.qsub`):** `w5s_deltagate` and `w5s_cldice2` both peak
+at ~30 GiB, the RGB base's own known footprint (KL-116). `w5s_randk8` at `grad_accum: 1` (the worst-case
+forced K=8 unroll, `screen.py probe_config`) peaked at **39.3 GiB**, over the 32 GiB training target --
+applied the fallback this entry documented in advance: `grad_accum: 2` (same gradient, lower peak memory).
 
 Alternatives considered: building full-length pooled controls directly (rejected — same reasoning as
 D035/D036, this is an exploratory track and D026's cheap-first discipline exists precisely to avoid

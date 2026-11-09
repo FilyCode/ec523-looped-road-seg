@@ -26,6 +26,7 @@ CONFIG_KEYS = frozenset({
     # v1
     "seed", "ema_decay", "lr", "weight_decay", "batch_size", "epochs", "warmup_steps", "grad_clip",
     "cldice_iters", "loss_weights", "step_weights", "step_weights_k6", "p_k6", "feedback", "stress_fraction",
+    "cldice_from_step",  # int, absent/0 = v1 (clDice weighted at every step); clDice zeroed for step i < this
     # v2 screen training signals (each defaults to v1 behaviour)
     "y0_noise", "answer_subset", "detach_y", "random_k", "progress", "fixed_point_w", "edge_w",
     "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
@@ -98,6 +99,9 @@ def check_signals(config):
         raise ValueError(f"config resid_focus lam must be >= 0, got {rf['lam']!r}")
     if (config.get("aux") or {}).get("dir_w", 0) < 0:
         raise ValueError(f"config aux dir_w must be >= 0, got {config['aux']['dir_w']!r}")
+    cfs = config.get("cldice_from_step", 0)
+    if isinstance(cfs, bool) or not isinstance(cfs, int) or cfs < 0:
+        raise ValueError(f"config cldice_from_step must be a non-negative int, got {cfs!r}")
     group = (config.get("grid_flip") or {}).get("group", "flip")
     if group not in GRID_GROUPS:
         raise ValueError(f"config grid_flip group must be one of {sorted(GRID_GROUPS)}, got {group!r}")
@@ -288,6 +292,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     state and w_t * aux_loss is added (part "aux"), like the edge term (so it is scaled by 1 - alpha
     under progress; not in L_prog or the fixed-point step).
 
+    config["cldice_from_step"] = n (int, default 0): step i's clDice weight (loss_w[2]) is zeroed for i < n,
+    so early steps are scored on BCE + Lovasz only and clDice rewards connectivity only from step n on
+    (targets the P3 decay: today clDice penalises a later step's imperfect topology the same as a first
+    guess's, which never rewards a step specifically for improving connectivity over the step before it).
+
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
     (no edge / skel-recall term; controller ruling, Task 3 fix round 1). fit does not use this combined
@@ -304,6 +313,7 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     if prog is not None:  # unroll terms go to a local dict, scaled by (1 - alpha) at the end
         outer, parts = parts, ({} if parts is not None else None)
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
+    cldice_from = int(cfg.get("cldice_from_step", 0))
     aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
     if aux_cfg is not None and aux is None:
         raise ValueError("config aux is set; unroll_loss got aux=None (needs (heads, targets))")
@@ -318,7 +328,8 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
             y_in = signals.answer_subset(y_in, y0, sig_gen, gt=gt, **subset)
         y_prev, (state, y) = y, model.step(f, state, y_in)
         if w:
-            term = step_loss(y, gt, valid, iters, loss_w)
+            lw = loss_w if i >= cldice_from else (loss_w[0], loss_w[1], 0.0)
+            term = step_loss(y, gt, valid, iters, lw)
             _add(parts, "step", w * term)
             if edge_w:
                 e = edge_w * signals.edge_loss(y, gt, valid)
