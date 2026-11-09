@@ -874,3 +874,52 @@ written before any w5s_* job runs:
 
 Why predict at all for a screen this short: D009 gates evaluation on a written prediction, not on
 confidence that it is right.
+
+## D038 — one reference refiner on clDice-mix H0, pinned before the run (2026-11-09)
+
+D036 found clDice-mix is the only W2 H0 variant that clears its bar (+0.0133 K0 dev A, tight spread).
+Per the spec's own W2 text, the next step is "one reference refiner on it, 3 seeds": retrain the
+reference arm (`w3_gridd4` = k_final + random d4 grid flips, the wave-4 gridd4-base arm) with its
+training first guess (`oof_y0`) coming from two new clDice-mix fold heads instead of today's bce
+`fold0`/`fold1`, to see whether the better K0 first guess survives into a better K4 score or decays
+(P3: a perfect y0 fed into the loop decays to ~0.70 by K4 -- the loop is a net overwriter, not just
+inert).
+
+**This changes only the frozen input the refiner trains against** -- the refiner's own recipe, loss,
+architecture and augmentation are bit-for-bit `w3_gridd4`, unchanged. D021's "an arm is judged only
+against its own base's pool" rule exists to null recipe-level noise a *recipe* change introduces
+(RGB readout, enrichment each got their own fresh placebo pair); nothing about the trained recipe
+differs here, so (the owner's call) this is compared directly against the **existing, standing
+gridd4-base pooled controls** already used for every other gridd4-based arm (w4_window4 included):
+C = 51.272, sd = 0.116, n = 9 (`w3_gridd4` s11-13 + `w4_placebo_draw` + `w4_placebo_param`,
+`docs/superpowers/plans/2026-11-02-wave4.md` Results) -- not a freshly-built pool.
+
+Rule, the standing D021 rule applied to this pool exactly as it is applied to every other gridd4-based
+arm: CONFIRMED if every seed beats C, mean − C > 0.25, and mean − C > 2·SE where
+SE = sqrt(sd_C²/9 + sd_arm²/3); REMOVABLE if mean ≥ C − 0.25 and no seed < C − 0.50; otherwise worse.
+
+Mechanics: two new fold heads (`scripts/train_h0_mixfold.py`), same id64 two-fold split and seeds
+(2, 3) as today's production `fold0`/`fold1`, same `loss="mix"` recipe D036 already confirmed, saved
+under a new tag `mix_fold{k}` (`ae.h0_file("mix_fold0")`/`ae.h0_file("mix_fold1")`) -- new files,
+never overwriting the production `fold0`/`fold1`/`mix` tags every other running job's `oof_y0` or H0'
+depends on. The training config (`scripts/make_w3_gridd4_mixh0_config.py` -> `configs/w3_gridd4_mixh0.json`)
+is `scripts.screen.make_config("w3_gridd4")` with only `fold_heads`/`name` overridden -- never an edit
+to `configs/refiner_v1.json` or `scripts/screen.py`'s arm registry. Eval is the standard
+`scripts/run_eval.py` path against the unchanged `active_encoder.BASELINE_FILE` (only training's y0
+source differs, not eval's K0 baseline).
+
+Alternatives considered: building 2 fresh placebo arms for a from-scratch pooled control (rejected,
+owner's call -- no recipe-level noise source exists here to null out, and the existing gridd4-base
+pool is the literal standard every other gridd4-based arm is judged against); editing
+`configs/refiner_v1.json` directly or adding this as a new `scripts/screen.py` arm-registry entry
+(rejected -- both are shared files the whole team's running jobs read; a standalone generated config
+avoids any risk of a bad edit to either). Revisit: if a later reviewer argues this is itself a recipe
+change (not just a y0 change) and should get its own pool, same rule D021 already states.
+
+**Prediction, written before any training job:** K4 dev quality vs the pool mean C = 51.272:
++0.05, range −0.20 to +0.30, verdict "removable, not confirmed" (every seed likely above C but inside
+the 0.25 margin). Rationale: D036's K0 gain (+0.0133 on a 0-1 quality scale, roughly the same units as
+the staff score's K0 component) is real and tight, but P3 already shows the loop overwrites a good y0
+substantially by K4 (perfect y0 -> ~0.70 quality, well below a perfect 1.0), so most of a K0-only gain
+is expected to wash out over 4 unrolled steps; I don't expect a clean miss either; a confirmed win here
+would be a genuine surprise on the scale of E-v3L.
