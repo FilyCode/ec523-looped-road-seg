@@ -321,6 +321,13 @@ def build_wave4(ref):
         "w4_rgb_enrich_color_e60": ("diagnostic", one({"v2": {"rgb_readout": True},
                                                        "enrich": {**W4_ENRICH, "d4": False},
                                                        "epochs": 60, "val_every": 1})),
+        # owner 2026-11-07: the CV epoch choice for the final all-data model. Each CV round trains the
+        # 60-epoch cosine but stops after epoch 45 (stop_epoch) and validates its held-out fold after every
+        # epoch (train_refiner.dev_validator); the final model runs the same schedule, stopped at the chosen
+        # epoch.
+        "w4_rgb_enrich_color_e60s45": ("diagnostic", one({"v2": {"rgb_readout": True},
+                                                          "enrich": {**W4_ENRICH, "d4": False},
+                                                          "epochs": 60, "stop_epoch": 45, "val_every": 1})),
         # owner 2026-11-06: does ADDING an enriched copy of each tile help? config copies: two items per tile
         # per epoch (copy 0 the plain tile, copy 1 enriched), so twice the steps; grid_flip off (it moves the
         # whole batch). x2_dup (copy 1 = the plain tile again) is the step-count control. Seed 11, no verdict.

@@ -122,8 +122,13 @@ def test_dev_validator_scores_a_model_without_touching_the_rng(monkeypatch):
     assert torch.equal(torch.get_rng_state(), state)
     assert set(out) == {"val_loss", "a_k4", "a_k4_urban", "a_k4_rural"}
     assert np.isfinite(out["val_loss"]) and all(0.0 <= out[k] <= 1.0 for k in out if k != "val_loss")
-    with pytest.raises(ValueError, match="dev tiles only"):
+    with pytest.raises(ValueError, match="non-empty list of tiles from splits"):
         devval.DevValidator({**CFG}, lambda: build_refiner(8), [], None, None, None, "cpu")
+    held = [*tiles, data.Tile("holdout", "urban", "h", "i.png", "m.png", "x", "y")]
+    with pytest.raises(ValueError, match=r"splits \['dev'\], got splits \['dev', 'holdout'\]"):
+        devval.DevValidator({**CFG}, lambda: build_refiner(8), held, None, None, None, "cpu")
+    devval.DevValidator({**CFG}, lambda: build_refiner(8), held, None, None, None, "cpu",
+                        splits={"dev", "holdout"})
     assert v(sd) == out  # eval mode, no draws: the same weights give the same numbers
 
 
@@ -164,3 +169,78 @@ def test_screen_run_qsub_scores_the_best_checkpoint_with_the_same_eval_call():
     assert 'eval_ckpt "$RUN_DIR/refiner_ema.safetensors" "$EVAL_NAME"' in text
     assert 'eval_ckpt "$RUN_DIR/refiner_ema_best.safetensors" eval_dev_best' in text
     assert "BEST_DONE" in text and '--keep-probs ""' in text
+
+
+# --- config stop_epoch: the schedule spans `epochs`, training ends after stop_epoch ------------------------
+def _fit_same_heads(run_dir, cfg, val=None, **kw):
+    """_fit with the same fold heads every call (_fit draws their init from the global RNG)."""
+    torch.manual_seed(0)
+    _fit(run_dir, cfg, val, **kw)
+
+
+def _lr_per_epoch(monkeypatch):
+    """Records (step, lr) at every epoch checkpoint fit writes."""
+    seen, real = [], train._checkpoint
+
+    def spy(run_dir, model, ema, opt, sched, gen, log, step, *a, **kw):
+        seen.append((step, opt.param_groups[0]["lr"]))
+        return real(run_dir, model, ema, opt, sched, gen, log, step, *a, **kw)
+
+    monkeypatch.setattr(train, "_checkpoint", spy)
+    return seen
+
+
+def test_stop_epoch_stops_on_the_schedule_of_all_epochs(tmp_path, monkeypatch):
+    seen = _lr_per_epoch(monkeypatch)
+    for d in ("full", "stop", "short"):
+        (tmp_path / d).mkdir()
+    full = FakeVal([0.1, 0.2, 0.3, 0.4])
+    _fit_same_heads(tmp_path / "full", {**CFG, "val_every": 1}, full)  # 4 epochs x 2 steps
+    full_lr = list(seen)
+    seen.clear()
+    _fit_same_heads(tmp_path / "stop", {**CFG, "stop_epoch": 2})
+    assert [s for s, _ in full_lr] == [2, 4, 6, 8] and seen == full_lr[:2]  # same steps, same LR
+    assert torch.load(tmp_path / "stop" / "resume.pt", weights_only=False)["step"] == 4
+    stop = load_file(tmp_path / "stop" / "refiner_ema.safetensors")
+    assert all(torch.equal(stop[k], full.states[1][k]) for k in stop)  # the epoch-2 EMA of the full run
+    seen.clear()
+    _fit_same_heads(tmp_path / "short", {**CFG, "epochs": 2})  # a 2-epoch schedule decays further by step 4
+    assert seen[-1][0] == 4 and seen[-1][1] < full_lr[1][1]
+
+
+def test_stop_epoch_validates_and_resumes_up_to_the_stop(tmp_path, monkeypatch):
+    cfg = {**CFG, "stop_epoch": 3, "val_every": 2}
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+    _fit_same_heads(tmp_path / "a", cfg, FakeVal([0.1, 0.2]))
+    log = json.loads((tmp_path / "a" / "epoch_log.json").read_text())
+    assert [(e["epoch"], e["step"]) for e in log] == [(2, 4), (3, 6)]  # the stop epoch is validated
+    real, calls = train._checkpoint, []
+
+    def killed_after_epoch_1(*a, **kw):
+        real(*a, **kw)
+        calls.append(1)
+        if len(calls) == 1:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(train, "_checkpoint", killed_after_epoch_1)
+    with pytest.raises(KeyboardInterrupt):
+        _fit_same_heads(tmp_path / "b", cfg, FakeVal([0.1, 0.2]))
+    monkeypatch.setattr(train, "_checkpoint", real)
+    _fit_same_heads(tmp_path / "b", cfg, FakeVal([0.1, 0.2]), resume=True)
+    assert torch.load(tmp_path / "b" / "resume.pt", weights_only=False)["step"] == 6
+    a, b = (load_file(tmp_path / d / "refiner_ema.safetensors") for d in ("a", "b"))
+    assert all(torch.equal(a[k], b[k]) for k in a)
+
+
+@pytest.mark.parametrize("bad", [0, 5, 2.0, True, "2", -1])
+def test_invalid_stop_epoch_refused(bad):
+    with pytest.raises(ValueError, match=r"stop_epoch must be an int with 1 <= stop_epoch <= epochs \(4\)"):
+        train.check_signals({**CFG, "stop_epoch": bad})
+
+
+def test_stop_epoch_arm_is_the_e60_arm_stopped_at_45():
+    cfg, ref = screen.make_config("w4_rgb_enrich_color_e60s45"), screen.make_config("w4_rgb_enrich_color_e60")
+    diff = {k for k in {*cfg, *ref} if cfg.get(k) != ref.get(k)}
+    assert diff == {"name", "stop_epoch"} and cfg["stop_epoch"] == 45 and cfg["epochs"] == 60
+    assert screen.ALL_KINDS["w4_rgb_enrich_color_e60s45"] == "diagnostic"

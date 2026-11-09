@@ -42,6 +42,7 @@ CONFIG_KEYS = frozenset({
     "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
     "cv_round",  # CV schemes (data.CV_FOLDS) only, required there: scored fold 0..n-1 or "final" (all data)
     "val_every",  # epochs between dev validations (roadseg/devval.py); absent = none, nothing else changes
+    "stop_epoch",  # int 1..epochs: stop after this epoch, the LR schedule still spans epochs; absent = epochs
     "copies",  # {"n", "geometry", "colour"}: TileSet yields n items per tile per epoch (roadseg/enrich.py)
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
@@ -76,7 +77,13 @@ ENRICH_EXCLUSIVE = ("grid_flip", "flip_cache", "rot_cache")
 
 def check_signals(config):
     """ValueError on a dict-valued signal key that is not a dict, has an unknown sub-key or lacks a
-    required one (a typo must not silently fall back to a default)."""
+    required one (a typo must not silently fall back to a default), or on a stop_epoch outside 1..epochs."""
+    stop = config.get("stop_epoch")
+    if stop is not None and (isinstance(stop, bool) or not isinstance(stop, int)
+                             or not 1 <= stop <= config["epochs"]):
+        raise ValueError(f"config stop_epoch must be an int with 1 <= stop_epoch <= epochs "
+                         f"({config['epochs']}): training stops after that epoch on the LR schedule of all "
+                         f"epochs; got {stop!r}")
     for key, allowed in SIGNAL_SUBKEYS.items():
         v = config.get(key)
         if v is None:
@@ -585,6 +592,10 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     val_sec (validation wall time)} to epoch_log.json (also kept in resume.pt, so a resume
     continues it) and overwrite refiner_ema_best.safetensors (metadata "epoch") when a_k4 beats every earlier
     entry. The cosine schedule is one curve over all epochs: an early best epoch is not a shorter run.
+
+    config["stop_epoch"] = s: the schedule still spans config["epochs"] (or max_steps), training ends after
+    s epochs (s * steps per epoch, capped by max_steps); refiner_ema.safetensors is then the epoch-s EMA, and
+    epoch s is validated when val_every is set. A resume continues to the same stop.
     That checkpoint is selected on dev, so its dev score is optimistic; it is for choosing the epoch count."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
@@ -632,7 +643,9 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     if len(loader) == 0:
         raise ValueError(f"No full batch: {len(train_set)} tiles < batch_size={config['batch_size']} "
                          "with drop_last=True")
-    total_steps = max_steps or config["epochs"] * len(loader)
+    total_steps = max_steps or config["epochs"] * len(loader)  # the LR schedule's length
+    end_step = total_steps if config.get("stop_epoch") is None else min(total_steps,
+                                                                        config["stop_epoch"] * len(loader))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / config["warmup_steps"])
                                               * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total_steps))))
     every = config.get("val_every")
@@ -660,7 +673,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         log, step, train_set.epoch = st["log"], st["step"], st["epoch"]
         epoch_log = st.get("epoch_log", [])
     t0 = time.time()
-    while step < total_steps:
+    while step < end_step:
         loss, ep_loss, ep_steps = None, 0.0, 0
         for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
@@ -695,10 +708,10 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             step += 1
             if every is not None:  # a device tensor sum: no host sync per step
                 ep_loss, ep_steps = ep_loss + loss, ep_steps + 1
-            if step >= total_steps:
+            if step >= end_step:
                 break
         train_set.epoch += 1
-        if every is not None and (train_set.epoch % every == 0 or step >= total_steps):
+        if every is not None and (train_set.epoch % every == 0 or step >= end_step):
             t_val = time.time()
             res = val(ema.state_dict())
             prev = best_entry(epoch_log)
@@ -713,7 +726,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                   flush=True)
         _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen, heads,
                     epoch_log if every is not None else None)
-        print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{total_steps} "
+        print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{end_step} "
               f"loss={loss.item() if loss is not None else float('nan'):.4f} sec={time.time() - t0:.0f}",
               flush=True)
     if epoch_log:

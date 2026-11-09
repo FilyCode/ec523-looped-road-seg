@@ -86,16 +86,32 @@ def missing_stress(tiles, key, stress_root):
 
 
 def dev_validator(cfg, build, tiles, key, device="cuda"):
-    """The DevValidator of config val_every (None without it): every dev tile, the baseline head logits as y0
-    (the head the evaluation uses)."""
+    """The DevValidator of config val_every (None without it), scoring what the run's evaluation scores.
+    Two-fold schemes: every dev tile, y0 from the baseline file's head (the dev evaluation's). CV round k:
+    every labelled tile of fold k, all splits (screen.py cv_fold_rows, the eval_cv manifest), y0 from head
+    x{k} (the head of the eval_cv baseline, screen.py build_cv_baseline; not config fold_heads, as there).
+    ValueError for CV round "final": it trains on every labelled tile, none is held out."""
     if cfg.get("val_every") is None:
         return None
-    sd = load_file(str(ae.BASELINE_FILE))
+    scheme = cfg.get("fold_scheme", "id64")
+    if scheme in data.CV_FOLDS:
+        k = cfg.get("cv_round")
+        if k == "final":
+            raise ValueError("config val_every is set but cv_round is 'final': the all-data model trains on "
+                             "every labelled tile, so no tile is held out to validate on (drop val_every; "
+                             "stop_epoch ends training at the epoch the CV rounds chose)")
+        data.y0_head_folds(scheme, k)  # ValueError unless k is a fold of the scheme
+        path = ae.h0_file(data.cv_head_tag(scheme, (k,)))
+        data.check_cv_head(head_metadata(path), scheme, {k}, path)
+        sd, splits = load_file(str(path)), {"train", "dev", "holdout"}
+        held = [t for t in tiles if data.fold_of(t, scheme) == k]
+    else:
+        sd, splits = load_file(str(ae.BASELINE_FILE)), {"dev"}
+        held = [t for t in tiles if t.split == "dev"]
     head = dinov2.H0Head(ae.CHANNELS)
     head.load_state_dict({n[5:]: v for n, v in sd.items() if n.startswith("head.")}, strict=True)
     head = head.to(device).eval().requires_grad_(False)
-    dev = [t for t in tiles if t.split == "dev"]
-    return devval.DevValidator(cfg, build, dev, key, paths.TEAM / "features", head, device)
+    return devval.DevValidator(cfg, build, held, key, paths.TEAM / "features", head, device, splits=splits)
 
 
 def main():
@@ -133,6 +149,8 @@ def main():
     ts = train.TileSet(tiles, key, paths.TEAM / "features",
                        None if a.overfit else stress_root,
                        cfg["stress_fraction"], cfg["seed"], fold_scheme=scheme)
+    all_tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
+    val = dev_validator(cfg, build, all_tiles, key)  # before run.json: a refused validator leaves no run
     run_dir = paths.TEAM / "runs" / a.name
     if a.resume and (run_dir / "run.json").exists():
         old_cfg = json.loads((run_dir / "run.json").read_text())["config"]
@@ -143,20 +161,19 @@ def main():
             raise ValueError(f"cannot resume {run_dir}: run.json records fold_scheme "
                              f"{old_cfg.get('fold_scheme', 'id64')!r}, the config has "
                              f"{cfg.get('fold_scheme', 'id64')!r}")
-        if old_cfg.get("cv_round") != cfg.get("cv_round"):
-            raise ValueError(f"cannot resume {run_dir}: run.json records cv_round "
-                             f"{old_cfg.get('cv_round')!r}, the config has {cfg.get('cv_round')!r}")
+        for k in ("cv_round", "epochs", "stop_epoch"):  # the scored fold, the LR schedule, where it stops
+            if old_cfg.get(k) != cfg.get(k):
+                raise ValueError(f"cannot resume {run_dir}: run.json records {k} {old_cfg.get(k)!r}, the "
+                                 f"config has {cfg.get(k)!r}")
         rec = runlog.resume(run_dir)  # appends a segment; gpu_hours sums the segments
     else:
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
                                      "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})
-    all_tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
     train.fit(cfg, ts, fold_heads, "cuda", run_dir, build=build,
-              max_steps=a.max_steps or None, resume=a.resume,
-              val=dev_validator(cfg, build, all_tiles, key))
+              max_steps=a.max_steps or None, resume=a.resume, val=val)
     log = json.loads((run_dir / "loss_log.json").read_text())
     metrics = {"first_loss": log[0]["loss"], "last_loss": log[-1]["loss"]}
-    if cfg.get("val_every") is not None:  # the dev-selected epoch (optimistic on dev; see roadseg/devval.py)
+    if cfg.get("val_every") is not None:  # the selected epoch (optimistic there; see roadseg/devval.py)
         best = train.best_entry(json.loads((run_dir / train.EPOCH_LOG).read_text()))
         metrics.update({"best_epoch": best["epoch"], "best_a_k4": best["a_k4"]})
     runlog.finish(run_dir, rec, metrics)
