@@ -36,6 +36,9 @@ and its runs into its own plan section.
 - [ ] **Tzu-tong:** G2 setup check from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with
   `G2_OK` (`docs/GETTING_STARTED.md` §6).
 - [ ] **Rocio:** encoder improvements (own track; last result D035) and the first-guess head H0 (T7).
+- [ ] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
+  at import time; other accounts get PermissionError, so `tests/test_w3_arms.py` and `tests/test_train_h0_shard.py`
+  stop the full suite for everyone else (job 8543481). Move the file to the team folder or read it lazily.
 - [ ] **Philipp:** review follow-ups from wave 4: KL-127 (which 1-SE rule), KL-128 (fold 0: refiner below its first
   guess on rural tiles, per-tile check), KL-129 (dev loss rise, per-tile loss split, ~20 min GPU), the schedule
   test (epochs 30, stop at 15/22 vs the 60-epoch run, ~3 GPU-h; anomaly findings F2), post-processing of the K4
