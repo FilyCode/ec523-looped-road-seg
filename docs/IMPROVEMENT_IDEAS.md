@@ -65,8 +65,14 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   (0.4666 mean, 0.0112 spread, bar 0.4778; closes KL-003/anomaly A6 for H0). clDice-mix **passes**
   (0.4800 mean, spread 0.0005, +0.0133, 3/3 seeds) -- the one-seed 0.4798 number was not a fluke. Bigger
   head (+0.0019), grid-flip (+0.0037, positive on 3/3 seeds but inside base's own noise) and oversampling
-  (−0.0007, flat) all miss the bar. Optional FroFA feature jitter not run. Next per spec: one reference
-  refiner on the clDice-mix H0, 3 seeds -- not done yet.
+  (−0.0007, flat) all miss the bar. Optional FroFA feature jitter not run. **Reference refiner on the
+  clDice-mix H0, 3 seeds (D038, 2026-11-10): worse, not removable** (50.851 mean vs the w3_gridd4 pool's
+  51.272, -0.4212, confidently negative, all 3 seeds) -- a K0 win on its own first guess does not survive
+  into the full loop here, and the drop is larger than P3's "washes out" pattern predicts. Suspected cause
+  (KL-126, unconfirmed): eval's K0 baseline is fixed at quality 0.4646 for every run, but the mix fold
+  heads that built training's y0 score oof_A ~0.58 -- the refiner trained against a better first guess
+  than it is ever given at test, a mismatch this run did not control for. clDice-mix H0 does not ship as
+  is; whether it would help with a matched eval-time head is open (KL-126).
 - Tested (T8, W3, D035, 2026-11-08/09, Rocio's track): encoder A/B on a ~900-tile shard. DINOv2 last-4-layers
   +0.0041 (fails, 2/3 seeds) and DINOv3-B/16 at 1024 px −0.0079 (fails, 0/3 seeds) both miss the bar; the
   optional DINOv3-L/16 at 1024 px (web weights) +0.0163 **passes**, 3/3 seeds. This wave ships DINOv2 anyway

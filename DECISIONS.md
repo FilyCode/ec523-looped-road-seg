@@ -923,3 +923,34 @@ the staff score's K0 component) is real and tight, but P3 already shows the loop
 substantially by K4 (perfect y0 -> ~0.70 quality, well below a perfect 1.0), so most of a K0-only gain
 is expected to wash out over 4 unrolled steps; I don't expect a clean miss either; a confirmed win here
 would be a genuine surprise on the scale of E-v3L.
+
+**Measured 2026-11-10 (job 8543447; mix fold heads oof_A 0.5738/0.5846; artifacts
+`$TEAM/runs/v2s_w3_gridd4_mixh0_s1{1,2,3}/`): worse, not removable.**
+
+| seed | K0 | K1 | K2 | K4 | K8 | stress K4 | score |
+|---|---|---|---|---|---|---|---|
+| s11 | 0.4646 | 0.5032 | 0.5112 | 0.5120 | 0.5084 | 0.5039 | 50.847 |
+| s12 | 0.4646 | 0.5031 | 0.5107 | 0.5133 | 0.5065 | 0.5055 | 50.921 |
+| s13 | 0.4646 | 0.5031 | 0.5103 | 0.5111 | 0.5090 | 0.5034 | 50.784 |
+
+Mean 50.851, every seed below C (51.272): mean − C = −0.4212, about 3.8× the 2·SE margin (0.1107) in the
+negative direction -- confidently worse, not a noise-level miss. By the standing rule this is neither
+CONFIRMED nor REMOVABLE (mean is below C − 0.25 = 51.022): **worse.** Paired directly against the
+original w3_gridd4 seeds (51.356/51.378/51.104) the drop is −0.51/−0.46/−0.32 -- consistent across all
+three, not one bad seed.
+
+**The registered prediction was wrong, stated plainly:** predicted +0.05 (range −0.20 to +0.30,
+"removable, not confirmed"); measured −0.4212, outside the range on the worse side, and the verdict is
+"worse" not "removable." P3 (the loop overwrites a good y0) predicts washout toward neutral, not a net
+loss below the standing baseline -- this result needed a different explanation.
+
+**Most likely mechanism, stated as a hypothesis, not yet confirmed:** eval's K0 is always scored against
+the unchanged `active_encoder.BASELINE_FILE` (quality 0.4646, identical across all three seeds above,
+by construction -- it is the same frozen head for every run), but the mix fold heads that generated the
+*training* y0 score oof_A 0.5738/0.5846 -- a training first guess roughly 0.12-0.14 quality points
+better than what the refiner is ever actually given at test time. This is a train/eval y0 **mismatch**,
+not merely "a good y0 decays" (P3): the refiner may have learned a correction behavior calibrated to a
+stronger, more-confident starting point than eval ever supplies, which could plausibly make it handle
+the weaker real y0 worse than a refiner trained on a y0 of matching quality would. This does not by
+itself separate "clDice-mix H0 is bad for the refiner" from "this particular wiring creates a mismatch
+nobody controlled for" -- confirming it needs a controlled follow-up, logged as KL-126.
