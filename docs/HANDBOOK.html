@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Road Refiner Team Handbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: sticky table of contents on the left (wide screens), one reading column (~76ch) on the right;
+   single column on phones. Palette: map-paper neutrals, road-amber accent, map-teal secondary. */
+:root {
+  --bg: #f5f6f3;
+  --surface: #ffffff;
+  --ink: #1b2226;
+  --muted: #56636a;
+  --line: #d8ddda;
+  --accent: #a8560f;
+  --accent-soft: #f7e9d9;
+  --teal: #1d6a73;
+  --teal-soft: #e1eff0;
+  --code-bg: #edf0ed;
+  --good: #2d7a31;
+  --good-soft: #e3f1e3;
+  --bad: #a8261d;
+  --bad-soft: #f8e3e1;
+  --warn: #7f5a00;
+  --warn-soft: #f6edd3;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111518; --surface: #182024; --ink: #e5eaea; --muted: #9ba8ad; --line: #2b353a;
+    --accent: #e49a50; --accent-soft: #33261a; --teal: #64b6bf; --teal-soft: #17292c; --code-bg: #1d2529;
+    --good: #82c785; --good-soft: #1b2b1c; --bad: #f0a59f; --bad-soft: #351d1b; --warn: #e5c06a; --warn-soft: #2f2915;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111518; --surface: #182024; --ink: #e5eaea; --muted: #9ba8ad; --line: #2b353a;
+  --accent: #e49a50; --accent-soft: #33261a; --teal: #64b6bf; --teal-soft: #17292c; --code-bg: #1d2529;
+  --good: #82c785; --good-soft: #1b2b1c; --bad: #f0a59f; --bad-soft: #351d1b; --warn: #e5c06a; --warn-soft: #2f2915;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15.5px/1.62 var(--f-body);
+}
+.page {
+  display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 48px;
+  max-width: 1180px; margin: 0 auto;
+  padding-block: 32px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+nav.toc {
+  position: sticky; top: calc(16px + env(safe-area-inset-top, 0px)); align-self: start;
+  max-height: calc(100vh - 32px); overflow-y: auto; font-size: 13.5px; line-height: 1.45;
+}
+nav.toc .brand { font-family: var(--f-display); font-weight: 700; font-size: 15px; margin-bottom: 14px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: s; }
+nav.toc li { counter-increment: s; }
+nav.toc a { display: block; padding: 4px 8px; border-radius: 5px; color: var(--muted); text-decoration: none; }
+nav.toc a::before { content: counter(s) ". "; font-variant-numeric: tabular-nums; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--ink); background: var(--code-bg); }
+main { min-width: 0; max-width: 78ch; }
+header.hero { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 8px; }
+.eyebrow { font: 600 12px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1, h2, h3, h4 { font-family: var(--f-display); text-wrap: balance; line-height: 1.2; }
+h1 { font-size: 2.3rem; margin: 8px 0 12px; letter-spacing: -.01em; }
+h2 { font-size: 1.6rem; margin: 56px 0 12px; padding-top: 8px; scroll-margin-top: 16px; }
+h2 .num { color: var(--accent); margin-right: 10px; font-variant-numeric: tabular-nums; }
+h3 { font-size: 1.18rem; margin: 32px 0 8px; scroll-margin-top: 16px; }
+h4 { font-size: 1rem; margin: 20px 0 6px; }
+p, ul, ol { margin: 0 0 14px; }
+li { margin-bottom: 4px; }
+a { color: var(--teal); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lede { font-size: 1.08rem; color: var(--muted); margin-bottom: 18px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 600; }
+code, kbd { font-family: var(--f-mono); font-size: .86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { font-family: var(--f-mono); font-size: 13px; line-height: 1.55; background: var(--code-bg); border: 1px solid var(--line);
+  padding: 12px 14px; border-radius: 6px; overflow-x: auto; margin: 0 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+pre .c { color: var(--muted); }
+.tbl { overflow-x: auto; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; font-size: 12.5px; letter-spacing: .02em; color: var(--muted); background: var(--code-bg); }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { border-left: 3px solid var(--teal); background: var(--teal-soft); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 0 0 16px; }
+.note.warn { border-color: var(--accent); background: var(--accent-soft); }
+.note p:last-child, .note ul:last-child { margin-bottom: 0; }
+.note strong:first-child { display: block; margin-bottom: 2px; }
+.paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 18px 0 8px; }
+.path { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.path h4 { margin: 0 0 4px; font-size: .95rem; }
+.path p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.formula { font-family: var(--f-mono); font-size: 14px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; overflow-x: auto; white-space: nowrap; }
+.formula .k4 { color: var(--accent); font-weight: 500; }
+.pill { display: inline-block; font: 600 11px/1.6 var(--f-body); letter-spacing: .04em; text-transform: uppercase;
+  padding: 0 7px; border-radius: 999px; white-space: nowrap; vertical-align: 1px; }
+.pill.adopted { background: var(--good-soft); color: var(--good); }
+.pill.failed { background: var(--bad-soft); color: var(--bad); }
+.pill.untried { background: var(--teal-soft); color: var(--teal); }
+.pill.blocked { background: var(--warn-soft); color: var(--warn); }
+.pill.tie { background: var(--code-bg); color: var(--muted); }
+/* pipeline diagram */
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 8px 0 6px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; min-width: 0; flex: 1 1 120px; }
+.box b { display: block; font-family: var(--f-display); font-size: 14px; }
+.box span { color: var(--muted); }
+.box.frozen { border-style: dashed; }
+.box.loop { border: 2px solid var(--accent); background: var(--accent-soft); flex: 2 1 220px; }
+.arrow { align-self: center; color: var(--muted); font-size: 18px; }
+.legend-line { font-size: 12.5px; color: var(--muted); margin-bottom: 18px; }
+/* chart */
+figure { margin: 0 0 18px; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 520px; height: auto; }
+.chart text { fill: var(--muted); font: 12px var(--f-body); }
+.chart .lbl { fill: var(--ink); font-weight: 500; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { stroke: var(--muted); stroke-width: 1; }
+.chart .ln { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.chart .pt { stroke: var(--surface); stroke-width: 2; }
+.chart .hit { fill: transparent; }
+.chart .hit:hover + .pt, .chart .pt:hover { r: 6; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; }
+details > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-family: var(--f-display); list-style: none; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: "+"; font-family: var(--f-mono); color: var(--accent); width: 1ch; }
+details[open] > summary::before { content: "\2212"; }
+details > .body { padding: 0 14px 6px 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.idea { border-bottom: 1px dashed var(--line); padding-bottom: 10px; margin-bottom: 12px; }
+.idea:last-child { border-bottom: 0; }
+.idea h4 { margin: 4px 0 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.idea dl { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 14px; }
+.idea dt { color: var(--muted); font-weight: 500; }
+.idea dd { margin: 0; min-width: 0; }
+.steps { counter-reset: st; list-style: none; padding: 0; }
+.steps > li { counter-increment: st; position: relative; padding-left: 34px; margin-bottom: 14px; }
+.steps > li::before { content: counter(st); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font: 600 12px/22px var(--f-body); text-align: center; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.two > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.two h4 { margin-top: 0; }
+.two ul { margin-bottom: 0; padding-left: 18px; font-size: 14px; }
+footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+@media (max-width: 960px) {
+  .page { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 16px; background: var(--surface); }
+  nav.toc ol { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  h1 { font-size: 1.8rem; }
+  .idea dl { grid-template-columns: minmax(0, 1fr); }
+  .idea dt { margin-top: 4px; }
+}
+@media print {
+  nav.toc { display: none; }
+  .page { display: block; }
+  details { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<nav class="toc" aria-label="Contents">
+  <div class="brand">Road Refiner Handbook</div>
+  <ol>
+    <li><a href="#start">Start here</a></li>
+    <li><a href="#project">The project in 10 minutes</a></li>
+    <li><a href="#setup">First day: set up and run</a></li>
+    <li><a href="#map">Where things are</a></li>
+    <li><a href="#experiments">Running an experiment</a></li>
+    <li><a href="#modify">Changing and speeding up the code</a></li>
+    <li><a href="#tested">What we tested, and the results</a></li>
+    <li><a href="#loop">What we know about the loop</a></li>
+    <li><a href="#open">Open work now</a></li>
+    <li><a href="#research">Research directions</a></li>
+    <li><a href="#glossary">Glossary</a></li>
+    <li><a href="#sources">Sources and freshness</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="hero">
+  <div class="eyebrow">EC523 Project A &middot; team onboarding</div>
+  <h1>Road Refiner Team Handbook</h1>
+  <p class="lede">How to run the looped road-segmentation code, where everything lives, what we have tested so far, and what is still open. Written for a teammate who knows basic machine learning (training loops, losses, train/validation splits) but has not worked on this codebase.</p>
+  <div class="meta">
+    <span><b>State as of</b> 10 Nov 2026</span>
+    <span><b>Code</b> branch <code>feat/wave3</code>, commit <code>cbb2880</code> (PR #25 to <code>main</code>)</span>
+    <span><b>Phase</b> wave 4 closed, wave 5 (research round) starting</span>
+  </div>
+</header>
+
+<!-- ============================================================ -->
+<h2 id="start"><span class="num">1</span>Start here</h2>
+<p>This handbook pulls together facts that are spread over about 20 repo documents. Each number in it comes from a file in the repo or from a run folder in the team directory. Section 12 lists the sources, so you can check anything you doubt.</p>
+<p>Pick the path that matches what you need today:</p>
+<div class="paths">
+  <div class="path"><h4>I am new</h4><p>Read sections 2 and 3, then run the first-day check (G2). About one hour.</p></div>
+  <div class="path"><h4>I want to run an experiment</h4><p>Sections 4, 5 and 6. Follow the arm workflow in 5.3 step by step.</p></div>
+  <div class="path"><h4>I picked a research task</h4><p>Sections 7 to 10. Check section 7.4 first so you do not repeat a failed idea.</p></div>
+</div>
+<p>Project terms (arm, placebo, d4, EMA and so on) are explained in the glossary, section 11.</p>
+<div class="note warn"><strong>Known problems as of 10 Nov (read before you start)</strong>
+<ul>
+<li><b>The first-day check and the test suite currently fail for everyone except Rocio.</b> <code>scripts/w3_arms.py</code> reads a file in Rocio's private folder when it is imported, so pytest stops with a PermissionError. Rocio is fixing it (section 9). Until then, a G2 log that ends in that error is the expected result. Report it, but do not treat it as your setup being broken.</li>
+<li><b>The experiment workflow is not ready for wave 5 yet.</b> Wave-4 arms are built on the wave-3 recipe, there are no control runs for the current recipe, and the scripts only know waves 1 to 4 (section 5.3). Ask Philipp before writing a new arm.</li>
+<li><b>The shipped model file is behind.</b> <code>RECIPE</code> in <code>cli/submission/model.py</code> still builds the wave-2 model without the RGB readout (section 7.2).</li>
+</ul></div>
+<div class="note warn"><strong>Three rules that matter from day one</strong>
+<ul>
+<li>Never edit files in <code>cli/</code> except <code>cli/submission/</code>. The rest of <code>cli/</code> is the staff starter kit.</li>
+<li>Never train or run tests on an SCC login node. Everything heavier than <code>git</code> and editing goes through <code>qsub</code>.</li>
+<li>Work in your own clone under <code>/projectnb/ec523kb/students/$USER</code>, on your own branch, and merge by pull request.</li>
+</ul></div>
+
+<!-- ============================================================ -->
+<h2 id="project"><span class="num">2</span>The project in 10 minutes</h2>
+
+<h3>2.1 The task</h3>
+<p>We get aerial images (tiles of 1024&times;1024 pixels, about 0.3 m per pixel) from two domains, <b>urban</b> and <b>rural</b>. For each pixel we must say <b>road</b> or <b>not road</b>. Labels are class ids: <code>3</code> is road, <code>0</code> means "ignore this pixel", everything else is not road.</p>
+<p>The twist of the course project: the model must be a <b>looped refiner</b>. A first network makes a first guess. Then one small network, with the <em>same weights every time</em>, is applied K times. Each pass reads the image features and the current guess, and writes an improved guess. The staff runner chooses K (it scores K&nbsp;=&nbsp;1, 2 and 4). The research question is when re-applying the same update repairs mistakes, such as gaps in roads or blurry edges, and when it creates new ones.</p>
+<p>Grading (from the handout, via <code>docs/GETTING_STARTED.md</code>): 85 of 100 points are the research work (proposal, midway, report, code, presentation) and 15 are the leaderboard. Any valid entry already earns 10 of those 15. Science comes first.</p>
+<p>15 of the research points are individual: in the presentation, each of us must explain the loop, the metrics and our own contribution in live questions, and staff may ask any member to explain one update step (handout lines 412 and 445). The report and slides are written by us; AI may only fix grammar, and is not allowed in the presentation (handout line 452). AI may help with code, but you must understand every line you submit.</p>
+
+<h3>2.2 Our pipeline</h3>
+<div class="flow" role="img" aria-label="Pipeline: tile, frozen DINOv2 encoder, cached features, first-guess head H0, looped refiner applied K times, road mask">
+  <div class="box"><b>Tile</b><span>1024&times;1024 RGB</span></div>
+  <div class="arrow" aria-hidden="true">&rarr;</div>
+  <div class="box frozen"><b>Encoder</b><span>DINOv2-B/14, frozen, input resized to 896&nbsp;px</span></div>
+  <div class="arrow" aria-hidden="true">&rarr;</div>
+  <div class="box frozen"><b>Features f</b><span>64&times;64 grid &times; 768 channels, cached on disk</span></div>
+  <div class="arrow" aria-hidden="true">&rarr;</div>
+  <div class="box"><b>Head H0</b><span>small conv head, first guess y<sub>0</sub> (K=0)</span></div>
+  <div class="arrow" aria-hidden="true">&rarr;</div>
+  <div class="box loop"><b>Refiner, &times;K &#8635;</b><span>same weights each step: reads f, its memory z, the current guess y and the RGB tile; writes y + bounded change</span></div>
+  <div class="arrow" aria-hidden="true">&rarr;</div>
+  <div class="box"><b>Mask</b><span>sigmoid(y) &ge; 0.5</span></div>
+</div>
+<p class="legend-line">Dashed boxes are frozen: they never train. The encoder runs once per tile and its output is cached, so training only touches H0 and the refiner.</p>
+<ul>
+<li><b>Encoder.</b> The professor allowed pretrained encoders from anywhere (D002). We use DINOv2-B/14. Its 64&times;64 output grid means one feature vector per 16&times;16-pixel patch of the original tile.</li>
+<li><b>H0</b> is our own small head on the features. It stands in for the staff baseline and gives the first guess y<sub>0</sub>. "K=0" means "score the first guess, no refinement".</li>
+<li><b>The guess y</b> is a logit map: one unbounded score per pixel. <code>sigmoid(y)</code> is the road probability, and a pixel counts as road when it is at least 0.5.</li>
+<li><b>The refiner</b> turns the features and the current guess into tokens (one vector per 16&times;16 patch), runs a small transformer core (3 blocks, width 192, window attention plus 4 global tokens), and decodes a change to the guess. The change per step is capped: <code>y_new = y + 4&middot;tanh(delta/4)</code>. It also keeps a memory <code>z</code> (a bank of tokens) from step to step.</li>
+<li>The interface the staff runner calls is <code>initialize(f, y0)</code> once, then <code>step(f, z, y)</code> K times. Code: <code>cli/submission/refiner.py</code>, <code>cli/submission/v2.py</code>, <code>cli/submission/model.py</code>.</li>
+</ul>
+
+<h3>2.3 How we are scored</h3>
+<p>The quality of one prediction set is a mix of three overlap measures. Pixel counts are summed over all images first, then divided:</p>
+<div class="formula">A = 0.50&middot;IoU + 0.30&middot;clDice + 0.20&middot;BoundaryIoU</div>
+<ul>
+<li><b>IoU</b>: overlap of predicted and true road area.</li>
+<li><b>clDice</b>: do the road <em>centre lines</em> match? It punishes gaps and false branches that IoU barely notices.</li>
+<li><b>Boundary IoU</b>: overlap of thin bands along the road edges. It punishes roads drawn too fat or too thin.</li>
+</ul>
+<p>The final score combines quality at several loop lengths, plus a "stress" set where staff add a shadow, occlusion or blur to each image:</p>
+<div class="formula">Score = 100 &middot; ( 0.2&middot;A(K=1) + 0.2&middot;A(K=2) + <span class="k4">0.4&middot;A(K=4) + 0.2&middot;A(stress, K=4)</span> )</div>
+<p>60% of the score depends on what the model outputs after 4 steps. This is why "does the loop keep improving after step 1?" is our central question. Throughout this handbook, <b>A</b> is the quality on a 0 to 1 scale and <b>score</b> is in points (0 to 100). For example, A&nbsp;=&nbsp;0.5209 at K=4 is about 52 points.</p>
+
+<h3>2.4 Course rules that limit what we can try</h3>
+<div class="two">
+<div><h4>Allowed</h4><ul>
+<li>Any pretrained encoder (professor, 16 Oct; D002). We must ship it or show how to download it.</li>
+<li>The RGB image as an extra input to the refiner, a step counter inside the state z, and mask post-processing (TA, 1 Nov; D024).</li>
+<li>Training on all labelled data for the final model (professor, 2 Nov; D030).</li>
+<li>Convolutions for tokenising, upsampling and detail recovery.</li>
+</ul></div>
+<div><h4>Not allowed</h4><ul>
+<li>A second segmentation network that bypasses the loop, such as a separate U-Net decoder (handout line 171).</li>
+<li>Different weights per step. One core, called once per step, with one checkpoint.</li>
+<li>Threshold tuning: the threshold is always 0.5 (handout line 219). Test-time augmentation and seed ensembles: our reading of "one checkpoint, one core call per step" (lines 169, 379, 381); staff were not asked.</li>
+<li>Extra labelled data, outside segmentation checkpoints, multi-GPU advantage (handout lines 208, 359).</li>
+<li>Looking up, downloading or reconstructing labels for our images from the public dataset they come from (line 359). Any label check uses only the course package.</li>
+<li>Behaviour that depends on K: steps 0 to 2 of a K=4 run must equal a K=2 run exactly ("prefix consistency", line 411).</li>
+</ul></div>
+</div>
+<p>Size targets (pending staff confirmation, handout line 208): at most 5M core parameters, 10M trainable in total, about 32&nbsp;GiB peak training memory, one L40S (48&nbsp;GB) GPU. The handout also says to "freeze staff weights and normalization statistics" (line 170). Fine-tuning the encoder has <b>not</b> been cleared with staff: ask before trying it.</p>
+
+<!-- ============================================================ -->
+<h2 id="setup"><span class="num">3</span>First day: set up and run</h2>
+<p>Gate G2 means the whole pipeline runs from your own account and your own clone. It takes one short GPU job.</p>
+<ol class="steps">
+<li><b>Get access.</b> You need an SCC account in project <code>ec523kb</code> and read access to the private GitHub repo <code>FilyCode/ec523-looped-road-seg</code>. Ask Philipp to add your GitHub account.</li>
+<li><b>Clone into your own folder</b> on a login node (<code>ssh &lt;user&gt;@scc1.bu.edu</code>):
+<pre><code>cd /projectnb/ec523kb/students/$USER
+git clone git@github.com:FilyCode/ec523-looped-road-seg.git
+cd ec523-looped-road-seg
+git checkout main        <span class="c"># or feat/wave3 until PR #25 is merged</span></code></pre>
+<code>Permission denied (publickey)</code> means GitHub does not know your SCC SSH key: run <code>ssh-keygen -t ed25519</code> and add <code>~/.ssh/id_ed25519.pub</code> to GitHub (Settings, SSH and GPG keys).</li>
+<li><b>Check the team folder and the shared Python environment:</b>
+<pre><code>ls /projectnb/ec523kb/students/phitro/team_shared
+<span class="c">#   expect: features  handin  probes  runs  stress  weights</span>
+ls -l /projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+<span class="c">#   expect: one line, no error</span></code></pre>
+<code>ls /projectnb/ec523kb/students/phitro</code> on its own says "Permission denied". That is expected.</li>
+<li><b>Submit the smoke job from the root of your clone:</b>
+<pre><code>qsub scripts/qsub/g2_smoke.qsub
+qstat -u $USER                 <span class="c"># qw = waiting for a GPU, r = running, no line = finished</span>
+tail -n 8 /projectnb/ec523kb/students/phitro/team_shared/runs/logs/rs_g2.&lt;jobid&gt;.log</code></pre>
+It runs our tests, the staff tests and a full evaluation (K = 0, 1, 2, 4 and stress) on 8 dev tiles with an <em>untrained</em> refiner.</li>
+<li><b>Success</b> is a log that ends with a line starting <code>G2_OK user=...</code>. The score in that line comes from an untrained model on 8 tiles. It is not a result, so do not quote it.
+<div class="note warn"><strong>Until Rocio's fix lands</strong> The job stops at the pytest step with a collection error in <code>tests/test_w3_arms.py</code> and <code>tests/test_train_h0_shard.py</code> (PermissionError on a path under <code>rrquiroz</code>). That is the known problem from section 1, not your setup. Tell Philipp, and re-run G2 after the fix is merged.</div></li>
+</ol>
+
+<h3>3.1 Environment</h3>
+<ul>
+<li>One shared conda environment (Python 3.12, PyTorch 2.6 with CUDA 12.4): <code>/projectnb/ec523kb/students/phitro/envs/ec523-roadseg</code>. Job files call its <code>bin/python</code> directly, so you do not need to activate it for jobs.</li>
+<li>For interactive use: <code>module load miniconda</code>, then <code>conda activate /projectnb/ec523kb/students/phitro/envs/ec523-roadseg</code>.</li>
+<li><b>Never</b> <code>pip install</code> into it. To add a package, edit <code>environment.yml</code>, commit, and ask Philipp to rebuild (D005).</li>
+<li>Your home folder has a 10&nbsp;GB quota. Data, checkpoints and caches stay under <code>/projectnb/ec523kb</code>. The project disk is shared and was 84% full at last check, so delete your own large outputs when you are done.</li>
+</ul>
+
+<h3>3.2 SCC cheat sheet</h3>
+<div class="tbl"><table>
+<tr><th>You want to</th><th>Command or header line</th></tr>
+<tr><td>Submit a job</td><td><code>qsub path/to/job.qsub</code>; pass variables with <code>-v NAME=value,OTHER=value</code></td></tr>
+<tr><td>See your jobs</td><td><code>qstat -u $USER</code>; why a job is stuck: <code>qstat -j &lt;id&gt; | grep error</code></td></tr>
+<tr><td>Ask for one L40S GPU</td><td><code>#$ -l gpus=1</code> and <code>#$ -l gpu_type=L40S</code></td></tr>
+<tr><td>Ask for CPU cores</td><td><code>#$ -pe omp N</code>. Request only what the job uses; training jobs use 3.</td></tr>
+<tr><td>Run a CPU-only job</td><td>Add <code>#$ -l avx2</code>. Without it, PyTorch can fail with "Your CPU does not support FBGEMM" (KL-075).</td></tr>
+<tr><td>Find logs</td><td><code>$TEAM/runs/logs/&lt;jobname&gt;.&lt;jobid&gt;.log</code>, where <code>TEAM=/projectnb/ec523kb/students/phitro/team_shared</code>. Array jobs write one log per task: <code>&lt;jobname&gt;.&lt;jobid&gt;.&lt;taskid&gt;.log</code>.</td></tr>
+<tr><td>Run many similar jobs</td><td>Array job: <code>qsub -t 1-N -tc 6 ...</code> (at most 6 at once)</td></tr>
+</table></div>
+<p>Every job file also sets <code>OMP_NUM_THREADS</code> to the number of granted cores, because the SCC kills jobs that use more cores than they asked for.</p>
+
+<!-- ============================================================ -->
+<h2 id="map"><span class="num">4</span>Where things are</h2>
+
+<h3>4.1 Data and shared outputs (not in git)</h3>
+<div class="tbl"><table>
+<tr><th>What</th><th>Where</th></tr>
+<tr><td>Images and masks</td><td><code>/projectnb/ec523kb/projects/RoadSeg/dataset/{Train,Val}/{Urban,Rural}/{images_png,masks_png}/</code></td></tr>
+<tr><td>Our split: 2522 train / 1112 dev / 557 holdout tiles</td><td><code>splits/roadseg_v1.csv</code>, manifests in <code>splits/manifests/</code></td></tr>
+<tr><td>5 cross-validation folds over all 4191 tiles</td><td><code>splits/cv5_v1.json</code> (tiles that touch are never split across folds)</td></tr>
+<tr><td>Cached encoder features</td><td><code>$TEAM/features/dinov2_b14_896-fc36ed41d8f5/{clean,stress1001}/</code></td></tr>
+<tr><td>Encoder and H0 weights</td><td><code>$TEAM/weights/dinov2_b14_896/</code></td></tr>
+<tr><td>Every training run</td><td><code>$TEAM/runs/&lt;run name&gt;/</code>: <code>run.json</code> (config, seed, git commit, GPU-hours), <code>refiner_ema.safetensors</code> (the weights we evaluate), <code>eval_dev/report.json</code> (scores)</td></tr>
+<tr><td>Training-time stress images</td><td><code>$TEAM/stress/</code> (our seeds 1001 and 1002; seed 523 belongs to staff and must never be used)</td></tr>
+</table></div>
+
+<h3>4.2 The repository</h3>
+<div class="tbl"><table>
+<tr><th>Folder or file</th><th>What it holds</th><th>When you touch it</th></tr>
+<tr><td><code>cli/submission/</code></td><td>The model we ship: <code>refiner.py</code> (loop, transformer core), <code>v2.py</code> (mixers, RGB readout, step counter), <code>model.py</code> (<code>RECIPE</code>, <code>build_refiner</code>). Dev scores are evaluated with <code>--variant v2</code>, which rebuilds the model from the run's own config, not from <code>RECIPE</code>.</td><td>A new refiner block that should ship</td></tr>
+<tr><td><code>cli/</code> (everything else)</td><td>Staff runner, metrics, scorer, stress generator</td><td>Never</td></tr>
+<tr><td><code>roadseg/train.py</code></td><td>Training loop <code>fit</code>, every allowed config key (<code>CONFIG_KEYS</code>), step weights, EMA, resume</td><td>A new training option</td></tr>
+<tr><td><code>roadseg/losses.py</code></td><td>BCE, Lovász hinge, soft clDice, per-step loss</td><td>A new loss</td></tr>
+<tr><td><code>roadseg/v2.py</code></td><td><code>V2Options</code>: every architecture switch used in screens (superset of what ships)</td><td>A new architecture option</td></tr>
+<tr><td><code>roadseg/enrich.py</code>, <code>roadseg/signals.py</code></td><td>Pixel augmentation (colour, blur, noise, copies); feature-grid flips and other training signals</td><td>Augmentation or regularisation</td></tr>
+<tr><td><code>roadseg/active_encoder.py</code>, <code>roadseg/encoders/</code></td><td>Which encoder is used, how it encodes, the H0 head</td><td>Encoder work (Rocio's track)</td></tr>
+<tr><td><code>roadseg/data.py</code>, <code>cache.py</code>, <code>devval.py</code></td><td>Dataset and splits, feature cache, per-epoch validation</td><td>Rarely</td></tr>
+<tr><td><code>scripts/train_refiner.py</code>, <code>run_eval.py</code></td><td>Train one run; evaluate a checkpoint with the staff runner and scorer</td><td>You call them via qsub</td></tr>
+<tr><td><code>scripts/screen.py</code></td><td>The table of experiment "arms" and the commands that turn them into configs and job lists</td><td>Every new experiment</td></tr>
+<tr><td><code>scripts/screen_table.py</code>, <code>cv_table.py</code>, <code>cv_epoch.py</code>, <code>paired_bootstrap.py</code></td><td>Compare arms: verdict tables, cross-validation tables, stopping epoch, confidence intervals</td><td>After runs finish</td></tr>
+<tr><td><code>scripts/strata.py</code>, <code>gallery.py</code>, <code>pinholes.py</code>, <code>postproc_sweep.py</code>, <code>step_diagnostics.py</code>, <code>k_curve.py</code></td><td>Analysis: per-domain scores, worst-tile pictures, hole counts, post-processing sweep, per-step behaviour</td><td>Diagnosing a result</td></tr>
+<tr><td><code>scripts/qsub/</code></td><td>39 job files: <code>train_refiner</code>, <code>run_eval</code>, <code>screen_run</code> (array), <code>screen_boot</code>, <code>test_suite</code>, <code>g2_smoke</code>, ...</td><td>Copy one when you need a new job type</td></tr>
+<tr><td><code>configs/refiner_v1.json</code></td><td>The base config every arm starts from</td><td>Rarely; change arms instead</td></tr>
+<tr><td><code>tests/</code></td><td>65 pytest test files</td><td>Add a test with every code change</td></tr>
+<tr><td><code>DECISIONS.md</code>, <code>docs/KNOWN_LIMITATIONS.md</code></td><td>Numbered decisions (D001 to D035) and known limitations (KL-001 to KL-130)</td><td>Read before changing a settled choice</td></tr>
+<tr><td><code>docs/TEAM_TODO.md</code>, <code>docs/IMPROVEMENT_IDEAS.md</code></td><td>Who does what now; every idea with its status</td><td>Weekly</td></tr>
+</table></div>
+
+<h3>4.3 "I want to change X": where to go</h3>
+<div class="tbl"><table>
+<tr><th>Change</th><th>Files</th></tr>
+<tr><td>Loss function or loss weights</td><td><code>roadseg/losses.py</code>, hook in <code>roadseg/train.py</code>, config key <code>loss_weights</code></td></tr>
+<tr><td>How much each loop step counts in training</td><td>config <code>step_weights</code> (default 0.2/0.2/0.1/0.5 for K=4), <code>p_k6</code></td></tr>
+<tr><td>Refiner block, mixer, readout</td><td><code>roadseg/v2.py</code> (option) and <code>cli/submission/v2.py</code> (shipped code)</td></tr>
+<tr><td>Optimiser, learning rate, schedule</td><td><code>roadseg/train.py</code> (<code>torch.optim.AdamW</code> near line 610), config keys <code>lr</code>, <code>weight_decay</code>, <code>warmup_steps</code>, <code>epochs</code>, <code>stop_epoch</code>, <code>ema_decay</code>, <code>grad_clip</code></td></tr>
+<tr><td>Augmentation</td><td><code>roadseg/enrich.py</code> (pixels, re-encoded on the fly), <code>roadseg/signals.py</code> (feature grid), config keys <code>enrich</code>, <code>grid_flip</code>, <code>copies</code></td></tr>
+<tr><td>First guess H0</td><td><code>roadseg/train_h0.py</code>, <code>scripts/train_h0.py</code></td></tr>
+<tr><td>Post-processing of the final mask</td><td>Must live in <code>cli/submission/</code>; prototype with <code>scripts/postproc_sweep.py</code></td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="experiments"><span class="num">5</span>Running an experiment</h2>
+
+<p>Set these two variables in your shell first. Every command below uses them.</p>
+<pre><code>export TEAM=/projectnb/ec523kb/students/phitro/team_shared
+export PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python</code></pre>
+<h3>5.1 The pipeline, end to end</h3>
+<p>Steps 0 to 2 are done and shared. As a newcomer you start at step 3.</p>
+<div class="tbl"><table>
+<tr><th class="n">#</th><th>Step</th><th>Command</th><th>Status</th></tr>
+<tr><td class="n">0</td><td>Make the split</td><td><code>scripts/make_split.py</code></td><td>done</td></tr>
+<tr><td class="n">1</td><td>Encode all tiles once and cache the features</td><td><code>qsub scripts/qsub/build_cache.qsub</code></td><td>done</td></tr>
+<tr><td class="n">2</td><td>Train the first-guess head H0</td><td><code>qsub scripts/qsub/train_h0.qsub</code></td><td>done</td></tr>
+<tr><td class="n">3</td><td>Train one refiner</td><td>see below</td><td>you</td></tr>
+<tr><td class="n">4</td><td>Evaluate on dev</td><td>see below</td><td>you</td></tr>
+<tr><td class="n">5</td><td>Screen arms against controls</td><td>section 5.3</td><td>you</td></tr>
+<tr><td class="n">6</td><td>Cross-validate final candidates</td><td><code>screen.py cv-make-configs</code>, <code>cv-manifest</code>, then <code>cv_table.py</code>, <code>cv_epoch.py</code></td><td>for finalists</td></tr>
+<tr><td class="n">7</td><td>Train the final model on all data</td><td>arm pattern <code>w4_rgb_enrich_color_e60s33</code></td><td>on hold</td></tr>
+<tr><td class="n">8</td><td>Package the hand-in</td><td>only the midway builder exists (<code>scripts/build_midway_package.py</code>)</td><td>open</td></tr>
+</table></div>
+
+<p><b>Train one run</b> (writes to <code>$TEAM/runs/&lt;NAME&gt;/</code>):</p>
+<pre><code>qsub -v CFG=configs/refiner_v1.json,NAME=myname_s11,EXTRA="--seed 11" scripts/qsub/train_refiner.qsub
+<span class="c"># resume a killed run: same NAME, EXTRA=--resume
+# quick sanity check that the model can overfit 8 tiles: EXTRA="--overfit 8 --max-steps 400"</span></code></pre>
+<p>This trains the old v1 base (dev about 49.4). To train the current recipe, use <code>CFG=$TEAM/runs/screen/cfg/w4_rgb_enrich_color.json</code> (dev about 51.7, 2.5 GPU-hours).</p>
+<p><b>Evaluate it</b> (staff runner, evaluator and scorer; the output folder must not exist yet):</p>
+<pre><code>qsub -v CKPT=$TEAM/runs/myname_s11/refiner_ema.safetensors,OUT=$TEAM/runs/myname_s11/eval_dev,\
+TRAIN_RUN=$TEAM/runs/myname_s11/run.json,VARIANT=v2 scripts/qsub/run_eval.qsub</code></pre>
+<p>The result is <code>eval_dev/report.json</code>: the score, A per K (0, 1, 2, 4, 6, 8) and the stress score. Never evaluate on the holdout manifest without team agreement (D003).</p>
+
+<h3>5.2 Configs and arms</h3>
+<p>A run is defined by a JSON config. The base is <code>configs/refiner_v1.json</code>:</p>
+<pre><code>{"model": {"d": 192, "depth": 3, "heads": 6, "window": 8, "n_global": 4},
+ "step_weights": [0.2, 0.2, 0.1, 0.5], "p_k6": 0.1,
+ "loss_weights": [1.0, 1.0, 0.5],          <span class="c"># BCE, Lovász, soft clDice</span>
+ "batch_size": 8, "lr": 0.0003, "weight_decay": 0.05, "epochs": 30,
+ "warmup_steps": 500, "ema_decay": 0.999, "stress_fraction": 0.25, "grad_clip": 1.0}</code></pre>
+<p>An <b>arm</b> is a named set of overrides merged onto a reference recipe. Arms live in <code>scripts/screen.py</code>. For example, the current recipe arm is:</p>
+<pre><code>"w4_rgb_enrich_color": ("addition", one({"v2": {"rgb_readout": True},
+                                          "enrich": {**W4_ENRICH, "d4": False}}))</code></pre>
+<p><code>one(...)</code> merges the change onto the wave's reference. In wave 4 that reference is <code>W4_REF = "w3_gridd4"</code>, the <em>wave-3</em> recipe. So <code>one({"my_key": ...})</code> in <code>build_wave4</code> gives "wave-3 recipe plus your change", without the RGB readout or colour augmentation. <code>make_config</code> refuses unknown keys, so a typo fails loudly instead of training silently with defaults. Run names follow the pattern <code>v2s_&lt;arm&gt;_s&lt;seed&gt;</code>.</p>
+
+<h3>5.3 Adding and screening a new arm, step by step</h3>
+<div class="note warn"><strong>Wave 5 needs setup work before these steps work</strong> The steps below are how waves 1 to 4 ran. For a wave-5 arm, four pieces are missing (an open task in section 9):
+<ul>
+<li>a wave-5 reference set to the current recipe (<code>w4_rgb_enrich_color</code>), so arms are built on it;</li>
+<li>control runs for that recipe: 2 placebo arms &times; 3 seeds (about 15 GPU-hours), plus 10-epoch controls if we use short screens;</li>
+<li><code>5</code> in the <code>--wave</code> choices, <code>_wave_arms</code> and <code>ALL_ARMS</code> in <code>scripts/screen.py</code>;</li>
+<li>a verdict table for waves 4 and 5: <code>screen_table.py render</code> covers waves 1 to 3 only, and <code>screen_boot.qsub</code> compares against the v1 base. Wave-4 verdicts were written by hand in the wave-4 plan.</li>
+</ul></div>
+<ol class="steps">
+<li><b>Write your prediction first</b> in <code>experiments/</code> or your plan section: what you expect and what result would count as "no". This keeps us honest when results come back (D009).</li>
+<li><b>Implement the option</b> if it is new: add the key to <code>CONFIG_KEYS</code> in <code>roadseg/train.py</code> (or a field in <code>V2Options</code>), with a test in <code>tests/</code>.</li>
+<li><b>Add the arm</b> to <code>scripts/screen.py</code> (for the next round, a new <code>build_wave5</code> next to <code>build_wave4</code>). One change per arm against the reference.</li>
+<li><b>Run the test suite</b>: commit on your branch, then <code>qsub scripts/qsub/test_suite.qsub</code>. The log ends with <code>SUITE_OK</code>, or <code>SUITE_FAIL staff=… pytest=… ruff=…</code>.</li>
+<li><b>Pin a clean worktree</b> at that commit and work from it for the next two steps. The screen job refuses a tree with uncommitted changes, and the job list must be made at the same commit. Do not commit in that tree while its jobs run.
+<pre><code>git worktree add ../wt-$(git rev-parse --short HEAD) HEAD
+cd ../wt-$(git rev-parse --short HEAD)</code></pre></li>
+<li><b>Make configs and a job list, then submit</b>:
+<pre><code>$PY scripts/screen.py make-configs --wave 4
+$PY scripts/screen.py manifest --seeds 11,12,13 --tag mytag --arms my_arm
+qsub -t 1-3 -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_mytag.tsv scripts/qsub/screen_run.qsub</code></pre>
+Each array task trains one seed and evaluates it. The log line <code>SCREEN_DONE … score=…</code> marks success.</li>
+<li><b>Compare</b>: for waves 1 to 3, <code>screen_boot.qsub</code> computes confidence intervals and per-domain numbers, and <code>$PY scripts/screen_table.py render</code> writes the verdict table. For wave 4 and later, compare against the pooled controls by hand (as the wave-4 plan's Results section does) until the renderer is extended.</li>
+<li><b>Write it down</b>: result and verdict in <code>docs/IMPROVEMENT_IDEAS.md</code>, any new weakness as a row in <code>docs/KNOWN_LIMITATIONS.md</code>.</li>
+</ol>
+<p>Arm configs are written into the shared folder and existing files are never overwritten, so choose a new arm name instead of editing an old one.</p>
+
+<h3>5.4 How we decide whether something helped</h3>
+<p>The most important lesson from four waves: <b>noise is about as big as most effects.</b> Retraining the same config with another seed moves the score by about 0.1 to 0.3 points. So we use these rules:</p>
+<ul>
+<li><b>Three seeds</b> (11, 12, 13) for every arm.</li>
+<li><b>Placebo arms</b>: copies of the reference that change only a random draw or add an unused parameter. Their spread shows how much "difference" pure noise produces. The reference plus 2 placebos, 3 seeds each, form a pool of 9 control runs (D021).</li>
+<li><b>Verdict</b>: an arm is <i>confirmed</i> only if every seed beats the control mean, and the mean gain is above 0.25 points and above 2 standard errors. An arm that is not worse but does not clear the bar is <i>removable</i>: drop it if it adds complexity.</li>
+<li><b>Short screen</b> (D026): 10 epochs instead of 30, about a third of the cost. It only asks "not worse?". Survivors are re-run at full length. A caveat: 10 epochs may unfairly penalise ideas that slow down early training.</li>
+<li><b>Cross-validation</b> (D030, D033) for final candidates: 5 folds over all 4191 tiles; train on 4 folds, score the fifth, and repeat. Compare arms by per-fold paired differences. CV scores sit about 3.7 points above dev scores, so only compare CV with CV.</li>
+<li><b>"Best" vs "final" checkpoint</b>: "final" is after the last epoch. "Best" is the epoch with the highest dev score, which is optimistic because it was picked on the same data.</li>
+</ul>
+<div class="note"><strong>A gain inside the noise is no gain.</strong> A null arm passes a 3-seed "all seeds better" test about 1 time in 8. In wave 4, an encoder variant had the best single seed but its 3-seed mean was below the bar (D035). Write such results down as "not shown better" and move on.</div>
+
+<h3>5.5 What runs cost</h3>
+<div class="tbl"><table>
+<tr><th>Run</th><th class="n">GPU time</th><th>Source</th></tr>
+<tr><td>Short screen, 10 epochs, one seed</td><td class="n">about 0.6 h (wave-3 base), about 0.8 h (current)</td><td>D026; scaled estimate</td></tr>
+<tr><td>Full run, 30 epochs, one seed: k_final / wave-3 recipe</td><td class="n">1.5 h / 1.8 h</td><td>run.json</td></tr>
+<tr><td>Full run, 30 epochs, one seed: <b>current recipe</b></td><td class="n">2.5 h, peak 30.4&nbsp;GiB</td><td>run.json of <code>v2s_w4_rgb_enrich_color_s1{1,2,3}</code></td></tr>
+<tr><td>One arm on the current recipe, 3 seeds, full length</td><td class="n">about 7.5 h</td><td>3 &times; 2.5 h</td></tr>
+<tr><td>Control runs for a new reference (2 placebos &times; 3 seeds)</td><td class="n">about 15 h</td><td>6 &times; 2.5 h</td></tr>
+<tr><td>One CV candidate (5 rounds)</td><td class="n">about 15 to 17 h</td><td>D033</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="modify"><span class="num">6</span>Changing and speeding up the code</h2>
+
+<h3>6.1 Constraints the model must keep</h3>
+<ul>
+<li>The tanh cap is the last operation on the change: <code>y + 4&middot;tanh(delta/4)</code>.</li>
+<li>No randomness and no dropout inside <code>step()</code> at inference. Steps 0 to 2 of a K=4 run must match a K=2 run bit for bit.</li>
+<li>The model never sees K. A step counter inside the state z is allowed (TA), but the model must not behave specially on the "last" step.</li>
+<li>One call of <code>model.core</code> per step. Register all parameters before loading the checkpoint. Weights are saved as safetensors.</li>
+<li>Stay under 5M core parameters and about 32&nbsp;GiB peak training memory. The RGB-readout recipe already peaks at 30&nbsp;GiB, so a bigger core needs a memory check first (KL-116).</li>
+</ul>
+
+<h3>6.2 Walkthrough: try a new loss</h3>
+<ol class="steps">
+<li>Write <code>my_loss(logits, gt, valid, ...)</code> in <code>roadseg/losses.py</code>. Multiply by <code>valid</code> so ignore pixels contribute nothing.</li>
+<li>Hook it into <code>roadseg/train.py</code> where the per-step losses are combined, behind a new config key added to <code>CONFIG_KEYS</code>.</li>
+<li>Test it in <code>tests/test_losses.py</code>: a known value on a toy tensor, and zero loss and gradient on ignore pixels. Also check the config key is accepted.</li>
+<li>Add an arm in <code>scripts/screen.py</code> and screen it (section 5.3).</li>
+</ol>
+
+<h3>6.3 Walkthrough: try a new refiner block</h3>
+<ol class="steps">
+<li>Add the block in <code>cli/submission/v2.py</code> (screen-only options can also live in <code>roadseg/v2.py</code>). Initialise its output to zero (as <code>LocalMix</code> does with <code>zero_conv</code>) so the network starts identical to the old one.</li>
+<li>Expose a switch in <code>V2Options</code> (<code>roadseg/v2.py</code>), with validation. Only change <code>RECIPE</code> in <code>cli/submission/model.py</code> after the block wins.</li>
+<li>Tests: <code>tests/test_v2.py</code>-style shape and parameter checks, plus the prefix-consistency check (<code>cli/tests/test_interface.py</code>; on GPU, <code>scripts/gpu_checks.py</code>).</li>
+<li>Screen it as an arm.</li>
+</ol>
+
+<h3>6.4 Speed and memory</h3>
+<ul>
+<li>The encoder runs once; training reads cached features (about 0.09 s per tile to encode). Arms with pixel augmentation re-encode on the fly at almost the same step time.</li>
+<li>No mixed precision (AMP), <code>torch.compile</code> or activation checkpointing is used in training today. These are open speed-ups; check that results stay deterministic.</li>
+<li>Out of memory? Use <code>grad_accum: 2</code> with a smaller batch (as the <code>big</code> arm did). Note that this changes how the loss is averaged slightly (KL-105).</li>
+<li>Soft clDice is computed on 2&times; average-pooled maps to save memory.</li>
+<li>Do not keep probability maps: each K costs about 4.7&nbsp;GB on dev. The job files already default to keeping none.</li>
+<li>Screen cheaply: seed 11 first, 10-epoch screens, and the overfit-8 smoke run before an expensive launch.</li>
+</ul>
+
+<h3>6.5 Tests and git</h3>
+<ul>
+<li>Full check: <code>qsub scripts/qsub/test_suite.qsub</code> (staff tests, pytest, ruff). Run it before every pull request.</li>
+<li><b>Known break</b>: <code>scripts/w3_arms.py</code> reads a file in Rocio's account when it is imported, so <code>tests/test_w3_arms.py</code> and <code>tests/test_train_h0_shard.py</code> fail for everyone else, and <code>test_suite.qsub</code> ends in <code>SUITE_FAIL</code>. The job files take no extra pytest arguments. Until the fix lands, copy <code>test_suite.qsub</code> into your scratch folder and add <code>--ignore=tests/test_w3_arms.py --ignore=tests/test_train_h0_shard.py</code> to its pytest line; say so in your pull request.</li>
+<li>Work on a short branch and merge to <code>main</code> by pull request. Keep large files out of git (<code>*.safetensors</code>, <code>runs/</code> and <code>data/</code> are ignored). A secret scan (gitleaks) runs on pull requests to <code>main</code>.</li>
+<li>Generated documents (<code>docs/SCREEN_RESULTS.md</code>, <code>RESULTS_TABLES.md</code>, <code>DATA_AUDIT.md</code>, <code>MEMORY_TABLE.md</code>) are written by scripts. Never edit them by hand.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="tested"><span class="num">7</span>What we tested, and the results</h2>
+<p>All scores below are dev scores (1112 tiles), the mean of 3 seeds, unless marked otherwise.</p>
+
+<h3>7.1 Timeline</h3>
+<div class="tbl"><table>
+<tr><th>When</th><th>What we tried</th><th>Result</th></tr>
+<tr><td>Oct 15&ndash;16</td><td><b>v1</b>: first looped refiner, trained for K=4</td><td class="n">49.42</td></tr>
+<tr><td>Oct 16&ndash;25</td><td><b>Controls</b>: trained for K=1 only (A); one step with a 16&times; bigger cap (B); 4 separate cores instead of one (C); no mask feedback (2c)</td><td>Looping from K=1 to K=4 gave about zero on v1 (3 seeds). Control B at K=1 was at least as good as v1 at K=4 on all 3 seeds. C and 2c were single runs (seed 11), so weight sharing and mask feedback were not tested on 3 seeds.</td></tr>
+<tr><td>Oct 25</td><td><b>Pinhole holes</b> found in the masks (KL-094)</td><td>see section 8</td></tr>
+<tr><td>Oct 25&ndash;28</td><td><b>Wave 1 screen</b>: 38 one-change arms. Then <b>wave 2</b>: "kitchen" (all promising parts together) minus one part at a time</td><td>k_final (kitchen minus gate and edge loss): <b>50.52</b></td></tr>
+<tr><td>Oct 29&ndash;31</td><td><b>Wave 3</b>: 32 one-change arms on k_final with pooled controls</td><td>feature-grid flips and rotations (d4): <b>51.28</b>, +0.72, confirmed. Of the architecture arms, only window-4 attention passed (+0.45). Architecture screening was then stopped (D023).</td></tr>
+<tr><td>Nov 2&ndash;9</td><td><b>Wave 4</b>: RGB readout, pixel augmentation, schedule length, CV, encoder A/B, extra copies per tile</td><td>RGB readout: <b>51.59</b>, confirmed. Plus colour augmentation: <b>51.68</b>, "removable" (not shown better). See 7.3.</td></tr>
+</table></div>
+
+<h3>7.2 The current recipe (not final)</h3>
+<ul>
+<li><b>Encoder</b>: frozen DINOv2-B/14 at 896&nbsp;px, last layer.</li>
+<li><b>Refiner</b>: the v1 core (3 blocks, width 192, window 8, 4 global tokens) plus a MixFFN, a 7&times;7 depthwise local mixer, a 3&times;3 smoother and the <b>RGB readout</b> (a small conv stem on the full-resolution image joined in before the smoother). The full config is <code>$TEAM/runs/screen/cfg/w4_rgb_enrich_color.json</code>.</li>
+<li><b>Not yet in the shipped code</b>: <code>RECIPE</code> in <code>cli/submission/model.py</code> still builds the wave-2 model (k_final) without the RGB readout. It must be updated, with its test, before any hand-in from the current recipe. The bit-exact check that shipped code matches training code was done for the wave-3 recipe, not for the RGB recipe.</li>
+<li><b>Training</b>: BCE + Lovász + 0.5&nbsp;soft clDice on every step (weights 0.2/0.2/0.1/0.5); sometimes K=6 (10% of batches); noise on the first guess; a progress loss; an orientation auxiliary head; random flips and rotations of the <b>feature grid</b>; colour, blur and noise changes on the <b>pixels</b>; 25% stress images. AdamW, learning rate 3e-4, cosine schedule with 500 warm-up steps, EMA 0.999, 30 epochs.</li>
+<li><b>Output</b>: raw masks, no post-processing (D029).</li>
+</ul>
+<div class="tbl"><table>
+<tr><th>Measure</th><th class="n">Value</th><th>n</th></tr>
+<tr><td>Dev score, <code>w4_rgb_enrich_color</code> (51.693 / 51.611 / 51.724)</td><td class="n">51.68</td><td>3 seeds</td></tr>
+<tr><td>CV score, 30-epoch recipe</td><td class="n">55.34</td><td>5 folds</td></tr>
+<tr><td>CV score, 60-epoch cosine stopped at epoch 45</td><td class="n">56.30 (+0.97, SE 0.34)</td><td>5 folds</td></tr>
+<tr><td>Same comparison without fold 0</td><td class="n">+0.66, every fold positive</td><td>4 folds</td></tr>
+</table></div>
+<p>No number exists yet on untouched data for this recipe. The holdout tiles are inside the CV folds (D034).</p>
+
+<h3>7.3 Wave 4 in detail</h3>
+<div class="tbl"><table>
+<tr><th>Test</th><th>How</th><th>Result</th><th>Verdict</th></tr>
+<tr><td>RGB readout</td><td>full length, 3 seeds</td><td>+0.32; the gain grows with K</td><td><span class="pill adopted">adopted</span></td></tr>
+<tr><td>Colour, blur, noise on pixels</td><td>on top of RGB, 3 seeds</td><td>+0.10; helps rural and stress, not urban</td><td><span class="pill tie">kept, not shown better</span></td></tr>
+<tr><td>Full pixel augmentation incl. pixel rotations</td><td>full length, 3 seeds</td><td>&minus;0.47</td><td><span class="pill failed">worse</span></td></tr>
+<tr><td>Pixel mirrors added to feature-grid flips</td><td>10 epochs, 3 seeds</td><td>&minus;0.36 vs colour-only (instead of grid flips: &minus;0.42 vs controls)</td><td><span class="pill failed">worse</span></td></tr>
+<tr><td>Two or four copies of each tile per epoch</td><td>seed 11</td><td>no gain over one copy at matched steps</td><td><span class="pill failed">not better</span></td></tr>
+<tr><td>Window-4 attention</td><td>3 seeds on the wave-3 recipe, then 1 seed on RGB</td><td>+0.22 (every seed above controls); then &minus;0.20 on RGB, one seed only</td><td><span class="pill tie">dropped on 1 seed; worth a re-test</span></td></tr>
+<tr><td>Step counter in z</td><td>10 epochs, 3 seeds; then 1 seed on RGB</td><td>+0.07 (passed "not worse"); then &minus;0.12 on RGB, one seed</td><td><span class="pill tie">not shown better</span></td></tr>
+<tr><td>Post-processing (speck removal, closing; 20 settings)</td><td>CPU sweep on wave-3 masks</td><td>best +0.01; every closing &minus;0.11 to &minus;0.23</td><td><span class="pill failed">no lever</span></td></tr>
+<tr><td>Encoder: last-4-layer mix, DINOv3-B/16</td><td>H0 only, 5 epochs, 3 seeds</td><td>+0.004 A (below bar); &minus;0.008 A</td><td><span class="pill failed">no switch</span></td></tr>
+<tr><td>RGB vs RGB + colour, in CV</td><td>5 folds, paired</td><td>&minus;0.005, SE 0.144</td><td><span class="pill tie">tie</span></td></tr>
+<tr><td>60-epoch schedule</td><td>CV, held-out fold scored every epoch</td><td>best epoch 37; paired 1-SE rule gives 33</td><td><span class="pill tie">rule open</span></td></tr>
+</table></div>
+
+<h3>7.4 Do not repeat these</h3>
+<p>Each of these either failed against controls on 3 seeds, or (marked *) was stopped after seed 11 because it looked unlikely to pass, with no verdict (D021 amendment 1). None is impossible; repeat one only with a new reason.</p>
+<ul>
+<li><b>Bigger or deeper cores</b>: width 256, a 5.6M-parameter "big" model, axial attention, depth 6*, 16 global tokens*, other readouts (two-stage; convex* and ICNR* in wave 3). Smaller cores are fine; bigger ones did not help.</li>
+<li><b>Loop mechanics</b>: random K in training, later-heavy step weights, a fixed-point loss, detaching between steps, a larger per-step cap, a gated (GRU-like) update, stronger first-guess noise*. Training for 60 epochs on the old v1 base was also worse.</li>
+<li><b>Topology losses and heads</b>: direction field, skeleton recall, edge loss (removable), connectivity head*, clDice weight 0.7*.</li>
+<li><b>Geometry on pixels</b> (rotations or mirrors re-encoded through DINOv2). Flipping the feature grid is cheaper and better.</li>
+<li><b>Post-processing</b> as tested: speck removal and morphological closing.</li>
+</ul>
+<p>Close calls, <em>not</em> failures: state noise (+0.24 with every seed above controls, just under the 0.25 margin), the step counter, and window-4 attention (see 7.3 and 10.5).</p>
+
+<!-- ============================================================ -->
+<h2 id="loop"><span class="num">8</span>What we know about the loop</h2>
+
+<h3>8.1 Most of the gain comes at step 1</h3>
+<figure>
+<div class="chart">
+<svg viewBox="0 0 640 330" role="img" aria-labelledby="kc-t kc-d">
+<title id="kc-t">Quality A on dev against loop step K for four recipes</title>
+<desc id="kc-d">All recipes start at 0.4646 at K=0. Most of the gain arrives at K=1. Later recipes rise slightly until K=4, then fall at K=8. v1 is flat after K=1.</desc>
+<g>
+<line class="grid" x1="56" x2="490" y1="280" y2="280"/><text x="48" y="284" text-anchor="end">0.46</text>
+<line class="grid" x1="56" x2="490" y1="205.7" y2="205.7"/><text x="48" y="209.7" text-anchor="end">0.48</text>
+<line class="grid" x1="56" x2="490" y1="131.4" y2="131.4"/><text x="48" y="135.4" text-anchor="end">0.50</text>
+<line class="grid" x1="56" x2="490" y1="57.1" y2="57.1"/><text x="48" y="61.1" text-anchor="end">0.52</text>
+<text x="56" y="302" text-anchor="middle">0</text><text x="110.25" y="302" text-anchor="middle">1</text><text x="164.5" y="302" text-anchor="middle">2</text><text x="273" y="302" text-anchor="middle">4</text><text x="490" y="302" text-anchor="middle">8</text>
+<text x="273" y="324" text-anchor="middle">loop step K (scored: 1, 2, 4)</text>
+<text x="10" y="18">A (dev)</text>
+<line class="axis" x1="273" x2="273" y1="40" y2="280" stroke-dasharray="3 4"/>
+<text x="279" y="38">K=4 carries 60% of the score</text>
+</g>
+<!-- v1 -->
+<polyline class="ln" style="stroke:var(--s4)" points="56,262.9 110.25,146.8 164.5,145.0 273,150.9 490,178.7"/>
+<!-- k_final -->
+<polyline class="ln" style="stroke:var(--s3)" points="56,262.9 110.25,118.4 164.5,95.8 273,88.8 490,111.1"/>
+<!-- w3_gridd4 -->
+<polyline class="ln" style="stroke:var(--s2)" points="56,262.9 110.25,106.1 164.5,77.2 273,71.3 490,103.2"/>
+<!-- current -->
+<polyline class="ln" style="stroke:var(--s1)" points="56,262.9 110.25,99.8 164.5,68.2 273,54.1 490,83.1"/>
+<g>
+<circle class="pt" style="fill:var(--s4)" cx="110.25" cy="146.8" r="4"><title>v1, K=1: 0.4964</title></circle>
+<circle class="pt" style="fill:var(--s4)" cx="164.5" cy="145.0" r="4"><title>v1, K=2: 0.4969</title></circle>
+<circle class="pt" style="fill:var(--s4)" cx="273" cy="150.9" r="4"><title>v1, K=4: 0.4953</title></circle>
+<circle class="pt" style="fill:var(--s4)" cx="490" cy="178.7" r="4"><title>v1, K=8: 0.4878</title></circle>
+<circle class="pt" style="fill:var(--s3)" cx="110.25" cy="118.4" r="4"><title>k_final, K=1: 0.5004</title></circle>
+<circle class="pt" style="fill:var(--s3)" cx="164.5" cy="95.8" r="4"><title>k_final, K=2: 0.5065</title></circle>
+<circle class="pt" style="fill:var(--s3)" cx="273" cy="88.8" r="4"><title>k_final, K=4: 0.5084</title></circle>
+<circle class="pt" style="fill:var(--s3)" cx="490" cy="111.1" r="4"><title>k_final, K=8: 0.5024</title></circle>
+<circle class="pt" style="fill:var(--s2)" cx="110.25" cy="106.1" r="4"><title>grid flips (w3_gridd4), K=1: 0.5069</title></circle>
+<circle class="pt" style="fill:var(--s2)" cx="164.5" cy="77.2" r="4"><title>grid flips (w3_gridd4), K=2: 0.5147</title></circle>
+<circle class="pt" style="fill:var(--s2)" cx="273" cy="71.3" r="4"><title>grid flips (w3_gridd4), K=4: 0.5163</title></circle>
+<circle class="pt" style="fill:var(--s2)" cx="490" cy="103.2" r="4"><title>grid flips (w3_gridd4), K=8: 0.5077</title></circle>
+<circle class="pt" style="fill:var(--s1)" cx="110.25" cy="99.8" r="4"><title>current recipe, K=1: 0.5086</title></circle>
+<circle class="pt" style="fill:var(--s1)" cx="164.5" cy="68.2" r="4"><title>current recipe, K=2: 0.5171</title></circle>
+<circle class="pt" style="fill:var(--s1)" cx="273" cy="54.1" r="5"><title>current recipe, K=4: 0.5209</title></circle>
+<circle class="pt" style="fill:var(--s1)" cx="490" cy="83.1" r="4"><title>current recipe, K=8: 0.5131</title></circle>
+<circle class="pt" style="fill:var(--muted)" cx="56" cy="262.9" r="4"><title>first guess H0, K=0: 0.4646 (all recipes)</title></circle>
+</g>
+<g>
+<line x1="498" x2="510" y1="80" y2="80" style="stroke:var(--s1);stroke-width:2"/><text class="lbl" x="514" y="84">current recipe</text>
+<line x1="498" x2="510" y1="97" y2="97" style="stroke:var(--s2);stroke-width:2"/><text class="lbl" x="514" y="101">+ grid flips (wave 3)</text>
+<line x1="498" x2="510" y1="114" y2="114" style="stroke:var(--s3);stroke-width:2"/><text class="lbl" x="514" y="118">k_final (wave 2)</text>
+<line x1="498" x2="510" y1="179" y2="179" style="stroke:var(--s4);stroke-width:2"/><text class="lbl" x="514" y="183">v1</text>
+</g>
+</svg>
+</div>
+<figcaption>Quality A on dev (1112 tiles) after K loop steps, mean of 3 seeds. Hover a point for its value. Source: <code>$TEAM/runs/v2s_*/eval_dev/report.json</code>.</figcaption>
+</figure>
+<div class="tbl"><table>
+<tr><th>Recipe</th><th class="n">K=0</th><th class="n">K=1</th><th class="n">K=2</th><th class="n">K=4</th><th class="n">K=8</th><th class="n">gain K0&rarr;K1</th><th class="n">gain K1&rarr;K4</th></tr>
+<tr><td>v1</td><td class="n">.4646</td><td class="n">.4964</td><td class="n">.4969</td><td class="n">.4953</td><td class="n">.4878</td><td class="n">+.0318</td><td class="n">&minus;.0011</td></tr>
+<tr><td>k_final</td><td class="n">.4646</td><td class="n">.5004</td><td class="n">.5065</td><td class="n">.5084</td><td class="n">.5024</td><td class="n">+.0358</td><td class="n">+.0080</td></tr>
+<tr><td>+ grid flips</td><td class="n">.4646</td><td class="n">.5069</td><td class="n">.5147</td><td class="n">.5163</td><td class="n">.5077</td><td class="n">+.0423</td><td class="n">+.0094</td></tr>
+<tr><td>current recipe</td><td class="n">.4646</td><td class="n">.5086</td><td class="n">.5171</td><td class="n">.5209</td><td class="n">.5131</td><td class="n">+.0440</td><td class="n">+.0123</td></tr>
+</table></div>
+<p>What this shows:</p>
+<ul>
+<li>About 78 to 82% of the gain from K=0 to K=4 arrives in the <b>first</b> step on the newer recipes (all of it on v1). Steps 2 to 4 add only about +0.01 A on the newer recipes, and nothing on v1.</li>
+<li>In score points, everything the loop adds after step 1 is worth about 0.66 points on the current recipe (about 0.9 if the stress set gains as much). The verdict margin is 0.25 points, so a loop arm must improve that whole contribution by 30 to 40% before the total-score rule can confirm it. For loop arms, also compare the paired per-seed K1&rarr;K4 gain; this rule is not decided yet (section 9).</li>
+<li>Going past the trained length hurts: K=8 is below K=4 for every recipe here.</li>
+<li>A model trained for K=1 only does as well at K=1 as the looped model, and a one-step model with a 16&times; larger cap (control B) matched v1 at K=4 on all 3 seeds. Much of the "loop" gain is simply "having a refiner".</li>
+<li>The RGB readout is the one change whose gain <em>grows</em> with K (+0.0008 A at K=1, +0.0041 at K=4; not tested per K). The RGB guide is computed once in <code>initialize</code> and reused at every step, just like the encoder features. What it adds is full-resolution detail that the 16-pixel tokens cannot carry, applied to each step's update. Whether the growth with K comes from that detail or from applying the same filter K times is untested.</li>
+<li>When we feed the <em>true</em> mask as the first guess, the loop degrades it to A&nbsp;&asymp;&nbsp;0.70 by K=4 (seed 11). The loop rewrites the guess; it does not only repair it.</li>
+<li>The per-seed significance of the K1&rarr;K4 gain has not been tested for the newer recipes. The means are positive on every recipe.</li>
+</ul>
+
+<h3>8.2 Pinholes: an artefact that distorts the metrics</h3>
+<p>From K=1 on, the masks carry tiny holes (about 4 px) at fixed positions inside each 16&times;16 patch, because the readout decodes every token the same way (KL-094). On v1, seed 11, there are about 161 holes of 16&nbsp;px or less per dev tile at K=4 (0.08 at K=0), and the count grows with K. Filling them changes A by only about 0.002, but it flips the sign of the K1&rarr;K4 change in clDice and Boundary IoU. So any claim that "later steps improve topology" must be checked with and without hole filling.</p>
+
+<h3>8.3 Where the model is weak</h3>
+<ul>
+<li><b>Rural tiles</b>: A at K=4 is about 0.42 rural vs 0.575 urban (current recipe family, 3 seeds).</li>
+<li><b>Empty first guess</b>: on 43% of road-bearing dev-rural tiles (189 of 436) H0 predicts no road at all. On such tiles the refiner barely adds road: over all 392 rural dev tiles with an empty first guess (road-free tiles included), pooled A goes from 0 to 0.007 at K=4 (wave-3 recipe, seed 11). In training this case is rare (1.9% of train-rural tiles), so the loop never learned it (KL-018).</li>
+<li><b>Thin roads</b>: half of the rural road centre line is narrower than one 16&nbsp;px token. Recall on those roads is at most 0.26 for the first guess (KL-019).</li>
+<li><b>Worst tiles</b>: the 30 worst dev tiles are all rural with A&nbsp;=&nbsp;0 at K=4. At least one looks like a missing label (not checked yet).</li>
+<li><b>Train vs dev gap</b>: wave-2 models score A&nbsp;&asymp;&nbsp;0.65 to 0.72 on their own training tiles but 0.51 on dev (seed 11). The first guess alone is 0.575 on train-rural vs 0.356 on dev-rural. The dev validation loss rises after about epoch 9 while the CV-fold loss does not (KL-129). The cause is open.</li>
+<li><b>CV fold 0</b> (rural-heavy): there the refiner ends below its own first guess on rural tiles (KL-128).</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="open"><span class="num">9</span>Open work now</h2>
+<p>Owner decision of 9 Nov: no final model yet. First the team tests loop improvements, other architectures, encoder improvements, post-processing and robustness. Each track writes findings into <code>docs/IMPROVEMENT_IDEAS.md</code>.</p>
+<div class="tbl"><table>
+<tr><th>Who</th><th>Task</th></tr>
+<tr><td>Tzu-tong (Tony)</td><td><b>Stress tests</b>: score the current recipe checkpoints (<code>v2s_w4_rgb_enrich_color_s1{1,2,3}</code>) under staff corruptions (shadow, occlusion, blur) and more (JPEG, gamma, noise, rotation, scale), per domain and per K, via <code>scripts/run_eval.py</code>. Question: where does the loop break, and does K&gt;1 help or hurt under corruption?</td></tr>
+<tr><td>Tzu-tong (Tony)</td><td><b>Loop-improvement research</b>: a ranked list of candidates with citations and cost per test (start from section 10.1).</td></tr>
+<tr><td>Tzu-tong (Tony)</td><td>G2 check from your own clone (section 3).</td></tr>
+<tr><td>Rocio</td><td><b>Encoder and first-guess head H0</b>. Also fix <code>scripts/w3_arms.py</code> so it no longer reads a file in Rocio's account at import.</td></tr>
+<tr><td>Philipp</td><td>Wave-4 follow-ups: which 1-SE rule (KL-127), fold 0 per-tile check (KL-128), dev loss rise (KL-129), the schedule test (30 epochs, stopped at 15 or 22, vs the 60-epoch run; about 3 GPU-h), and post-processing of the K=4 holes (KL-094).</td></tr>
+<tr><td>Team</td><td><b>Other architectures</b>: pick candidates in the research round, one owner each (section 10.5).</td></tr>
+<tr><td>Owner to assign</td><td><b>Wave-5 experiment setup</b> (section 5.3): reference set to the current recipe, its control runs (about 15 GPU-h), <code>--wave 5</code> in <code>screen.py</code>, and a verdict table for waves 4 and 5. Nothing in wave 5 can be judged before this exists.</td></tr>
+<tr><td>Owner to assign</td><td>Update <code>RECIPE</code> in <code>cli/submission/model.py</code> to the current recipe (RGB readout) and repeat the bit-exact check of shipped vs training code.</td></tr>
+<tr><td>Team decision</td><td>How to judge loop arms: total score only, or also the paired per-seed K1&rarr;K4 gain (section 8.1). Record it in <code>DECISIONS.md</code> before wave-5 loop arms are screened.</td></tr>
+<tr><td>Team</td><td>Report: result sections for E0 to E3, contribution log, spatial block bootstrap (KL-004), clean environment rebuild.</td></tr>
+<tr><td>Team, by Dec 14</td><td>Final package: fresh offline run of the exact staff command, run manifest, report and slides, one nominated checkpoint.</td></tr>
+</table></div>
+
+<h3>9.1 The final model and the stopping rule</h3>
+<p>The plan is to train on all 4191 labelled tiles with the recipe that survives wave 5. The current template is arm <code>w4_rgb_enrich_color_e60s33</code>: a 60-epoch cosine schedule, stopped at epoch 33. It is built but on hold.</p>
+<p>The stop epoch is a <b>rule</b>, not a fixed number. The <b>one-standard-error (1-SE) rule</b> picks the earliest epoch whose cross-validated score is within one standard error of the best epoch: if several epochs are equally good within noise, take the earlier one, because it is less likely to overfit. The cosine schedule always spans the full 60 epochs; <code>stop_epoch</code> only cuts it short. The answer depends on the variant of the rule (KL-127): our paired variant in <code>scripts/cv_epoch.py</code> gives epoch 33, the textbook variant gives 28. The best single epoch is 37. Once the recipe changes, the CV must be re-run to find its stop epoch.</p>
+
+<!-- ============================================================ -->
+<h2 id="research"><span class="num">10</span>Research directions</h2>
+<p>Each direction below lists what was already tried and what is still open. An open idea comes with why it might help, references, where it goes in our code, a cheap test and a rough cost. Pills: <span class="pill adopted">adopted</span> in the recipe, <span class="pill failed">tried, failed</span>, <span class="pill untried">untried</span>, <span class="pill blocked">blocked by rules</span>. GPU-hour costs for untried ideas are estimates.</p>
+<div class="note"><strong>How to read any loop result</strong>
+<ul>
+<li>Watch the per-step curve (K = 1, 2, 4, 8), the gain from K=1 to K=4, rural K=4 and the stress score, not only the total score.</li>
+<li>Report hole counts with every result (section 8.2), so pinholes do not fake a gain.</li>
+<li>With seed noise near 0.1 to 0.2 points, prefer one well-motivated big change over many small ones.</li>
+</ul></div>
+
+<h3 id="r-loop">10.1 Making the loop improve over steps</h3>
+<details open><summary>Loop improvement <span class="pill untried">top priority</span></summary><div class="body">
+<p><b>Already tried</b> (failed or removable): random K in training, later-heavy step weights, fixed-point loss, detaching between steps, a larger per-step cap, a gated update, an answer-subset signal, stronger first-guess noise (one seed). Close but not shown better: state noise, a step counter. <b>In the recipe</b>: noise on the first guess (p 0.5) and a progress loss, kept by the wave-2 leave-one-out test; removing either changed the score by about as much as the placebo did, so neither is proven to help.</p>
+
+<div class="idea"><h4>Train deeper than we test <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Train with up to 8 steps, a loss on every step, and backpropagation truncated between segments, so K=4 is no longer the edge of the training horizon. Today K=6 appears in only 10% of batches.</dd>
+<dt>Why</dt><dd>K=8 drops below K=4 on every recipe, a sign the loop is only reliable inside its training range. Recursive-reasoning work finds that backpropagating through deeper recursion matters.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/2510.04871">Less is More: Recursive Reasoning with Tiny Networks</a> (2025); <a href="https://arxiv.org/abs/2502.05171">Scaling up Test-Time Compute with Latent Reasoning</a> (2025); <a href="https://arxiv.org/abs/2202.05826">End-to-end Algorithm Synthesis with Recurrent Networks</a> (2022)</dd>
+<dt>Code</dt><dd><code>roadseg/train.py</code>: <code>unroll_loss</code>, <code>pick_weights</code>; config <code>step_weights</code>, <code>random_k</code></dd>
+<dt>Test</dt><dd>30 epochs, 3 seeds; watch A at K = 4, 6, 8 and the K1&rarr;K4 gain. Memory at K=6 was a problem for big cores.</dd>
+<dt>Cost</dt><dd>more than 2.5 GPU-h per seed (current recipe plus a longer unroll)</dd></dl></div>
+
+<div class="idea"><h4>Memory of earlier steps (skip connections across iterations) <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Let step t see more than the last guess: the guesses from two steps back, the first guess y<sub>0</sub>, or a running sum. These are parallel paths that connect early steps to later ones.</dd>
+<dt>Why</dt><dd>The update only sees the latest y and z. A short history gives it momentum and lets later steps undo earlier errors (the hole pattern grows with K).</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/2003.12039">RAFT</a> (2020), recurrent updates with context; <a href="https://arxiv.org/abs/1908.07919">HRNet</a> (2019), parallel paths that exchange information</dd>
+<dt>Code</dt><dd><code>LoopState</code> in <code>roadseg/v2.py</code> already carries tokens and a step count; add the history there. Update <code>scripts/step_diagnostics.py</code> (KL-114).</dd>
+<dt>Test</dt><dd>One <code>V2Options</code> flag; 10-epoch screen, then 30 epochs.</dd>
+<dt>Rules</dt><dd>Allowed: the state z may hold anything, and it is one core.</dd></dl></div>
+
+<div class="idea"><h4>Random start state for half the batch <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>In training, start the memory z from random noise for half the batch, so the loop learns to converge from anywhere.</dd>
+<dt>Why</dt><dd>"Path independent" loops make better use of extra iterations. Our "state noise" arm added noise after initialisation, which is a different thing.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/2211.09961">Path Independent Equilibrium Models Can Better Exploit Test-Time Computation</a> (2022)</dd>
+<dt>Code</dt><dd><code>initialize</code> and the start of <code>unroll_loss</code> in <code>roadseg/train.py</code>. Training only; inference stays deterministic.</dd>
+<dt>Cost</dt><dd>about 0.8 GPU-h per seed at 10 epochs</dd></dl></div>
+
+<div class="idea"><h4>Normalise or damp the carried state <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Apply LayerNorm to z between steps, or a damped update <code>z' = z + &alpha;(f(z) &minus; z)</code>.</dd>
+<dt>Why</dt><dd>Loops with shared weights can drift as they repeat, which fits K=8 being worse than K=4.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/1807.03819">Universal Transformers</a> (2018); <a href="https://arxiv.org/abs/2101.08685">ItNet</a> (2021)</dd>
+<dt>Code</dt><dd><code>Block</code>/<code>Core</code> in <code>cli/submission/refiner.py</code>, <code>V2Block</code> in <code>roadseg/v2.py</code>. First check which norms the block already has.</dd></dl></div>
+
+<div class="idea"><h4>Mask-feedback variants and a persistent-state pool <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Feed the loop the change from the last step, or the difference from y<sub>0</sub>, besides the current guess. Or start some training batches from a state the loop produced earlier, so it learns to keep a good mask instead of overwriting it.</dd>
+<dt>Why</dt><dd>The loop degrades even a perfect first guess (section 8.1).</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/2312.12425">SegRefiner</a> (2023); <a href="https://arxiv.org/abs/2609.01449">Diffusion as a Training Curriculum for Timestep-Free Iterative Reasoning</a> (2026)</dd>
+<dt>Code</dt><dd><code>LoopRefiner.step</code> (<code>cli/submission/refiner.py</code>); the pool needs a per-tile state cache in <code>roadseg/train.py</code>.</dd></dl></div>
+
+<div class="idea"><h4>Stochastic depth inside the core <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Randomly skip blocks inside the core during training (drop-path). Skipping whole loop steps was tried (random K) and failed.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/1603.09382">Deep Networks with Stochastic Depth</a> (2016)</dd>
+<dt>Rules</dt><dd>Training only; must be off at inference.</dd></dl></div>
+
+<div class="idea"><h4>Adaptive halting (ACT, PonderNet) <span class="pill blocked">mostly blocked</span></h4><dl>
+<dt>Idea</dt><dd>Let the model decide when to stop iterating.</dd>
+<dt>Why not</dt><dd>The staff runner always runs exactly K steps, and the model must not act differently on the last step (handout line 411). A soft per-pixel "how much to update" gate is the usable variant, and the similar gate arm already failed.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/1603.08983">Adaptive Computation Time</a> (2016); <a href="https://arxiv.org/abs/2107.05407">PonderNet</a> (2021)</dd></dl></div>
+</div></details>
+
+<h3 id="r-opt">10.2 Optimiser and schedule checks</h3>
+<details><summary>Optimiser <span class="pill untried">never ablated</span></summary><div class="body">
+<p>Current settings: AdamW, learning rate 3e-4, weight decay 0.05, 500 warm-up steps, cosine decay, EMA 0.999, gradient clipping 1.0, batch 8. None of these was ever varied on its own. Only training length was tested.</p>
+<ul>
+<li><b>Schedule first.</b> The 60-epoch gain is already there at epoch 30 of the 60-epoch cosine. That points to the learning-rate position in the schedule, not the number of epochs. The schedule test (Philipp) checks this: about 3 GPU-h.</li>
+<li><b>Learning-rate range test</b>: short runs from 1e-4 to 2e-3, about 0.3 GPU-h.</li>
+<li><b>EMA decay</b> 0.999 vs 0.9995: cheap if one run saves both averages.</li>
+<li><b>Weight decay</b> 0.01 / 0.05 / 0.1; <b>batch</b> 8 vs 16 with gradient accumulation.</li>
+<li>Other optimisers such as <a href="https://arxiv.org/abs/2302.06675">Lion</a> (2023) add a search over a new learning rate. Low priority.</li>
+</ul>
+<p>Code: <code>roadseg/train.py</code> near line 610; all of these are config keys already, so each check is a new arm with no code change. Use 3 seeds.</p>
+</div></details>
+
+<h3 id="r-reg">10.3 Regularisation checks</h3>
+<details><summary>Regularisation <span class="pill untried">partly open</span></summary><div class="body">
+<p>Wave-2 refiners score A about 0.65 to 0.72 on their own training tiles vs 0.51 on dev (seed 11). Whether this is overfitting, a shift between the Train and Val districts, or an optimistic first guess on training tiles has not been measured (KL-004, KL-129). The dev loss rising after epoch 9 (KL-129) is a classic overfitting sign, so regularisation is worth testing.</p>
+<ul>
+<li><span class="pill adopted">adopted</span> weight decay 0.05, feature-grid flips (+0.72, the biggest single gain before RGB), colour, blur and noise on pixels.</li>
+<li><span class="pill failed">failed</span> feature masking, pixel rotations and mirrors, extra copies per tile, 50% stress images.</li>
+<li><span class="pill untried">untried</span> drop-path in the core (10.1); label smoothing (low expected value); CutMix on the feature grid, pasting a block of features and labels from another tile (<a href="https://arxiv.org/abs/1905.04899">CutMix</a>, 2019; note that <a href="https://arxiv.org/abs/2403.10519">Frozen Feature Augmentation</a>, 2024, found mixup hurt on frozen features); augmentations aimed at the stress set; replaying hard examples (empty-first-guess rural tiles, planned for the final run).</li>
+<li><span class="pill tie">open</span> early stopping by the 1-SE rule (section 9.1).</li>
+</ul>
+<p>Run candidates at 30 epochs: augmentation tends to slow early training, which a 10-epoch screen would punish unfairly.</p>
+</div></details>
+
+<h3 id="r-enc">10.4 Encoder tests and improvements</h3>
+<details><summary>Encoder <span class="pill tie">Rocio's track</span></summary><div class="body">
+<p>Tested (D035): a 5-epoch H0 head on a 997-tile shard, 3 seeds. DINOv2 last layer A&nbsp;0.4517; last-4-layer concat 0.4558 (+0.0041, below the noise bar of 0.0120); DINOv3-B/16 at 1024&nbsp;px 0.4438 (worse on all 3 seeds). DINOv2 stays.</p>
+<ul>
+<li><span class="pill untried">untried</span> <b>Multi-layer features in the refiner</b>, not only in H0. Needs a new cache (the last-layer cache alone is about 26&nbsp;GB).</li>
+<li><span class="pill untried">untried</span> <b>DINOv2 with registers</b>, which gives cleaner dense feature maps (<a href="https://arxiv.org/abs/2309.16588">Vision Transformers Need Registers</a>, 2023). Needs a full re-encode.</li>
+<li><span class="pill untried">untried</span> <b>Higher input resolution or sliding windows</b>. We encode at 896&nbsp;px today. Finer tokens would help thin roads; a perfect mask at 16-px token resolution would still score only A&nbsp;0.81.</li>
+<li><span class="pill untried">untried</span> <b>A better first guess H0</b>: grid flips, a clDice-weighted loss, a bigger head, more weight on road pixels. H0 trained with the refiner loss already reaches 0.4798 vs 0.4646. This may be the biggest rural lever, because the loop barely fixes an empty first guess.</li>
+<li><span class="pill blocked">ask staff first</span> <b>Fine-tuning the encoder</b> (<a href="https://arxiv.org/abs/2106.09685">LoRA</a>, last blocks, <a href="https://arxiv.org/abs/2205.08534">ViT-Adapter</a>). The handout says to freeze staff weights. We may submit our own encoder, but nobody has asked whether we may fine-tune it. LoRA parameters would also count toward the 10M budget, and the encoder would run inside training (no cache), so each run costs much more.</li>
+</ul>
+</div></details>
+
+<h3 id="r-arch">10.5 Architecture: spatial convolutions and connection layers</h3>
+<details><summary>Architecture <span class="pill untried">owners to pick</span></summary><div class="body">
+<p>Current core: window-attention transformer over the 64&times;64 token grid with 4 global tokens, MixFFN, a 7&times;7 depthwise local mixer, a 3&times;3 smoother and the RGB stem. Already tried: strip mixers (1&times;15 and 15&times;1, confirmed in wave 1 and used for the midway model), axial attention, more global tokens, deeper or wider cores, several readouts, a gated update. In wave 3, every architecture arm except window-4 attention failed against the controls.</p>
+
+<div class="idea"><h4>Window-4 attention, re-tested on the current recipe <span class="pill untried">cheapest candidate</span></h4><dl>
+<dt>Evidence</dt><dd>+0.45 on k_final and +0.22 on the wave-3 recipe, 3 seeds each, every seed above the controls. Dropped after &minus;0.20 on the RGB base, on one seed only (seed spread about 0.12).</dd>
+<dt>Code</dt><dd>No code change: config <code>"model": {"window": 4}</code>.</dd>
+<dt>Cost</dt><dd>about 7.5 GPU-h for 3 seeds</dd></dl></div>
+
+<div class="idea"><h4>Convolutional recurrent core (ConvGRU) <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Replace the token transformer with a spatial ConvGRU: a recurrent unit whose gates are convolutions, so each pixel's memory is updated from its neighbours.</dd>
+<dt>Why</dt><dd>Roads are thin, local and connected. Convolutions see neighbourhoods directly, and the gate controls how much each step changes.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/2003.12039">RAFT</a> (2020), whose ConvGRU update iterates well over many steps</dd>
+<dt>Code</dt><dd>A new core in <code>cli/submission/v2.py</code>, selected via <code>V2Options</code>; <code>V2Refiner.step</code> in <code>roadseg/v2.py</code>.</dd>
+<dt>Rules</dt><dd>Must stay the one shared core (<code>model.core</code>) and update the state; it must not become a separate decoder.</dd>
+<dt>Cost</dt><dd>about 2.5 GPU-h per seed (unmeasured)</dd></dl></div>
+
+<div class="idea"><h4>Directional and dilated convolutions for thin roads <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Dilated convolutions (several dilation rates in parallel, as in D-LinkNet) or strip pooling along rows and columns, to link road pieces over long distances.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/2003.13328">Strip Pooling</a> (2020); D-LinkNet (Zhou et al., CVPR Workshops 2018)</dd>
+<dt>Code</dt><dd>The <code>local</code> option of <code>V2Block</code> in <code>roadseg/v2.py</code>. Our strip mixer is the closest existing piece, so expect a small gain.</dd></dl></div>
+
+<div class="idea"><h4>Sparse and parallel connections <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Instead of fully connected projections: grouped or depthwise projections; a direct path from the features f into later blocks (DPT-style multi-level injection inside the loop); parallel branches at several scales (1/16, 1/8, 1/4) whose outputs join at later steps.</dd>
+<dt>Refs</dt><dd><a href="https://arxiv.org/abs/1908.07919">HRNet</a> (2019)</dd>
+<dt>Code</dt><dd><code>Block.forward</code> in <code>cli/submission/refiner.py</code>; scale paths in the readout of <code>cli/submission/v2.py</code>.</dd>
+<dt>Rules</dt><dd>Fine while it is one shared core. A separate U-Net decoder is not allowed.</dd></dl></div>
+
+<div class="idea"><h4>A readout without the pinhole pattern <span class="pill untried">untried</span></h4><dl>
+<dt>Idea</dt><dd>Every variant decodes tokens with Linear then PixelShuffle(16), which creates the fixed hole pattern (KL-094). Try a readout with randomised sub-pixel offsets, or a stride-8 token grid (needs a different cache).</dd>
+<dt>Why</dt><dd>It removes an artefact that distorts clDice and Boundary IoU, and makes per-step topology results trustworthy.</dd></dl></div>
+</div></details>
+
+<h3 id="r-post">10.6 Post-processing</h3>
+<details><summary>Post-processing <span class="pill tie">allowed, no lever yet</span></summary><div class="body">
+<p>Tested (D029, <code>scripts/postproc_sweep.py</code>, 20 settings on wave-3 masks): removing small specks is best at +0.01 points (inside noise); every morphological closing lost 0.11 to 0.23 points. We ship raw masks.</p>
+<ul>
+<li><span class="pill untried">next</span> <b>Hole count and A with and without filling, per K, on all 1112 dev tiles</b>. About 20 CPU minutes. This decides whether the holes are a readout artefact or the loop exploiting soft clDice.</li>
+<li><span class="pill untried">untried</span> hole filling plus spur pruning together.</li>
+<li><span class="pill untried">untried</span> edge-aware smoothing guided by the RGB image (<a href="https://arxiv.org/abs/1803.05619">Fast End-to-End Trainable Guided Filter</a>, 2018) or a CRF.</li>
+<li><span class="pill untried">untried</span> skeleton-based gap bridging: join road ends that point at each other across a short gap.</li>
+<li><span class="pill blocked">not allowed</span> test-time augmentation, threshold tuning, ensembles.</li>
+</ul>
+<p>Post-processing cannot invent roads: the 30 worst tiles have empty predictions. It must live in <code>cli/submission/</code>; check with staff whether it applies per step or only to the final mask.</p>
+</div></details>
+
+<h3 id="r-rural">10.7 Rural roads, road connections and smoothing</h3>
+<details><summary>Rural roads and connectivity <span class="pill untried">biggest gap</span></summary><div class="body">
+<p>Rural is where most points are lost (A 0.42 vs 0.575 urban), and the main failure is an <b>empty first guess</b> that the loop does not fix.</p>
+<p><b>Already tried</b>: orientation head (kept in the recipe), connectivity head, direction field, skeleton recall, clDice weight changes, edge loss, noise that erases road squares in the first guess, colour augmentation (helps rural).</p>
+<ul>
+<li><span class="pill untried">untried</span> <b>Better H0 for rural</b> (section 10.4), plus <b>class-balanced sampling</b>: 35% of rural tiles have no road, so oversample road-bearing ones.</li>
+<li><span class="pill untried">untried</span> <b>Hard-example replay</b>: oversample tiles whose first guess is empty, so the loop learns to "start a road from nothing". This targets KL-018 directly.</li>
+<li><span class="pill untried">untried</span> <b>Topology-aware loss</b>: we use soft clDice (<a href="https://arxiv.org/abs/2003.07311">clDice</a>, 2020). Stronger options: a perceptual topology loss (<a href="https://arxiv.org/abs/1712.02190">Beyond the Pixel-Wise Loss for Topology-Aware Delineation</a>, 2017) or Betti matching (<a href="https://arxiv.org/abs/2211.15272">Topologically faithful image segmentation</a>, 2022; heavy on CPU).</li>
+<li><span class="pill untried">untried</span> <b>"Road assignment smoothing"</b>: neighbouring road pixels should agree. Options: the guided filter above, a smoothness or total-variation term on the probability map along predicted road direction, or skeleton gap bridging as post-processing. Graph-based road extraction such as <a href="https://arxiv.org/abs/1802.03680">RoadTracer</a> (2018) does not fit the mask interface.</li>
+<li><span class="pill untried">untried</span> <b>Label check</b> of the worst rural tiles, by looking at our own course images and masks only. Never fetch labels from the public source dataset (section 2.4). Missing labels would cap what any model can score (<a href="https://arxiv.org/abs/2005.13180">Learning to segment from misaligned and partial labels</a>, 2020).</li>
+<li><span class="pill blocked">not allowed</span> per-domain thresholds (threshold is fixed at 0.5).</li>
+</ul>
+<p>Test on the rural, empty-first-guess subset (<code>scripts/strata.py</code>), not only on the overall mean.</p>
+</div></details>
+
+<h3>10.8 A suggested order</h3>
+<p>This is a suggestion from the fact-finding, not a team decision.</p>
+<ol class="steps">
+<li><b>Cheap checks, no training</b>: hole counts with and without filling per K; per-tile dev loss split (KL-129); fold-0 rural per-tile check (KL-128); Tony's stress sweep. These tell us whether the weak K1&rarr;K4 gain is real or an artefact before we spend GPU time.</li>
+<li><b>Wave-5 setup and decisions</b>: the new reference, its control runs (about 15 GPU-h), and the rule for judging loop arms (section 9). Without them no wave-5 arm can be judged.</li>
+<li><b>Stop rule and schedule test</b> (about 3 GPU-h). It may move the score more than any architecture.</li>
+<li><b>Window-4 re-test</b> and <b>loop-training arms</b> at 30 epochs, 3 seeds (about 7.5 GPU-h each): train deeper than test, step history, random start state, state normalisation.</li>
+<li><b>Better H0 and hard-example replay</b> for empty-first-guess rural tiles.</li>
+<li><b>Optimiser micro-checks</b> (learning-rate range, EMA decay), bundled with step 2.</li>
+<li>Lower: ConvGRU core, registers or multi-layer features in the refiner, CutMix. Ask staff before any encoder fine-tuning.</li>
+</ol>
+<div class="note"><strong>The case for looking upstream</strong> Every input to the loop (encoder features, RGB guide) is computed once and is the same at every step; only the guess and the memory change. The best loop-related gain so far came from adding full-resolution RGB detail. Improving what the loop sees (a better first guess, richer features) may move A at K=4 more than tuning the loop itself. About 20 screens of loop mechanics have landed near zero.</div>
+
+<!-- ============================================================ -->
+<h2 id="glossary"><span class="num">11</span>Glossary</h2>
+<div class="tbl"><table>
+<tr><th>Term</th><th>Meaning here</th></tr>
+<tr><td>A, A(K)</td><td>Quality 0.5&middot;IoU + 0.3&middot;clDice + 0.2&middot;Boundary IoU, after K loop steps (0 to 1)</td></tr>
+<tr><td>Logit y</td><td>Unbounded score per pixel; sigmoid(y) is the road probability</td></tr>
+<tr><td>Token</td><td>One vector describing one 16&times;16-pixel patch; a tile has 64&times;64 of them</td></tr>
+<tr><td>Window attention, global tokens</td><td>Attention only among tokens in a small window (8&times;8 here), plus 4 extra tokens that see the whole tile</td></tr>
+<tr><td>Lovász hinge, soft clDice</td><td>Differentiable stand-ins for IoU and clDice, used as training losses</td></tr>
+<tr><td>Arm</td><td>One named experiment: overrides on a reference config, in <code>scripts/screen.py</code></td></tr>
+<tr><td>Screen</td><td>Running many one-change arms with the same seeds and comparing them to controls</td></tr>
+<tr><td>Wave</td><td>One round of screens and decisions (wave 1 to 4 done, wave 5 next)</td></tr>
+<tr><td>Placebo / pooled controls</td><td>Arms that change nothing that matters. With the reference they form a pool of 9 runs that measures noise.</td></tr>
+<tr><td>Dev / holdout</td><td>1112 / 557 tiles from the course Val split. Dev is for tuning; holdout was meant for one final check.</td></tr>
+<tr><td>Fold, CV</td><td>5 groups of tiles, built so neighbouring tiles stay together. Train on 4, score the fifth.</td></tr>
+<tr><td>Val-source tile</td><td>A tile that came from the course Val split (dev or holdout) rather than Train</td></tr>
+<tr><td>H0, y<sub>0</sub>, K=0</td><td>Our first-guess head, its output, and the score of that output before any refinement</td></tr>
+<tr><td>z, state</td><td>The refiner's memory: a bank of tokens carried from step to step</td></tr>
+<tr><td>Cap</td><td>The per-step limit on how much a logit can change (&plusmn;4)</td></tr>
+<tr><td>Prefix consistency</td><td>Steps 0 to 2 of a K=4 run equal a K=2 run exactly</td></tr>
+<tr><td>Grid flip / d4</td><td>Flipping or rotating the 64&times;64 feature grid and the labels together (the 8 symmetries of a square). Training only.</td></tr>
+<tr><td>Enrich</td><td>Random colour, blur and noise on the pixels before encoding, on the fly</td></tr>
+<tr><td>RGB readout</td><td>A small conv stem on the full-resolution image that feeds the refiner's output step</td></tr>
+<tr><td>EMA</td><td>Exponential moving average of the weights (decay 0.999); the checkpoint we evaluate and ship</td></tr>
+<tr><td>Stress</td><td>Copies of the tiles with an artificial shadow, occlusion or blur</td></tr>
+<tr><td>1-SE rule</td><td>Pick the earliest epoch within one standard error of the best one</td></tr>
+<tr><td>Pinholes</td><td>Tiny holes at fixed places inside each 16&times;16 patch (KL-094)</td></tr>
+<tr><td>D0xx, KL-xxx</td><td>An entry in <code>DECISIONS.md</code>, a row in <code>docs/KNOWN_LIMITATIONS.md</code></td></tr>
+<tr><td>G2</td><td>The first-day pipeline check, which must end with <code>G2_OK</code></td></tr>
+<tr><td>kitchen, k_final</td><td>Wave-2 combination of all promising parts; the same minus gate and edge loss</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="sources"><span class="num">12</span>Sources and freshness</h2>
+<div class="tbl"><table>
+<tr><th>Question</th><th>Most current source</th></tr>
+<tr><td>Who does what now</td><td><code>docs/TEAM_TODO.md</code> (9 Nov)</td></tr>
+<tr><td>Why a choice was made</td><td><code>DECISIONS.md</code> (D001 to D035)</td></tr>
+<tr><td>Known weaknesses</td><td><code>docs/KNOWN_LIMITATIONS.md</code></td></tr>
+<tr><td>Every idea and its status</td><td><code>docs/IMPROVEMENT_IDEAS.md</code></td></tr>
+<tr><td>Wave-4 results and wave close</td><td><code>docs/superpowers/plans/2026-11-02-wave4.md</code></td></tr>
+<tr><td>Screen verdict tables (generated)</td><td><code>docs/SCREEN_RESULTS.md</code></td></tr>
+<tr><td>Numbers for the report (generated)</td><td><code>docs/RESULTS_TABLES.md</code>, <code>docs/REPORT_FACTS.md</code></td></tr>
+<tr><td>What staff answered</td><td><code>docs/STAFF_ANSWERS.md</code></td></tr>
+<tr><td>Course rules</td><td><code>handout/project_a.pdf</code></td></tr>
+</table></div>
+<p><code>docs/GETTING_STARTED.md</code> is a snapshot from 18 Oct. Its first-day steps still work, but some statements are out of date: the branch name, "no step counters", and results marked "not yet evaluated". This handbook replaces it for orientation. Run numbers were re-read from <code>$TEAM/runs/*/report.json</code>, <code>epoch_log.json</code> and <code>cv5_*.json</code> on 10 Nov.</p>
+
+<footer>Road Refiner Team Handbook &middot; EC523 Project A &middot; state of 10 Nov 2026, commit <code>cbb2880</code>. Update it when a wave closes.</footer>
+</main>
+</div>
+</body>
+</html>
