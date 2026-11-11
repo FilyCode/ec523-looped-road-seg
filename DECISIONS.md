@@ -752,3 +752,27 @@ against it is the same shape as D021).
 the hypothesis directly rather than through a diluted aggregate.
 **Revisit**: if a loop arm passes on G but loses more than 0.25 on stress K=4, or if the hole-filled G
 disagrees in sign with the raw G for a passing arm.
+
+## D040 — Final run stops at epoch 33 of a 60-epoch cosine (paired 1-SE rule) (2026-11-11)
+
+**Decision (owner, 2026-11-11)**: the final all-data model trains the current recipe with a 60-epoch cosine
+schedule and stops after epoch 33 (arm pattern `w4_rgb_enrich_color_e60s33`), the epoch chosen by the paired
+one-standard-error rule in `scripts/cv_epoch.py` on the 5-fold cross-validation (`$TEAM/runs/cv5_stop_epoch.json`).
+Closes KL-127.
+
+**Why**: the schedule test (owner 2026-11-11; seed 11; per-epoch dev A at K=4 from `epoch_log.json`) asked
+whether the 60-epoch gain is only the learning-rate position (anomaly F2). Both plans peak near the middle of
+their cosine and then decline on dev: 30-epoch plan stopped at 15: peak 0.5241, score 52.013
+(`v2s_w4_rgb_enrich_color_e30s15_s11`, job 8575435.1); stopped at 22: peak 0.5245 at epoch 16, best-epoch score
+52.026 (`_e30s22_s11`, job 8575435.2); the full 30-epoch run scores 51.693. The 60-epoch plan peaks higher, 0.5327
+at epoch 33, best-epoch score 52.634, 51.828 at epoch 60 (`v2s_w4_rgb_enrich_color_e60_s11`). So the longer plan
+gains beyond LR position, and its dev peak coincides with the paired-rule epoch 33. The textbook rule picks 28
+(dev 0.5312 on this seed).
+
+**Alternatives**: textbook unpaired 1-SE rule, epoch 28 (ESL 7.10; more conservative, 0.0015 lower on the seed-11
+dev curve); two more 60-epoch dev seeds before deciding (about 10 GPU-h; rejected: CV already picks 33 on 5 folds).
+**Best practice**: choose the stopping point by cross-validation and a one-SE rule (Hastie, Tibshirani, Friedman,
+ESL 7.10); the paired variant uses the per-fold differences, which removes the fold-difficulty variance the
+folds share. The report states the variant.
+**Revisit**: if the final recipe changes (a wave-5 arm is adopted), re-run the CV stop-epoch selection for it; if
+dev seeds 12/13 of a 60-epoch run peak more than 5 epochs away from 33.
