@@ -321,6 +321,21 @@ def build_wave4(ref):
         "w4_rgb_enrich_color_e60": ("diagnostic", one({"v2": {"rgb_readout": True},
                                                        "enrich": {**W4_ENRICH, "d4": False},
                                                        "epochs": 60, "val_every": 1})),
+        # owner 2026-11-11: window-4 attention re-tested on the current recipe (+0.446 on k_final and +0.223
+        # on w3_gridd4, 3 seeds each; dropped after one seed on the plain RGB base). Kind "addition" like the
+        # other architecture arms (w4_rgb_window4), 30 epochs, no val_every.
+        "w4_rgb_enrich_color_window4": ("addition", one({"v2": {"rgb_readout": True},
+                                                         "enrich": {**W4_ENRICH, "d4": False},
+                                                         "model": {"window": 4}})),
+        # owner 2026-11-11 (anomaly finding F2): is the 60-epoch gain the learning-rate position in the cosine
+        # rather than the epoch count? The 30-epoch cosine stopped after epoch 15 / 22 (cosine position 0.50 /
+        # 0.73, the position of epoch 30 / 44 of the 60-epoch run) has the epoch count of the 30-epoch recipe
+        # at an unfinished LR. Dev validation every epoch as the e60 arms. Kind "diagnostic": no verdict.
+        **{f"w4_rgb_enrich_color_e30s{stop}": ("diagnostic", one({"v2": {"rgb_readout": True},
+                                                                  "enrich": {**W4_ENRICH, "d4": False},
+                                                                  "epochs": 30, "stop_epoch": stop,
+                                                                  "val_every": 1}))
+           for stop in (15, 22)},
         # owner 2026-11-07: the CV epoch choice for the final all-data model. Each CV round trains the
         # 60-epoch cosine but stops after epoch 45 (stop_epoch) and validates its held-out fold after every
         # epoch (train_refiner.dev_validator); the final model runs the same schedule, stopped at the chosen
