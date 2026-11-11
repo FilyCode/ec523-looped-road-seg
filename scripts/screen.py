@@ -414,6 +414,9 @@ def build_wave5e(ref):
         # Loop arm: stay-put anchor on GT-empty tiles at every step, with K ~ U{1..8} and weight 1/K on every
         # step (random_k), so steps 5-8 are supervised when drawn
         "w5e_stay_k8": ("short_addition", short({**W5E_K8, "stay_w": 1.0})),
+        # Control for w5e_stay_k8: the same K ~ U{1..8} schedule without the anchor, so the anchor's effect is
+        # w5e_stay_k8 - w5e_k8 (the schedule alone moves step weight away from step 4)
+        "w5e_k8": ("short_addition", short(W5E_K8)),
         # Not a loop arm: clDice per image instead of batch-pooled (an empty tile keeps its own gradient)
         "w5e_cldice_img": ("short_addition", short({"cldice_per_image": True})),
     }

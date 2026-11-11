@@ -252,6 +252,7 @@ ARMS = {
     "w5e_wipe30": ("short_addition", {"y0_noise"}),
     "w5e_wipe30_negtopk": ("short_addition", {"y0_noise", "neg_topk"}),
     "w5e_stay_k8": ("short_addition", {"stay_w", "random_k", "p_k6", "grad_accum"}),
+    "w5e_k8": ("short_addition", {"random_k", "p_k6", "grad_accum"}),
     "w5e_cldice_img": ("short_addition", {"cldice_per_image"}),
 }
 
