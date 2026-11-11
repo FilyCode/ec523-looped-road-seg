@@ -863,8 +863,16 @@ D035/D036, this is an exploratory track and D026's cheap-first discipline exists
 spending ~1.8 GPU-h per seed on candidates that are not worse); combining all three changes up front
 (rejected — same D018/D021 discipline of testing one change at a time before any combination).
 
-Predictions (3-seed mean A at K4, dev, each candidate vs the w5s_ref/placebo pooled short-control mean),
-written before any w5s_* job runs:
+Predictions (3-seed mean of the aggregate `score` field at K4, dev -- the ~0-100 scale `cli/score.py:combine`
+reports, `score = 100 x (0.2.A1 + 0.2.A2 + 0.4.A4 + 0.2.A_stress4)`, the SAME scale as D021's C = 51.272 and
+the same scale the "- 0.25" / "- 0.50" margins below are calibrated to -- NOT the 0-1 per-K `quality` field
+that P3 and the gt_injection diagnostic use. The two are easy to conflate since both get called "A" in prose;
+stated explicitly here because a 0.25 shift means something very different on each scale), each candidate vs
+the w5s_ref/placebo pooled short-control mean, written before any w5s_* job runs:
+
+**Pooled 10-epoch short-control stats (computed from the 9 existing runs, `v2s_w5s_{ref,placebo_draw,
+placebo_param}_s1{1,2,3}/eval_dev/report.json`, trained and evaluated before this amendment):**
+C_10ep = 50.6399, sd = 0.161, n = 9 (scores 50.744/50.938/50.363, 50.518/50.648/50.545, 50.715/50.617/50.670).
 
 | Candidate | Predicted Δ vs short controls | Range | Verdict predicted | Rationale |
 |---|---|---|---|---|
@@ -874,6 +882,36 @@ written before any w5s_* job runs:
 
 Why predict at all for a screen this short: D009 gates evaluation on a written prediction, not on
 confidence that it is right.
+
+**A second, separate prediction for delta_gate specifically, on P3 (the gt_injection decay, 0-1 `quality`
+scale) -- the aggregate-score prediction above cannot tell you whether delta_gate's actual mechanism (keep
+the previous answer by default, change must be learned) worked, since the aggregate score mixes P3-type
+tiles with everything else and 10 epochs is short enough that a real mechanism fix could still be lost in
+the noise of the former. Phrased as a difference so it does not depend on a baseline number that does not
+exist yet (no P3/gt_injection run has ever used the w4_rgb base or the 10-epoch short-control checkpoints --
+the existing 0.70/0.635 numbers are from an older pre-RGB base, `gt_injection_v2s_{k_nogate,k_noedge}_s11.json`):**
+
+w5s_deltagate's K4 quality under `gt_injection --inject-at 1 --lambdas 1.0` (ground truth injected at step 1,
+scored at K4) minus the matching 10-epoch short-control checkpoints' own K4 value under the same injection:
+predicted **+0.08**, range **−0.05 to +0.25**, verdict "a detectable effect on the targeted mechanism, even
+if the aggregate score above does not clear the removable bar." Rationale: delta_gate's default is to keep
+the previous answer, so a perfect y0 should be *actively protected* rather than merely not actively
+corrupted -- if the gate learns anything at all in 10 epochs, P3-type tiles are the ones it has the most
+direct, unambiguous signal to learn from (the injected y is already correct, so "keep it" is always the
+right move at every subsequent step), which is a much easier credit-assignment problem than the general
+K4 score. Wide range because there is no precedent for this exact probe on this mechanism.
+
+A4−A1 computed on Train (not just dev) and the per-step `correct_to_wrong`/`wrong_to_correct` transition
+counts are read as **diagnostic context, not predictions**: they explain why the loop is flat today, so
+the P3 and aggregate-score results above can be read correctly, but neither is itself a pass/fail test.
+Measured on: the existing `w4_rgb_s11` checkpoint (context only -- it is a 30-epoch run, not comparable
+epoch-for-epoch to a 10-epoch candidate) and on the w5s_ref/placebo 10-epoch control checkpoints (the
+actual matching comparison for w5s_deltagate, once trained). The feedback-ablation diagnostic (feed y0
+every step) is **not** run fresh here: control 2c (`refiner_v1_nofb_s11`) already exists as a properly
+*trained* no-feedback run (an eval-only `--ablation no-mask-feedback` flag on an existing checkpoint is
+explicitly confounded per DECISIONS.md's own 2c entry -- a model trained with feedback, evaluated off its
+training path); 2c's existing, older-base result is cited as directional context, and a clean retrain on
+the current base is deferred unless w5s_deltagate's result is ambiguous enough to need it.
 
 ## D038 — one reference refiner on clDice-mix H0, pinned before the run (2026-11-09)
 
