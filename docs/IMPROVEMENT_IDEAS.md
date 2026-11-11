@@ -57,14 +57,26 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   Planned: leak size N1 (job 8397714 pending), then regenerate the training first guess (KL-005).
 - Considering: more balanced Train/Val split, k-fold over all labelled data, clustering of tiles for balanced
   folds, fine-tuning after training. Gated on staff for moves between Train and Val (wave-4 plan "Gated on staff").
-- Considering (owner 2026-11-02, idea only): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
+- Tested in wave 4 (plan Results, 2026-11-07/08): several changed copies of each tile per epoch. Two copies
+  (original + one changed copy; seed 11, 10 epochs, grid flips off): pixel mirror, pixel rotation, colour, or
+  combinations were within one-seed noise of a plain duplicate; a feature-grid-mirrored copy beat the plain
+  duplicate on 3 seeds (+0.61, SE 0.16), but that control had no geometry at all. On the recipe (30 epochs, two
+  copies) and with four mixed copies (15 epochs) neither beat one copy with grid flips at matched steps (seed 11).
+  Status: not shown better; not in the recipe. Research behind it (Hoffer 2020 batch augmentation, Fort 2021,
+  TrivialAugment, AugMix): `.superpowers/findings/2026-11-06/ec523-multi-augmentation.md`. Untested from that
+  research: one random op per view (TrivialAugment) and a consistency loss (AugMix), both aimed at the stress test.
+  Owner spec 2026-11-06 for a final multi-view run (up to 10 views, >= 1 original, >= 2 geometry views, hard-example
+  replay) is on hold with the final model (owner 2026-11-09). Code: config `copies` (roadseg/enrich.py,
+  roadseg/train.py; list form per copy). Multi-GPU training: dropped (handout "No multi-GPU ... advantage in the
+  main track"; owner 2026-11-06).
+- Planned for the final training (owner 2026-11-06; was an idea 2026-11-02): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
 - Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
 - Planned (T7, W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter,
   after the region folds.
-- Planned (T8, W3): encoder A/B on a ~900-tile shard: DINOv2 last-4-layers, DINOv3-B/16 at 1024 px, optional
-  DINOv3-L (TA: own encoder allowed if handed in or downloadable, 48 GB GPU; DINOv3 licence acceptance needed).
+- Tested (T8, Rocio, 2026-11-08, D035): encoder A/B on a ~900-tile shard, 3 seeds: DINOv2 last layer 0.4517,
+  last-4-layers 0.4558 (+0.0041, under the bar), DINOv3-B/16 @1024 0.4438 (worse on 3/3 seeds). No switch.
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 

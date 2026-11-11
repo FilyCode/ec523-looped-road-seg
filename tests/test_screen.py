@@ -576,7 +576,12 @@ def test_wave4_arms_are_the_reference_with_one_change():
         "w4_rgb_enrich_color": "addition", "w4_rgb_enrich_color_stepcount": "addition",
         "w4_rgb_placebo_draw": "rgb_placebo",
         "w4_rgb_placebo_param": "rgb_placebo",
-        "w4_rgb_e60": "diagnostic", "w4_rgb_enrich_color_e60": "diagnostic"}  # T9, owner 2026-11-06
+        "w4_rgb_e60": "diagnostic", "w4_rgb_enrich_color_e60": "diagnostic",  # T9, owner 2026-11-06
+        "w4_rgb_enrich_color_e60s45": "diagnostic",  # CV epoch choice, owner 2026-11-07
+        "w4_rgb_enrich_color_e60s33": "diagnostic",  # final all-data model, owner 2026-11-09
+        "x2r_dup": "diagnostic", "x2r_gridmirror": "diagnostic",  # two copies on the real recipe
+        "x4r_combo": "diagnostic",  # four copies, 15 epochs
+        **{f"x2_{name}": "diagnostic" for name, _, _ in screen.X2_ARMS}}  # two copies, owner 2026-11-06
 
 
 def test_wave4_short_controls_differ_from_full_only_in_epochs():
@@ -592,7 +597,7 @@ def test_wave4_configs_and_manifest(tmp_path, capsys):
     assert screen.main(["list-arms", "--wave", "4"]) == 0
     assert capsys.readouterr().out.split() == list(screen.WAVE4)
     paths = screen.make_configs(tmp_path, arms=list(screen.WAVE4))
-    assert len(paths) == len(screen.WAVE4) == 24
+    assert len(paths) == len(screen.WAVE4) == 36
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(screen.WAVE4))
     assert len(rows) == 3 * len(screen.WAVE4)
 
@@ -671,6 +676,23 @@ def test_wave4_mirror_arms_put_pixel_mirrors_before_the_encoder():
     screen.make_config("w4s_enrich_mirror_grid")
 
 
+def test_x2_arms_add_one_copy_to_the_short_base_without_grid_flip():
+    ref = screen.WAVE3[screen.W4_REF]
+    want = {"dup": ("none", False), "color": ("none", True), "mirror": ("mirror", False),
+            "rotate": ("rotate", False), "mirror_color": ("mirror", True), "rotate_color": ("rotate", True),
+            "gridmirror": ("grid_mirror", False)}
+    for name, (geometry, colour) in want.items():
+        cfg = screen.make_config(f"x2_{name}")
+        assert screen.KINDS4[f"x2_{name}"] == "diagnostic"
+        assert cfg["copies"] == {"n": 2, "geometry": geometry, "colour": colour}
+        assert cfg["enrich"] == {**screen.W4_ENRICH, "d4": False} and cfg["epochs"] == 10
+        assert "grid_flip" not in cfg
+        over = screen.WAVE4[f"x2_{name}"]
+        rest = {k: v for k, v in over.items() if k not in ("enrich", "copies", "epochs")}
+        assert rest == {k: v for k, v in ref.items() if k != "grid_flip"}
+    assert {a for a in screen.WAVE4 if a.startswith("x2_")} == {f"x2_{n}" for n in want}
+
+
 def test_wave4_rgb_combination_arms_carry_the_intended_options():
     ref = screen.WAVE3[screen.W4_REF]
     # the base lacks both changes
@@ -683,3 +705,25 @@ def test_wave4_rgb_combination_arms_carry_the_intended_options():
         assert bool(cfg["v2"].get("step_count")) is steps
         assert (cfg["model"].get("window") == 4) is window4
         assert cfg["grid_flip"] == ref["grid_flip"]
+
+
+def test_x2r_arms_double_the_real_recipe_with_a_colour_copy_and_validate_every_epoch():
+    base = screen.WAVE4["w4_rgb_enrich_color"]
+    for arm, geometry in (("x2r_dup", "none"), ("x2r_gridmirror", "grid_mirror")):
+        cfg = screen.make_config(arm)  # make_config runs train.check_signals
+        assert screen.KINDS4[arm] == "diagnostic"
+        assert cfg["copies"] == {"n": 2, "geometry": geometry, "colour": True}
+        assert cfg["val_every"] == 1 and cfg["epochs"] == 30
+        assert "grid_flip" not in cfg and "grid_flip" in base
+        rest = {k: v for k, v in screen.WAVE4[arm].items() if k not in ("copies", "val_every", "grid_flip")}
+        assert rest == {k: v for k, v in base.items() if k != "grid_flip"}
+
+
+def test_x4r_combo_is_x2r_gridmirror_with_four_listed_copies_and_15_epochs():
+    cfg = screen.make_config("x4r_combo")  # make_config runs train.check_signals
+    assert screen.KINDS4["x4r_combo"] == "diagnostic"
+    assert cfg["copies"] == {"n": 4, "geometry": ["grid_mirror", "rotate", "mirror"], "colour": [True] * 3}
+    assert cfg["epochs"] == 15
+    differing = {k for k in {**screen.WAVE4["x2r_gridmirror"], **screen.WAVE4["x4r_combo"]}
+                 if screen.WAVE4["x2r_gridmirror"].get(k) != screen.WAVE4["x4r_combo"].get(k)}
+    assert differing == {"copies", "epochs"}

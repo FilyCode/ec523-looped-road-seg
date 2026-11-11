@@ -227,3 +227,61 @@ def test_prep_eval_cli_takes_the_eval_name(tmp_path, capsys):
     (tmp_path / "eval_cv" / "report.json").write_text(json.dumps({"score": 1.0}))
     assert screen.main(["prep-eval", "--eval-name", "eval_cv", str(tmp_path)]) == 0
     assert capsys.readouterr().out.strip() == "skip"
+
+
+# --- per-epoch validation of a CV round (train_refiner.dev_validator, config val_every) --------------------
+def _validator(tr, cfg, tiles):
+    from submission.model import build_refiner
+    return tr.dev_validator({"cldice_iters": 3, "loss_weights": [1.0, 1.0, 0.5], **cfg},
+                            lambda: build_refiner(8), tiles, None, device="cpu")
+
+
+def _head_tensors(module):
+    return {f"head.{n}": v for n, v in module.state_dict().items()}
+
+
+@pytest.mark.parametrize("k", [0, 3])
+def test_cv_round_validator_scores_the_eval_cv_tiles_with_the_eval_cv_head(tr, heads, tiles, k):
+    v = _validator(tr, {"fold_scheme": "cv5_v1", "cv_round": k, "val_every": 1}, tiles)
+    got = [data.tile_id(t) for t in v.tiles]
+    assert len(got) == len(set(got)) > 800
+    assert set(got) == {r["id"] for r in screen.cv_fold_rows(k, tiles)}  # the round-k eval manifest
+    assert {t.split for t in v.tiles} == {"train", "dev", "holdout"}
+    assert not set(got) & {data.tile_id(t) for t in tr.training_tiles(screen.make_cv_config("w4_rgb", k),
+                                                                       tiles)}
+    # the head of the eval baseline screen_run.qsub builds for this round (encoder + head x{k})
+    base = load_file(str(screen.build_cv_baseline(k, heads / "b.safetensors", load_encoder=_vit)))
+    want = {n: t for n, t in base.items() if n.startswith("head.")}
+    have = _head_tensors(v.head)
+    assert have.keys() == want.keys() and all(torch.equal(have[n], want[n]) for n in want)
+    other = load_file(str(ae.h0_file(data.cv_head_tag("cv5_v1", ((k + 1) % 5,)))))
+    assert not all(torch.equal(have[n], other[n]) for n in want)  # the fixture's heads differ
+
+
+def test_cv_final_round_with_val_every_is_refused(tr, tiles):
+    with pytest.raises(ValueError, match="cv_round is 'final'.*no tile is held out"):
+        _validator(tr, {"fold_scheme": "cv5_v1", "cv_round": "final", "val_every": 1}, tiles)
+    assert _validator(tr, {"fold_scheme": "cv5_v1", "cv_round": "final"}, tiles) is None
+
+
+def test_two_fold_validator_keeps_every_dev_tile_and_the_baseline_head(tr, heads, tiles, monkeypatch):
+    torch.manual_seed(7)
+    h = dinov2.H0Head(8)
+    save_file({**_head_tensors(h), "vit.weight": torch.zeros(2)}, str(heads / "baseline.safetensors"))
+    monkeypatch.setattr(ae, "BASELINE_FILE", heads / "baseline.safetensors")
+    v = _validator(tr, {"val_every": 1}, tiles)
+    assert [data.tile_id(t) for t in v.tiles] == [data.tile_id(t) for t in tiles if t.split == "dev"]
+    assert all(torch.equal(a, b) for a, b in zip(v.head.state_dict().values(), h.state_dict().values(),
+                                                 strict=True))
+
+
+def test_stop_epoch_arm_makes_valid_cv_configs_for_five_rounds(tmp_path, capsys):
+    arm = "w4_rgb_enrich_color_e60s45"
+    assert screen.main(["cv-make-configs", "--out", str(tmp_path), "--arms", arm,
+                        "--rounds", "0,1,2,3,4"]) == 0
+    assert len(capsys.readouterr().out.split()) == 5
+    for k in range(5):
+        cfg = json.loads((tmp_path / f"cv5_{arm}_r{k}.json").read_text())
+        assert (cfg["cv_round"], cfg["fold_scheme"]) == (k, "cv5_v1")
+        assert (cfg["epochs"], cfg["stop_epoch"], cfg["val_every"]) == (60, 45, 1)
+    assert len(screen.cv_manifest_rows(tmp_path, [arm], [0, 1, 2, 3, 4])) == 5
