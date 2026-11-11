@@ -254,6 +254,8 @@ ARMS = {
     "w5e_stay_k8": ("short_addition", {"stay_w", "random_k", "p_k6", "grad_accum"}),
     "w5e_k8": ("short_addition", {"random_k", "p_k6", "grad_accum"}),
     "w5e_cldice_img": ("short_addition", {"cldice_per_image"}),
+    "w5b_empty40": ("short_addition", {"empty_sampler"}),  # road blanking (tests/test_w5b_blank.py)
+    "w5b_mosaic": ("short_addition", {"blank"}),
 }
 
 

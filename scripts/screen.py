@@ -391,11 +391,16 @@ W5E_WIPE_ROAD = 0.3
 # random_k kmax 8 as Rocio's w5s_randk8 (origin/feat/refiner-rrquiroz): grad_accum 2 because a K=8 draw
 # measured 39.3 GiB at grad_accum 1 on the w4_rgb base (smoke 8541124)
 W5E_K8 = {"random_k": {"kmax": 8}, "p_k6": 0.0, "grad_accum": 2}
+# wave 5b road blanking (owner 2026-11-11; investigator findings w5b-blanking; roadseg/blank.py): the same
+# controls. w5b_empty40_wipe30 waits on w5e_wipe30's result and is not an arm yet.
+W5B_EMPTY_SHARE = 0.40
+W5B_MOSAIC = {"mode": "mosaic", "p": 0.3, "types": [0.6, 0.2, 0.2], "cell": 512}
 
 
 def build_wave5e(ref):
     """(arms, kinds) of the wave-5 empty-tile screen for reference arm `ref` (a wave-4 arm): each arm is that
-    recipe with one change (w5e_wipe30_negtopk: two), 10-epoch short screen."""
+    recipe with one change (w5e_wipe30_negtopk: two), 10-epoch short screen. The w5b_* road-blanking arms
+    share its controls."""
     short = lambda change: _merge(WAVE4[ref], {**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
     y0n = WAVE4[ref]["y0_noise"]
     arms = {
@@ -419,6 +424,12 @@ def build_wave5e(ref):
         "w5e_k8": ("short_addition", short(W5E_K8)),
         # Not a loop arm: clDice per image instead of batch-pooled (an empty tile keeps its own gradient)
         "w5e_cldice_img": ("short_addition", short({"cldice_per_image": True})),
+        # Not a loop arm (D039: judged on the total score): GT-empty tiles drawn at share 0.40 instead of the
+        # natural ~0.25, steps per epoch unchanged (blank.EmptySampler)
+        "w5b_empty40": ("short_addition", short({"empty_sampler": {"share": W5B_EMPTY_SHARE}})),
+        # Not a loop arm (D039): 30% of items are 2 x 2 mosaics of 512-px same-fold windows built before
+        # encoding, kinds E/F/M = 0.6/0.2/0.2 (four road-free / three road-free + one faint-road / random)
+        "w5b_mosaic": ("short_addition", short({"blank": W5B_MOSAIC})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

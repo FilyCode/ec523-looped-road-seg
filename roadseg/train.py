@@ -15,7 +15,7 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 from submission.v2 import tokens_of, with_rgb
 
-from roadseg import cache, data, enrich, signals
+from roadseg import blank, cache, data, enrich, signals
 from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
 from roadseg.losses import masked_bce, neg_topk_loss, stay_put_loss, step_loss, targets
@@ -48,6 +48,9 @@ CONFIG_KEYS = frozenset({
     "neg_topk",  # {"lam", optional "frac"}: lam * losses.neg_topk_loss per weighted step, times w_i
     "stay_w",  # float: stay_w * losses.stay_put_loss(y_i, y0) per weighted step, times w_i
     "cldice_per_image",  # bool: soft_cldice per image, then the batch mean (every step_loss of the unroll)
+    # wave 5b road blanking (each absent = the behaviour before, bit for bit; roadseg/blank.py)
+    "empty_sampler",  # {"share"}: blank.EmptySampler draws GT-empty tiles at that share instead of shuffling
+    "blank",  # {"mode", "p", "types", "cell"}: TileSet makes 2 x 2 mosaic items (blank.Mosaic; needs enrich)
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -69,11 +72,13 @@ SIGNAL_SUBKEYS = {
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
     "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
-    "neg_topk": frozenset({"lam", "frac"}),
+    "neg_topk": frozenset({"lam", "frac"}), "empty_sampler": frozenset({"share"}),
+    "blank": frozenset({"mode", "p", "types", "cell"}),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
-                    "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"}}
+                    "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
+                    "empty_sampler": {"share"}, "blank": {"mode", "p", "types", "cell"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
 # on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
 # no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
@@ -167,6 +172,7 @@ def check_signals(config):
                              "or 'mirrors' (with d4 True or absent enrich already applies a random d4 "
                              "element before encoding)")
         enrich.check(config["enrich"])
+    blank.check(config)
 
 
 def needs_rgb(config):
@@ -194,7 +200,12 @@ class TileSet(torch.utils.data.Dataset):
     string. A copy with geometry "grid_mirror": the RGB is not moved, the labels are; when any copy is
     grid_mirror every item gets one more, last element, the signals.DIHEDRAL id t (0 for copy 0 and for
     copies of another kind); fit moves that sample's encoded features by it
-    (dihedral_each)."""
+    (dihedral_each).
+
+    With `blank` set (fit sets a roadseg.blank.Mosaic from config["blank"]; needs enrich, not copies), item i
+    is with the mosaic's probability a composite of same-fold windows (Mosaic.compose, the stress PNGs of the
+    donors when the item's stress draw picks stress) instead of tile i, before the enrich chain; every item
+    gets one more, last element, its kind code (index in blank.KINDS, 0 = the plain tile)."""
 
     def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False,
                  fold_scheme="id64"):
@@ -206,6 +217,7 @@ class TileSet(torch.utils.data.Dataset):
         self.enrich = None  # fit sets it from config["enrich"]; None = cached features
         self.copies = None  # fit sets it from config["copies"]; None = one item per tile
         self.rgb = False  # fit sets it from config v2 rgb_readout
+        self.blank = None  # fit sets a blank.Mosaic from config["blank"]; None = no mosaic items
 
     def __len__(self):
         return len(self.tiles) * (1 if self.copies is None else self.copies["n"])
@@ -219,11 +231,20 @@ class TileSet(torch.utils.data.Dataset):
         t = self.tiles[i]
         rng = random.Random(f"{self.seed}:{self.epoch}:{i}" + (f":copy{c}" if c else ""))
         stress = self.stress_root is not None and rng.random() < self.stress_fraction
-        src = replace(t, image=Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png") if stress else t
-        rgb = None
+        def source(u):  # the stress PNG of tile u when this item's stress draw picked stress
+            return (replace(u, image=Path(self.stress_root) / "images" / f"{data.tile_id(u)}.png") if stress
+                    else u)
+        src, rgb, kind = source(t), None, 0
         if self.enrich is not None:
             t = src
-            rgb, labels = data.load_tile(t)
+            if self.blank is not None:
+                brng = random.Random(f"{self.seed}:{self.epoch}:{i}:blank")
+                kind = self.blank.kind(brng)
+            if kind:  # the composite replaces the tile's pixels and labels; its fold stays tile i's
+                rgb, labels = self.blank.compose(kind, brng, data.fold_of(t, self.fold_scheme),
+                                                 lambda j: data.load_tile(source(self.tiles[j])))
+            else:
+                rgb, labels = data.load_tile(t)
             flip_t = 0  # the d4 element is applied to the labels by enrich.apply
             if self.copies is None:
                 p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
@@ -256,6 +277,8 @@ class TileSet(torch.utils.data.Dataset):
         extra = () if rgb is None else (rgb,)
         if self.copies is not None and enrich.has_grid_mirror(self.copies):  # every item, any copy kind
             extra = (*extra, flip_t)
+        if self.blank is not None:
+            extra = (*extra, kind)
         fold = data.fold_of(t, self.fold_scheme)
         if self.aux:  # from the final labels (any label transform must come before this line)
             return (f, labels, fold, targets_from_labels(labels.numpy(), direction=self.aux_dir), *extra)
@@ -639,7 +662,13 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     config["stop_epoch"] = s: the schedule still spans config["epochs"] (or max_steps), training ends after
     s epochs (s * steps per epoch, capped by max_steps); refiner_ema.safetensors is then the epoch-s EMA, and
     epoch s is validated when val_every is set. A resume continues to the same stop.
-    That checkpoint is selected on dev, so its dev score is optimistic; it is for choosing the epoch count."""
+    That checkpoint is selected on dev, so its dev score is optimistic; it is for choosing the epoch count.
+
+    config["empty_sampler"] / config["blank"] (roadseg/blank.py; need a dataset with `tiles`, TileSet): the
+    per-tile road counts are read once from the masks (blank.road_blocks); empty_sampler then orders the
+    loader (blank.EmptySampler), blank sets TileSet.blank (donors: the dataset's own tiles, same fold). Every
+    epoch prints EMPTY_SHARE: items trained on, those without a GT road pixel and their share, and with blank
+    the item count per mosaic kind (blank.KINDS)."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
@@ -681,8 +710,21 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             raise ValueError("config v2 rgb_readout needs a dataset with an `rgb` attribute (TileSet) that "
                              "yields the RGB tile")
         train_set.rgb = True
-    loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
-                                         num_workers=loader_workers(), drop_last=True, generator=gen)
+    sampler = None
+    if config.get("empty_sampler") is not None or config.get("blank") is not None:
+        if not getattr(train_set, "tiles", None):
+            raise ValueError("config empty_sampler / blank need a dataset with `tiles` (TileSet): the "
+                             "per-tile road counts are read from their masks")
+        blocks = blank.road_blocks(train_set.tiles)
+        if config.get("blank") is not None:
+            train_set.blank = blank.Mosaic(config["blank"], blocks,
+                                           [data.fold_of(t, train_set.fold_scheme) for t in train_set.tiles])
+        if config.get("empty_sampler") is not None:
+            sampler = blank.EmptySampler(train_set, blank.gt_empty(blocks), config["empty_sampler"]["share"],
+                                         config["seed"], gen)
+    loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=sampler is None,
+                                         sampler=sampler, num_workers=loader_workers(), drop_last=True,
+                                         generator=gen)
     if len(loader) == 0:
         raise ValueError(f"No full batch: {len(train_set)} tiles < batch_size={config['batch_size']} "
                          "with drop_last=True")
@@ -718,8 +760,13 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     t0 = time.time()
     while step < end_step:
         loss, ep_loss, ep_steps, y0_stats = None, 0.0, 0, {}
+        n_items, n_empty_gt, kinds = 0, 0, torch.zeros(len(blank.KINDS), dtype=torch.long)
         for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
+            n_items += lab.shape[0]
+            n_empty_gt = n_empty_gt + (~(lab == blank.ROAD).flatten(1).any(1)).sum()  # device sum, no sync
+            if config.get("blank") is not None:  # TileSet's last element with blank: the item kind code
+                kinds += torch.bincount(torch.as_tensor(rest.pop()), minlength=len(blank.KINDS))
             rgb = rest.pop().to(device).float() if needs_rgb(config) and encode is None else None
             if encode is not None:  # enrich: f is the augmented RGB batch
                 rgb = f if needs_rgb(config) else None
@@ -759,6 +806,11 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             print(f"Y0_EMPTY epoch={train_set.epoch} tiles={int(y0_stats['tiles'])} y0_empty={n_empty} "
                   f"y0_empty_gt_road={n_road} p_road_given_empty="
                   f"{n_road / n_empty if n_empty else float('nan'):.4f}", flush=True)
+        if n_items:  # the realised share of items without GT road (empty_sampler / blank move it)
+            by_kind = (" " + " ".join(f"{k}={int(n)}" for k, n in zip(blank.KINDS, kinds, strict=True))
+                       if config.get("blank") is not None else "")
+            print(f"EMPTY_SHARE epoch={train_set.epoch} items={n_items} gt_empty={int(n_empty_gt)} "
+                  f"share={int(n_empty_gt) / n_items:.4f}{by_kind}", flush=True)
         if every is not None and (train_set.epoch % every == 0 or step >= end_step):
             t_val = time.time()
             res = val(ema.state_dict())
