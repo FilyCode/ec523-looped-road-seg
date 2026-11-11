@@ -400,6 +400,12 @@ W5B_MOSAIC = {"mode": "mosaic", "p": 0.3, "types": [0.6, 0.2, 0.2], "cell": 512}
 W5L_LOVASZ_W = [1.0, 0.3, 0.5]
 W5L_LS = 0.02  # BCE-optimal logit at targets 0.01 / 0.99 is +-4.6
 W5L_CEIL = {"lam": 0.01, "c": 6.0}
+# wave 5 SAM / self-distillation (owner 2026-11-11; findings w5r-training-scan-investigator ideas 3 and 6;
+# the w5e controls; roadseg/train.py sam_backward, unroll_loss self_distill). rho 0.05 is Foret et al.'s SAM
+# default, rho 0.5 with adaptive Kwon et al.'s ASAM setting (both unverified for this model).
+W5S_SAM = {"rho": 0.05, "adaptive": False}
+W5S_ASAM = {"rho": 0.5, "adaptive": True}
+W5S_DISTILL = {"lam": 0.5, "steps": [1, 2], "tau": 1.0}
 
 
 def build_wave5e(ref):
@@ -447,6 +453,16 @@ def build_wave5e(ref):
         # w5l_ceil6 is one (a penalty on the steps before the last, D039: judge A4-A1 too).
         "w5l_ls02": ("short_addition", short({"label_smoothing": W5L_LS})),
         "w5l_ceil6": ("short_addition", short({"logit_ceiling": W5L_CEIL})),
+        # Not a loop arm (D039: judged on the total score; every step's loss keeps its form): sharpness-aware
+        # minimisation, two forward/backward passes per step (about 2x step time), one ascent per optimizer
+        # step from the whole batch's gradient
+        "w5s_sam": ("short_addition", short({"sam": W5S_SAM})),
+        # Not a loop arm: ASAM (scale-adaptive ascent, |w|-scaled), otherwise as w5s_sam
+        "w5s_asam": ("short_addition", short({"sam": W5S_ASAM})),
+        # Loop arm (D039: it changes the per-step training of steps 1-2, so A4-A1 per seed is judged too):
+        # steps 1 and 2 also fit the same unroll's detached last-weighted-step logits (KL, tau 1), which pulls
+        # K1/K2 towards K4 and may shrink A4-A1 without any K4 gain
+        "w5s_distill": ("short_addition", short({"self_distill": W5S_DISTILL})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

@@ -6,6 +6,7 @@ import os
 import random
 import time
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,15 @@ from submission.v2 import tokens_of, with_rgb
 from roadseg import blank, cache, data, enrich, signals
 from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
-from roadseg.losses import ceiling_loss, masked_bce, neg_topk_loss, stay_put_loss, step_loss, targets
+from roadseg.losses import (
+    ceiling_loss,
+    distill_loss,
+    masked_bce,
+    neg_topk_loss,
+    stay_put_loss,
+    step_loss,
+    targets,
+)
 
 # Every config key read by fit / unroll_loss / pick_weights / TileSet (via scripts/train_refiner.py).
 # Model keys ("model", "v2", "variant") are read by unrolled.builder, not here.
@@ -55,6 +64,9 @@ CONFIG_KEYS = frozenset({
     "lovasz_last",  # bool: Lovasz weight 0 on every weighted step of the unroll but the last one
     "label_smoothing",  # float eps in [0, 1): BCE targets eps/2 and 1 - eps/2 in every step_loss of training
     "logit_ceiling",  # {"lam", "c"}: lam * ceiling_loss(y_i, c) on every weighted step but the last
+    # wave 5 SAM / self-distillation (each absent = the behaviour before, bit for bit)
+    "sam",  # {"rho", optional "adaptive"}: sharpness-aware step in fit (sam_backward; ASAM when adaptive)
+    "self_distill",  # {"lam", optional "steps", "tau"}: lam * distill_loss(y_i, y_last) for 1-based steps i
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -79,12 +91,13 @@ SIGNAL_SUBKEYS = {
     "neg_topk": frozenset({"lam", "frac"}), "logit_ceiling": frozenset({"lam", "c"}),
     "empty_sampler": frozenset({"share"}),
     "blank": frozenset({"mode", "p", "types", "cell"}),
+    "sam": frozenset({"rho", "adaptive"}), "self_distill": frozenset({"lam", "steps", "tau"}),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
                     "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
-                    "blank": {"mode", "p", "types", "cell"}}
+                    "blank": {"mode", "p", "types", "cell"}, "sam": {"rho"}, "self_distill": {"lam"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
 # on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
 # no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
@@ -131,6 +144,18 @@ def check_signals(config):
         raise ValueError(f"config label_smoothing must be a number in [0, 1), got {ls!r}")
     if not isinstance(config.get("lovasz_last", False), bool):
         raise ValueError(f"config lovasz_last must be a bool, got {config['lovasz_last']!r}")
+    sam = config.get("sam")
+    if sam is not None and (isinstance(sam["rho"], bool) or not isinstance(sam["rho"], (int, float))
+                            or not sam["rho"] >= 0 or not isinstance(sam.get("adaptive", False), bool)):
+        raise ValueError(f"config sam needs a number rho >= 0 (ascent radius) and a bool adaptive (ASAM), "
+                         f"got {sam!r}")
+    sd = config.get("self_distill")
+    if sd is not None:
+        steps = sd.get("steps", [1, 2])
+        if (not sd["lam"] >= 0 or not sd.get("tau", 1.0) > 0 or not isinstance(steps, list) or not steps
+                or any(isinstance(s, bool) or not isinstance(s, int) or s < 1 for s in steps)):
+            raise ValueError(f"config self_distill needs lam >= 0, tau > 0 and steps a non-empty list of "
+                             f"1-based step numbers (ints >= 1), got {sd!r}")
     if not config.get("stay_w", 0) >= 0:
         raise ValueError(f"config stay_w (stay-put anchor weight) must be >= 0, got {config['stay_w']!r}")
     if not isinstance(config.get("cldice_per_image", False), bool):
@@ -415,6 +440,13 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     losses.ceiling_loss(y_i, c) at every weighted step but the last, times w_i like the edge term (part
     "ceiling"; scaled by 1 - alpha under progress; not in L_prog or the fixed-point step).
 
+    Self-distillation (wave 5): config["self_distill"] = {"lam", optional "steps" (1-based, default [1, 2]),
+    "tau" (default 1)} adds lam * losses.distill_loss(y_i, y_last, tau) for each listed step i before the last
+    (`last` as for lovasz_last: the last index with a nonzero weight; listed steps at or after it, or beyond
+    the drawn K, add nothing). The teacher y_last is that step's logits of this same unroll, detached. Not
+    times w_i (part "self_distill"); scaled by 1 - alpha under progress; not in L_prog or the fixed-point
+    step.
+
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
     (no edge / skel-recall term; controller ruling, Task 3 fix round 1). fit does not use this combined
@@ -439,6 +471,9 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         cl_kw["label_smoothing"] = ls
     lovasz_last, ceil = bool(cfg.get("lovasz_last", False)), cfg.get("logit_ceiling")
     last = max((i for i, w in enumerate(weights) if w), default=-1)
+    sd = cfg.get("self_distill")
+    students = {s - 1 for s in sd.get("steps", [1, 2]) if s - 1 < last} if sd is not None else set()
+    outs = {}
     if aux_cfg is not None and aux is None:
         raise ValueError("config aux is set; unroll_loss got aux=None (needs (heads, targets))")
     state, y, total = model.initialize(f, y0), y0, 0.0
@@ -451,6 +486,10 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         if subset is not None and i > 0:
             y_in = signals.answer_subset(y_in, y0, sig_gen, gt=gt, **subset)
         y_prev, (state, y) = y, model.step(f, state, y_in)
+        if i in students:
+            outs[i] = y
+        if students and i == last:
+            y_last = y
         if w:
             lw = (loss_w[0], 0.0, loss_w[2]) if lovasz_last and i != last else loss_w
             term = step_loss(y, gt, valid, iters, lw, **cl_kw)
@@ -486,6 +525,10 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                 _add(parts, "stay", w * st)
                 term = term + st
             total = total + w * term
+    for i in sorted(students):
+        dl = float(sd["lam"]) * distill_loss(outs[i], y_last, valid, float(sd.get("tau", 1.0)))
+        _add(parts, "self_distill", dl)
+        total = total + dl
     fp_w = float(cfg.get("fixed_point_w", 0))
     if fp_w:
         _, y_fp = model.step(f, model.initialize(f, y0), 4 * (2 * gt - 1))
@@ -623,6 +666,44 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     return total, len(weights)
 
 
+def sam_backward(params, rho, adaptive, first, second, gens):
+    """Sharpness-aware gradient (SAM, Foret et al. 2021; ASAM, Kwon et al. 2021 when `adaptive`).
+
+    first(): the batch's forward/backward at the weights w (forward_backward, every grad_accum micro-batch, so
+    p.grad is the step's accumulated gradient g); its return value is returned (the loss at w, what fit logs).
+    Then each of `params` with a grad moves to w + e, e = rho * g / ||g|| (adaptive: e = rho * w^2 * g /
+    || |w| * g ||, norms over all those params together), its grad is cleared, every generator in `gens` is
+    set back to its state before first() and second() runs the same forward/backward at w + e: the same
+    batch and the same draws (y0 noise, K, progress n/k, grid flip ...). RuntimeError if second() leaves a
+    generator in another state than first() did (it drew differently). The params are then copied back from
+    a saved copy (exactly w) and keep the gradient at w + e for the optimizer step (clip it first, as usual).
+    A non-finite ||g|| skips the ascent and second(): the step then uses g, as without SAM."""
+    before = [g.get_state() for g in gens]
+    out = first()
+    params = [p for p in params if p.grad is not None]
+    with torch.no_grad():
+        scaled = [p.grad * p.abs() if adaptive else p.grad for p in params]
+        norm = torch.linalg.vector_norm(torch.stack([torch.linalg.vector_norm(x) for x in scaled]))
+        if not torch.isfinite(norm):
+            return out
+        saved = [p.detach().clone() for p in params]
+        for p, x in zip(params, scaled, strict=True):
+            p.add_(x * p.abs() if adaptive else x, alpha=rho / (float(norm) + 1e-12))
+    after = [g.get_state() for g in gens]
+    for p in params:
+        p.grad = None
+    for g, st in zip(gens, before, strict=True):
+        g.set_state(st)
+    second()
+    if any(not torch.equal(g.get_state(), st) for g, st in zip(gens, after, strict=True)):
+        raise RuntimeError("SAM second pass left a generator in another state than the first pass: the two "
+                           "passes did not make the same draws")
+    with torch.no_grad():
+        for p, w in zip(params, saved, strict=True):
+            p.copy_(w)
+    return out
+
+
 class EMA:
     def __init__(self, model, decay):
         self.decay = decay
@@ -705,7 +786,13 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     per-tile road counts are read once from the masks (blank.road_blocks); empty_sampler then orders the
     loader (blank.EmptySampler), blank sets TileSet.blank (donors: the dataset's own tiles, same fold). Every
     epoch prints EMPTY_SHARE: items trained on, those without a GT road pixel and their share, and with blank
-    the item count per mosaic kind (blank.KINDS)."""
+    the item count per mosaic kind (blank.KINDS).
+
+    config["sam"] = {"rho", optional "adaptive"} (default off): each optimizer step is sam_backward over the
+    optimised params (refiner + aux heads; the frozen encoder and H0 heads are not among them). One ascent per
+    optimizer step from the gradient accumulated over all grad_accum micro-batches; the second pass makes the
+    first pass's draws; the gradient at w + e is then clipped, stepped and the EMA updated once, as without
+    SAM. The logged loss, step-0 shares and Y0_EMPTY counts are the first pass's (at w). fit has no AMP."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
@@ -821,8 +908,16 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                 aux = (heads, {k: v.to(device) for k, v in rest[0].items()})
             opt.zero_grad()
             parts = {} if step == 0 else None
-            loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback, parts,
-                                       aux, rgb, y0_stats=y0_stats)
+            sam = config.get("sam")
+            if sam is None:
+                loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback,
+                                           parts, aux, rgb, y0_stats=y0_stats)
+            else:  # the second pass (at w + e) logs nothing: parts and y0_stats come from the first
+                fb = partial(forward_backward, model, f, lab, fold, fold_heads, config, gen, sig_gen,
+                             feedback)
+                loss, k = sam_backward(clip_params(), float(sam["rho"]), bool(sam.get("adaptive", False)),
+                                       partial(fb, parts, aux, rgb, y0_stats=y0_stats),
+                                       partial(fb, None, aux, rgb), (gen, sig_gen))
             torch.nn.utils.clip_grad_norm_(clip_params(), config["grad_clip"])
             opt.step()
             sched.step()

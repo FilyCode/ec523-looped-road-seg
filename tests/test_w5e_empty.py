@@ -183,7 +183,7 @@ PINS = {
              "p_k6": 1.0}, (5.956755638122559, 6, 5409.054809964413)),
 }
 OFF = {"cldice_per_image": False, "stay_w": 0.0, "lovasz_last": False, "label_smoothing": 0.0,
-       "logit_ceiling": None}
+       "logit_ceiling": None, "sam": None, "self_distill": None}
 
 
 @pytest.mark.parametrize("name", PINS)
@@ -262,6 +262,10 @@ ARMS = {
     "w5l_lovasz_last": ("short_addition", {"lovasz_last"}),
     "w5l_ls02": ("short_addition", {"label_smoothing"}),
     "w5l_ceil6": ("short_addition", {"logit_ceiling"}),
+    # SAM and self-distillation (tests/test_w5s_sam_distill.py)
+    "w5s_sam": ("short_addition", {"sam"}),
+    "w5s_asam": ("short_addition", {"sam"}),
+    "w5s_distill": ("short_addition", {"self_distill"}),
 }
 
 

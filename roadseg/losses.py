@@ -101,6 +101,19 @@ def ceiling_loss(logits, valid, c):
     return ((F.relu(logits.float().abs() - c) ** 2) * v).sum() / v.sum().clamp(min=1)
 
 
+def distill_loss(student, teacher, valid, tau=1.0):
+    """Mean over valid pixels of the per-pixel KL(Bern(sigmoid(teacher / tau)) || Bern(sigmoid(student /
+    tau))): the BCE of sigmoid(student / tau) against the soft target sigmoid(teacher / tau) minus the
+    target's own entropy, so the gradient into the student is the BCE's and the loss is 0 where student ==
+    teacher. The teacher is detached (no gradient flows into it)."""
+    t_logit = teacher.detach().float() / tau
+    t = torch.sigmoid(t_logit)
+    kl = (F.binary_cross_entropy_with_logits(student.float() / tau, t, reduction="none")
+          - F.binary_cross_entropy_with_logits(t_logit, t, reduction="none"))
+    v = valid.float()
+    return (kl * v).sum() / v.sum().clamp(min=1)
+
+
 def _empty_images(gt, valid):
     """Bool [B]: the image has at least one valid pixel and no valid GT road pixel."""
     return ((gt * valid).flatten(1).sum(1) == 0) & valid.flatten(1).any(1)
