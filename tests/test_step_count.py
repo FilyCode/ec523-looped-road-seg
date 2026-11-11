@@ -22,13 +22,10 @@ from roadseg.v2 import V2Options, build_v2
 from scripts import screen
 
 GRIDD4_RUN = paths.TEAM / "runs" / "v2s_w3_gridd4_s11"
-# RECIPE has rgb_readout on since 2026-11-11; these tests cover step_count alone on tensor features (and the
-# w3_gridd4 weights, trained without RGB), so the RGB option is left out of the base they build
-NO_RGB = {k: v for k, v in RECIPE["v2"].items() if k != "rgb_readout"}
 SMALL = {"d": 48, "depth": 1, "heads": 6, "window": 8, "n_global": 4}
 
 
-def _pair(c, model=RECIPE["model"], v2=NO_RGB, weights=None):
+def _pair(c, model=RECIPE["model"], v2=RECIPE["v2"], weights=None):
     torch.manual_seed(0)
     off = V2Refiner(c, **model, **v2).eval()
     if weights is not None:

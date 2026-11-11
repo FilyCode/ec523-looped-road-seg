@@ -28,11 +28,7 @@ GRIDD4_RUN = paths.TEAM / "runs" / "v2s_w3_gridd4_s11"
 SMALL = {"d": 48, "depth": 1, "heads": 6, "window": 8, "n_global": 4}
 
 
-# RECIPE without the option under test: _pair builds the "off" model from it and switches the option on
-NO_RGB = {k: v for k, v in RECIPE["v2"].items() if k != "rgb_readout"}
-
-
-def _pair(c, model=RECIPE["model"], v2=NO_RGB, weights=None):
+def _pair(c, model=RECIPE["model"], v2=RECIPE["v2"], weights=None):
     """(option off, option on) built from the same seed; the on model gets the off model's weights."""
     torch.manual_seed(0)
     off = V2Refiner(c, **model, **v2).eval()
@@ -82,7 +78,7 @@ def test_untrained_rgb_readout_on_gridd4_weights_returns_its_logits():
     cfg = json.loads((GRIDD4_RUN / "run.json").read_text())["config"]
     off_cfg = {**cfg["v2"], "rgb_readout": False}
     build_v2(ae.CHANNELS, cfg["model"], off_cfg).load_state_dict(weights, strict=True)
-    build_refiner(ae.CHANNELS, {"model": cfg["model"], "v2": cfg["v2"]}).load_state_dict(weights, strict=True)
+    build_refiner(ae.CHANNELS).load_state_dict(weights, strict=True)
     off, on = _pair(ae.CHANNELS, weights=weights)
     _assert_untrained_equals_off(off, on, ae.CHANNELS)
 
