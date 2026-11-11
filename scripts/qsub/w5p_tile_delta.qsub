@@ -1,0 +1,28 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w5p_tile_delta
+#$ -l h_rt=02:00:00
+#$ -pe omp 4  # cores: per_tile_delta.py --workers $NSLOTS
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# KL-128: per-tile A at K=0 and K=4 on CV fold 0 (829 tiles, about 2 s/tile/core), both 30- and 60-epoch (stopped
+# at 45) arms. CPU only. Run from a clean pinned worktree:  qsub scripts/qsub/w5p_tile_delta.qsub
+# Artifacts: $TEAM/probes/w5_philipp/per_tile_delta_{e30,e60s45}.json ; log line W5P_TILE_DELTA_DONE.
+# The script raises if pooled A (overall and per domain) differs from the eval dir's report.json by > 1e-6.
+set -euo pipefail
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1  # parallelism is the process pool
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/probes/w5_philipp
+mkdir -p "$OUT"
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+for pair in e30:cv5_w4_rgb_enrich_color_r0 e60s45:cv5_w4_rgb_enrich_color_e60s45_r0; do
+  tag=${pair%%:*}; run=${pair#*:}
+  $PY scripts/per_tile_delta.py --eval-dir "$TEAM/runs/$run/eval_cv" --manifest splits/manifests/cv5_v1_fold0.json \
+    --ka 0 --kb 4 --workers "${NSLOTS:-1}" --out "$OUT/per_tile_delta_$tag.json"
+  [ -s "$OUT/per_tile_delta_$tag.json" ] || { echo "W5P_TILE_DELTA_FAIL $tag" >&2; exit 4; }
+done
+echo "W5P_TILE_DELTA_DONE end $(date +%s)"
