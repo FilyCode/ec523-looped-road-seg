@@ -293,6 +293,23 @@ def _load_refiner(run_dir, feature_channels, device):
     return model.eval()
 
 
+def _rgb_wrap_loader(run_dir, loader):
+    """Wrap `loader` in cli/submission/v2.py:RGBFeatures when the run's config has v2.rgb_readout on, the
+    same wrap scripts/run_eval.py applies (its `rgb = bool(... .get("rgb_readout"))` / loader override).
+    perturb/trainfit/gt_injection predate rgb_readout and never grew this: a v2.rgb_readout run's refiner
+    expects features with the RGB tile concatenated on (RGBFeatures), but these loaders handed it the plain
+    encoder-only adapter output, which model.initialize rejects with a channel-count mismatch (KL-127)."""
+    config = read_json(Path(run_dir) / "run.json")["config"]
+    if not config.get("v2", {}).get("rgb_readout"):
+        return loader
+    from submission.v2 import RGBFeatures  # staff cli/ on sys.path via _bootstrap
+    inner = loader
+
+    def wrapped(path, device):
+        return RGBFeatures(inner(path, device))
+    return wrapped
+
+
 def _read_tile(row):
     with Image.open(row["image"]) as im:
         arr = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
@@ -307,7 +324,7 @@ def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_fi
     from roadseg import active_encoder
     run_dir = Path(run_dir)
     rows = load_rows(manifest, limit)
-    loader = loader or active_encoder.load_baseline
+    loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
     baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)
     base = loader(baseline_file, device)
     model = _load_refiner(run_dir, base.feature_channels, device)
@@ -395,8 +412,8 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
     t0 = time.time()
     if split == "dev":
         rows = load_rows(manifest, limit)
-        base = (loader or active_encoder.load_baseline)(Path(baseline_file or active_encoder.BASELINE_FILE),
-                                                          device)
+        dev_loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
+        base = dev_loader(Path(baseline_file or active_encoder.BASELINE_FILE), device)
         model = _load_refiner(run_dir, base.feature_channels, device)
         n_tiles, source = len(rows), "full-Train H0 via the baseline adapter (active_encoder.load_baseline)"
         for row in rows:
@@ -513,7 +530,8 @@ def run_gt_injection(run_dir, manifest, inject_ats, lambdas, ks, limit, device, 
     rows = load_rows(manifest, limit)
     ks = sorted(ks)
     baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)
-    base = (loader or active_encoder.load_baseline)(baseline_file, device)
+    loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
+    base = loader(baseline_file, device)
     model = _load_refiner(run_dir, base.feature_channels, device)
     pooled, t0 = {}, time.time()
     for row in rows:
