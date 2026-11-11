@@ -63,6 +63,12 @@ and its runs into its own plan section.
   test arms `w4_rgb_enrich_color_e30s15/_e30s22` (decides KL-127, owner 2026-11-11); window-4 re-test on the
   current recipe (`w4_rgb_enrich_color_window4`, 3 seeds); `RECIPE` stays k_final for now:
   the staff command cannot feed RGB features to the RGB recipe yet (KL-131); the hand-in path needs a decision.
+- [x] **Philipp (11 Nov):** window-4 re-test on the current recipe: 51.712 / 51.548 / 52.272 vs 51.693 / 51.611 /
+  51.724 (seeds 11/12/13); the +0.17 mean comes from seed 13 alone, so noise; not adopted. Fold-0 per-tile check
+  (KL-128) and dev-loss split (KL-129: the dev loss rise is Lovasz overconfidence, not worse masks) are in the register.
+- [ ] **Philipp (11 Nov):** empty tiles (KL-133): mask post-processing does not help on dev (best +0.012); about 0.5
+  points are at stake. Running a 10-epoch screen of training fixes (arms `w5e_*`: hard-pixel penalty on empty tiles,
+  road-aware first-guess wipe, stay-put anchor with K up to 8 and its control, per-image clDice), 3 seeds each.
 - [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
 - **Rule for loop experiments (D039, owner 2026-11-11):** an experiment meant to improve the loop must be "not
   worse" on the total score AND beat the controls on the per-seed loop gain A4-A1. Say in the arm comment that
