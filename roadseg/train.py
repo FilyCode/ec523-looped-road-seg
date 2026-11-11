@@ -18,7 +18,7 @@ from submission.v2 import tokens_of, with_rgb
 from roadseg import blank, cache, data, enrich, signals
 from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
-from roadseg.losses import masked_bce, neg_topk_loss, stay_put_loss, step_loss, targets
+from roadseg.losses import ceiling_loss, masked_bce, neg_topk_loss, stay_put_loss, step_loss, targets
 
 # Every config key read by fit / unroll_loss / pick_weights / TileSet (via scripts/train_refiner.py).
 # Model keys ("model", "v2", "variant") are read by unrolled.builder, not here.
@@ -51,6 +51,10 @@ CONFIG_KEYS = frozenset({
     # wave 5b road blanking (each absent = the behaviour before, bit for bit; roadseg/blank.py)
     "empty_sampler",  # {"share"}: blank.EmptySampler draws GT-empty tiles at that share instead of shuffling
     "blank",  # {"mode", "p", "types", "cell"}: TileSet makes 2 x 2 mosaic items (blank.Mosaic; needs enrich)
+    # wave 5 loss mix (each absent = the behaviour before, bit for bit)
+    "lovasz_last",  # bool: Lovasz weight 0 on every weighted step of the unroll but the last one
+    "label_smoothing",  # float eps in [0, 1): BCE targets eps/2 and 1 - eps/2 in every step_loss of training
+    "logit_ceiling",  # {"lam", "c"}: lam * ceiling_loss(y_i, c) on every weighted step but the last
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -72,13 +76,15 @@ SIGNAL_SUBKEYS = {
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
     "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
-    "neg_topk": frozenset({"lam", "frac"}), "empty_sampler": frozenset({"share"}),
+    "neg_topk": frozenset({"lam", "frac"}), "logit_ceiling": frozenset({"lam", "c"}),
+    "empty_sampler": frozenset({"share"}),
     "blank": frozenset({"mode", "p", "types", "cell"}),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
-                    "empty_sampler": {"share"}, "blank": {"mode", "p", "types", "cell"}}
+                    "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
+                    "blank": {"mode", "p", "types", "cell"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
 # on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
 # no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
@@ -117,6 +123,14 @@ def check_signals(config):
     nt = config.get("neg_topk")
     if nt is not None and not (nt["lam"] >= 0 and 0 < nt.get("frac", 0.001) <= 1):
         raise ValueError(f"config neg_topk needs lam >= 0 and 0 < frac <= 1, got {nt!r}")
+    lc = config.get("logit_ceiling")
+    if lc is not None and not (lc["lam"] >= 0 and lc["c"] > 0):
+        raise ValueError(f"config logit_ceiling needs lam >= 0 and c > 0, got {lc!r}")
+    ls = config.get("label_smoothing", 0.0)
+    if isinstance(ls, bool) or not isinstance(ls, (int, float)) or not 0 <= ls < 1:
+        raise ValueError(f"config label_smoothing must be a number in [0, 1), got {ls!r}")
+    if not isinstance(config.get("lovasz_last", False), bool):
+        raise ValueError(f"config lovasz_last must be a bool, got {config['lovasz_last']!r}")
     if not config.get("stay_w", 0) >= 0:
         raise ValueError(f"config stay_w (stay-put anchor weight) must be >= 0, got {config['stay_w']!r}")
     if not isinstance(config.get("cldice_per_image", False), bool):
@@ -393,6 +407,14 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     config["cldice_per_image"] = True computes clDice per image in every step_loss here, in L_prog and in the
     fixed-point step.
 
+    Loss mix (wave 5): config["label_smoothing"] = eps smooths the BCE targets in every step_loss here, in
+    L_prog and in the fixed-point step (not in the resid_focus / aux BCE). config["lovasz_last"] = True sets
+    the Lovasz weight to 0 on every weighted step but the last one (the last index with a nonzero weight: K-1
+    of a K-step weights list, also under random_k and the K=6 draw); L_prog and the fixed-point step are one
+    last step each and keep the full loss. config["logit_ceiling"] = {"lam", "c"} adds lam *
+    losses.ceiling_loss(y_i, c) at every weighted step but the last, times w_i like the edge term (part
+    "ceiling"; scaled by 1 - alpha under progress; not in L_prog or the fixed-point step).
+
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
     (no edge / skel-recall term; controller ruling, Task 3 fix round 1). fit does not use this combined
@@ -412,6 +434,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
     neg, stay_w = cfg.get("neg_topk"), float(cfg.get("stay_w", 0))
     cl_kw = {"cldice_per_image": True} if cfg.get("cldice_per_image", False) else {}
+    ls = float(cfg.get("label_smoothing", 0.0))
+    if ls:
+        cl_kw["label_smoothing"] = ls
+    lovasz_last, ceil = bool(cfg.get("lovasz_last", False)), cfg.get("logit_ceiling")
+    last = max((i for i, w in enumerate(weights) if w), default=-1)
     if aux_cfg is not None and aux is None:
         raise ValueError("config aux is set; unroll_loss got aux=None (needs (heads, targets))")
     state, y, total = model.initialize(f, y0), y0, 0.0
@@ -425,7 +452,8 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
             y_in = signals.answer_subset(y_in, y0, sig_gen, gt=gt, **subset)
         y_prev, (state, y) = y, model.step(f, state, y_in)
         if w:
-            term = step_loss(y, gt, valid, iters, loss_w, **cl_kw)
+            lw = (loss_w[0], 0.0, loss_w[2]) if lovasz_last and i != last else loss_w
+            term = step_loss(y, gt, valid, iters, lw, **cl_kw)
             _add(parts, "step", w * term)
             if edge_w:
                 e = edge_w * signals.edge_loss(y, gt, valid)
@@ -449,6 +477,10 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                 nl = float(neg["lam"]) * neg_topk_loss(y, gt, valid, float(neg.get("frac", 0.001)))
                 _add(parts, "neg_topk", w * nl)
                 term = term + nl
+            if ceil is not None and i != last:
+                cl = float(ceil["lam"]) * ceiling_loss(y, valid, float(ceil["c"]))
+                _add(parts, "ceiling", w * cl)
+                term = term + cl
             if stay_w:
                 st = stay_w * stay_put_loss(y, y0, gt, valid)
                 _add(parts, "stay", w * st)
@@ -482,11 +514,12 @@ def _add(parts, name, value):
 
 
 def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None,
-                  state_noise=None, cldice_per_image=False):
+                  state_noise=None, cldice_per_image=False, label_smoothing=0.0):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
     from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only.
     force = [n, k] skips the draw (smoke runs force the largest graph, [0, m]). state_noise = {"p", "sigma"}
-    noises the initial state from `gen` (after the n, k draws). cldice_per_image: step_loss's option."""
+    noises the initial state from `gen` (after the n, k draws). cldice_per_image, label_smoothing: step_loss's
+    options."""
     if force is not None:
         if (not isinstance(force, (list, tuple)) or len(force) != 2
                 or not (0 <= int(force[0]) < m and 1 <= int(force[1]) <= m - int(force[0]))):
@@ -504,7 +537,10 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
             state, y = model.step(f, state, y0 if feedback == "initial" else y)
     for _ in range(k):
         state, y = model.step(f, state, y0 if feedback == "initial" else y)
-    return step_loss(y, gt, valid, iters, loss_w, **({"cldice_per_image": True} if cldice_per_image else {}))
+    kw = {"cldice_per_image": True} if cldice_per_image else {}
+    if label_smoothing:
+        kw["label_smoothing"] = label_smoothing
+    return step_loss(y, gt, valid, iters, loss_w, **kw)
 
 
 def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None,
@@ -579,7 +615,8 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
         if prog is not None:
             lp = progress_loss(model, f[sl], y0[sl], gt[sl], valid[sl], iters, loss_w, int(prog.get("m", 6)),
                                sig_gen, feedback, prog.get("force"), config.get("state_noise"),
-                               bool(config.get("cldice_per_image", False))) * (alpha / ga)
+                               bool(config.get("cldice_per_image", False)),
+                               float(config.get("label_smoothing", 0.0))) * (alpha / ga)
             lp.backward()
             _add(parts, "progress", lp)
             total = total + lp.detach()

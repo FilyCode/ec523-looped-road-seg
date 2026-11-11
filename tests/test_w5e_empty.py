@@ -182,7 +182,8 @@ PINS = {
     "ga2": ({"y0_noise": {"p": 1.0, "p_wipe": 0.5}, "progress": {"m": 3, "alpha": 0.5}, "grad_accum": 2,
              "p_k6": 1.0}, (5.956755638122559, 6, 5409.054809964413)),
 }
-OFF = {"cldice_per_image": False, "stay_w": 0.0}
+OFF = {"cldice_per_image": False, "stay_w": 0.0, "lovasz_last": False, "label_smoothing": 0.0,
+       "logit_ceiling": None}
 
 
 @pytest.mark.parametrize("name", PINS)
@@ -256,6 +257,11 @@ ARMS = {
     "w5e_cldice_img": ("short_addition", {"cldice_per_image"}),
     "w5b_empty40": ("short_addition", {"empty_sampler"}),  # road blanking (tests/test_w5b_blank.py)
     "w5b_mosaic": ("short_addition", {"blank"}),
+    # loss mix (tests/test_w5l_lossmix.py)
+    "w5l_lovasz03": ("short_addition", {"loss_weights"}),
+    "w5l_lovasz_last": ("short_addition", {"lovasz_last"}),
+    "w5l_ls02": ("short_addition", {"label_smoothing"}),
+    "w5l_ceil6": ("short_addition", {"logit_ceiling"}),
 }
 
 

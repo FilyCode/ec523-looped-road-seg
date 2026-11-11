@@ -1,0 +1,34 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w5l_flip_probe
+#$ -l h_rt=01:30:00
+#$ -pe omp 3  # cores: as the other GPU eval jobs (run_eval.qsub); one process, the staff skeletonize and the numpy binning run in the main thread
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Confidence probe (no training): per loop step K = 0..8 and per domain, the share of false-negative and
+# false-positive dev pixels at |logit| in [0,1) [1,4) [4,8) [8,inf), and the TP / TN median |logit|, for one
+# checkpoint through the real eval path (scripts/logit_flip_probe.py). The run aborts without writing JSON
+# if the quality at K 0,1,2,4,8 differs from the checkpoint's eval_dev/report.json by more than 1e-6.
+# Estimate: the K=8 forward of 1112 dev tiles took 123 s in eval_dev (report.json runs), 5 scorings of about
+# 100 s each and the binning (9 steps) about 15 min: about 0.5 GPU-h; h_rt 1.5 h leaves a 3x margin.
+#   qsub scripts/qsub/w5l_flip_probe.qsub                       (default: v2s_w4_rgb_enrich_color_s11)
+#   qsub -v RUN=<run name under $TEAM/runs> scripts/qsub/w5l_flip_probe.qsub   (needs <run>/eval_dev/report.json)
+# Artifact: $TEAM/probes/w5_philipp/logit_flippability.json (RUN set: logit_flippability_<RUN>.json); the table is
+# in the log; log line W5L_FLIP_PROBE_DONE.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+RUN=${RUN:-v2s_w4_rgb_enrich_color_s11}
+OUT=$TEAM/probes/w5_philipp/logit_flippability.json
+[ "$RUN" = v2s_w4_rgb_enrich_color_s11 ] || OUT=$TEAM/probes/w5_philipp/logit_flippability_$RUN.json
+mkdir -p "$TEAM/probes/w5_philipp"
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} run $RUN start $(date +%s)"
+$PY scripts/logit_flip_probe.py --checkpoint "$TEAM/runs/$RUN/refiner_ema.safetensors" \
+  --manifest splits/manifests/dev.json --out "$OUT"
+[ -s "$OUT" ] || { echo "W5L_FLIP_PROBE_FAIL no $OUT" >&2; exit 4; }
+echo "W5L_FLIP_PROBE_DONE $OUT end $(date +%s)"

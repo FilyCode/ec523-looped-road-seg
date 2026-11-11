@@ -395,6 +395,11 @@ W5E_K8 = {"random_k": {"kmax": 8}, "p_k6": 0.0, "grad_accum": 2}
 # controls. w5b_empty40_wipe30 waits on w5e_wipe30's result and is not an arm yet.
 W5B_EMPTY_SHARE = 0.40
 W5B_MOSAIC = {"mode": "mosaic", "p": 0.3, "types": [0.6, 0.2, 0.2], "cell": 512}
+# wave 5 loss mix (owner 2026-11-11; findings w5r-training-scan-investigator ideas 1 and 2; same controls).
+# The recipe's loss_weights are [1.0, 1.0, 0.5] (configs/refiner_v1.json: BCE, Lovasz, clDice).
+W5L_LOVASZ_W = [1.0, 0.3, 0.5]
+W5L_LS = 0.02  # BCE-optimal logit at targets 0.01 / 0.99 is +-4.6
+W5L_CEIL = {"lam": 0.01, "c": 6.0}
 
 
 def build_wave5e(ref):
@@ -430,6 +435,18 @@ def build_wave5e(ref):
         # Not a loop arm (D039): 30% of items are 2 x 2 mosaics of 512-px same-fold windows built before
         # encoding, kinds E/F/M = 0.6/0.2/0.2 (four road-free / three road-free + one faint-road / random)
         "w5b_mosaic": ("short_addition", short({"blank": W5B_MOSAIC})),
+        # Not a loop arm (D039: judged on the total score; every step's loss has the same form): Lovasz
+        # weight 0.3 instead of 1.0 at every step (config only)
+        "w5l_lovasz03": ("short_addition", short({"loss_weights": W5L_LOVASZ_W})),
+        # Loop arm (D039: it changes the per-step losses, so A4-A1 per seed is judged too): Lovasz only on
+        # the last weighted step (K-1 of the K drawn weights), BCE + clDice on every earlier step. The
+        # progress term L_prog (alpha 0.5 in the recipe) is one last step per draw and keeps the full loss.
+        "w5l_lovasz_last": ("short_addition", short({"lovasz_last": True})),
+        # Defined, NOT submitted: submit only if the flip probe (scripts/logit_flip_probe.py) shows most FN at
+        # |logit| >= 4. w5l_ls02 is not a loop arm (every step's loss keeps its form, smoothed targets);
+        # w5l_ceil6 is one (a penalty on the steps before the last, D039: judge A4-A1 too).
+        "w5l_ls02": ("short_addition", short({"label_smoothing": W5L_LS})),
+        "w5l_ceil6": ("short_addition", short({"logit_ceiling": W5L_CEIL})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

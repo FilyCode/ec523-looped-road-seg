@@ -14,10 +14,13 @@ def targets(labels):
     return (labels == 3).float()[:, None], (labels != 0)[:, None]
 
 
-def masked_bce(logits, gt, valid, weight=None):
+def masked_bce(logits, gt, valid, weight=None, smoothing=0.0):
     """Mean BCE over valid pixels. `weight` (optional float map, broadcastable to logits) scales each pixel's
     loss; the divisor stays the number of valid pixels, so a weight w multiplies the loss by w (it is not a
-    weighted mean)."""
+    weighted mean). `smoothing` eps (default 0 = the plain targets) trains against gt * (1 - eps) + eps / 2,
+    i.e. targets eps/2 and 1 - eps/2."""
+    if smoothing:
+        gt = gt * (1.0 - smoothing) + smoothing / 2.0
     loss = F.binary_cross_entropy_with_logits(logits.float(), gt, reduction="none")
     v = valid.float()
     w = v if weight is None else v * weight
@@ -83,9 +86,19 @@ def soft_cldice(logits, gt, valid, iters, scale=2, per_image=False):
     return loss.mean() if per_image else loss
 
 
-def step_loss(logits, gt, valid, iters, w=(1.0, 1.0, 0.5), cldice_per_image=False):
-    return (w[0] * masked_bce(logits, gt, valid) + w[1] * lovasz_hinge(logits, gt, valid)
-            + w[2] * soft_cldice(logits, gt, valid, iters, per_image=cldice_per_image))
+def step_loss(logits, gt, valid, iters, w=(1.0, 1.0, 0.5), cldice_per_image=False, label_smoothing=0.0):
+    """w = (BCE, Lovasz, clDice) weights. A Lovasz weight of 0 skips the hinge (its sort is the costly part);
+    label_smoothing applies to the BCE term only."""
+    bce = w[0] * masked_bce(logits, gt, valid, smoothing=label_smoothing)
+    lovasz = w[1] * lovasz_hinge(logits, gt, valid) if w[1] else 0.0
+    return bce + lovasz + w[2] * soft_cldice(logits, gt, valid, iters, per_image=cldice_per_image)
+
+
+def ceiling_loss(logits, valid, c):
+    """Mean over valid pixels of relu(|logit| - c)^2: zero for logits in [-c, c], so it only pulls back
+    logits that saturate beyond the ceiling."""
+    v = valid.float()
+    return ((F.relu(logits.float().abs() - c) ** 2) * v).sum() / v.sum().clamp(min=1)
 
 
 def _empty_images(gt, valid):
