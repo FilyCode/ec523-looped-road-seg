@@ -711,3 +711,44 @@ Conditions (2) and (3) were therefore never reached: staff Q3 (DINOv3 licence, m
 unasked, and it no longer gates anything for this wave. KL-125 moves from "not tested" to tested-and-negative.
 As a side effect this closes KL-003/anomaly A6 for H0 at this setting: the H0 seed spread, never previously
 measured, is 0.0120 at 5 epochs on the shard.
+
+## D039 — Loop arms are judged on the total score AND on the per-seed loop gain A4 − A1 (2026-11-11)
+
+(D036-D038 are taken on Rocio's branch `feat/refiner-rrquiroz`, not yet merged; this entry uses D039 so the
+numbers do not collide.)
+
+**Decision (owner, 2026-11-11)**: an arm whose stated purpose is to change how the loop behaves over steps (a
+"loop arm"; say so in its arm comment before it runs) passes only if both hold, against its own base's pooled
+controls (reference + 2 placebo arms, 3 seeds each, as D021):
+1. **Total score not worse**: 3-seed mean >= C - 0.25 and no seed < C - 0.50 (the D021/D026 removable bar).
+2. **Loop gain better**: per run, G = A(K=4) - A(K=1) on clean dev (staff quality, same run). With the
+   controls' G values (mean G_C, sd s_C, n_C runs) and the arm's 3 values (sd s_a): every seed's G > G_C,
+   and mean(G) - G_C > 2 SE, SE = sqrt(s_C^2 / n_C + s_a^2 / 3).
+A 10-epoch short screen (D026) that passes both sends the arm to full length (30 epochs); "confirmed" is only
+ever said at full length. Every loop-arm result also reports A(K=8) - A(K=4) and, when the masks exist, G
+after hole filling (KL-094), so pinholes cannot fake a loop gain.
+
+**Why**: on the current recipe everything the loop adds after step 1 is worth about 0.66 score points
+(100 x (0.2 (A2 - A1) + 0.4 (A4 - A1)) on dev, 3-seed means of `v2s_w4_rgb_enrich_color_s1{1,2,3}`), and the
+D021 confirmation margin is 0.25 points. A loop arm would have to improve that whole contribution by 30-40%
+before the total-score rule could see it, so real but moderate loop improvements were invisible by
+construction (handbook review 2026-11-10, `.superpowers/findings/2026-11-10/ec523-handbook-review.md`).
+G is measured on the same runs at no extra cost and is far less noisy relative to its effect: on the D037
+10-epoch RGB-base short controls (`v2s_w5s_{ref,placebo_draw,placebo_param}_s1{1,2,3}`, n 9) G_C = +0.0146,
+sd 0.0031.
+
+**Illustration on existing data (computed 2026-11-11 from the D037 runs' eval_dev/report.json; not a verdict
+on Rocio's track, which applies its own D037 rule)**: w5s_cldice2 G mean +0.0176 (+0.0160 / +0.0181 /
++0.0187), +0.0030 vs G_C, 2 SE 0.0026, every seed above, total score +0.000 vs C 50.640 -> passes both;
+w5s_deltagate G +0.0106 (-0.0040; total -0.289, fails the total-score bar); w5s_randk8 G +0.0147 (+0.0001,
+not better; total +0.120).
+
+**Alternatives**: total score only (rejected: blind to moderate loop gains, the project's central question);
+G reported but not deciding (rejected by the owner: an arm that improves the loop but not the score would
+still be dropped); a fixed absolute margin on G (rejected for now: the control spread is measured, so 2 SE
+against it is the same shape as D021).
+**Best practice**: one pre-registered primary contrast per hypothesis, judged against a pooled null
+(Bouthillier et al., MLSys 2021, as D018/D021); a second pre-set criterion is acceptable when it measures
+the hypothesis directly rather than through a diluted aggregate.
+**Revisit**: if a loop arm passes on G but loses more than 0.25 on stress K=4, or if the hole-filled G
+disagrees in sign with the raw G for a passing arm.

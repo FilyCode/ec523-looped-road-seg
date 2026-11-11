@@ -1,4 +1,4 @@
-# Team to-do (updated 9 Nov 2026)
+# Team to-do (updated 11 Nov 2026)
 
 Tick a box and add your name when you finish something. Wave 4 is closed (plan
 `docs/superpowers/plans/2026-11-02-wave4.md`, sections "Results" and "Wave close"); ideas with status per item:
@@ -43,7 +43,30 @@ and its runs into its own plan section.
   guess on rural tiles, per-tile check), KL-129 (dev loss rise, per-tile loss split, ~20 min GPU), the schedule
   test (epochs 30, stop at 15/22 vs the 60-epoch run, ~3 GPU-h; anomaly findings F2), post-processing of the K4
   holes (about 111 enclosed holes per tile, KL-094).
+- [ ] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11). Three files conflict
+  (`docs/superpowers/plans/2026-11-02-wave4.md`, `tests/test_screen.py`, `tests/test_train_refiner_cli.py`), and
+  `docs/KNOWN_LIMITATIONS.md` has two different rows numbered KL-126 (main: CV `val_every` row; your branch: the
+  D038 clDice-mix refiner result). Renumber yours to the next free number on `main` at merge time (KL-131 as of
+  11 Nov). Your D036-D038 do not collide (main's next new entry is D039). Same PR: the `w3_arms.py` path fix
+  above.
+- [ ] **Rocio:** write the D037 short-screen results into D037 (all 18 runs `v2s_w5s_*` finished). Computed by
+  Philipp from their report.json, for checking: controls (ref + 2 placebos, n 9) C = 50.640, sd 0.161;
+  deltagate 50.351 (fails the -0.25 bar), randk8 50.760, cldice2 50.640 (both "not worse"). Under the new loop
+  rule D039 (loop gain A4-A1 per seed vs the controls), cldice2 also passes on the loop gain (+0.0030, 2 SE
+  0.0026, 3/3 seeds) and is the one candidate for a full-length run; randk8 does not change the loop gain.
+  Your `rs_w5diag` job 8566901 stopped with "rgb_readout needs features with 768 encoder + 768 RGB channels"
+  (the diagnostic script does not feed RGB features; KL-114).
+- [x] Tony: evaluation of `v2s_w4_rgb_enrich_color_s13` from your account reproduces the reference score
+  exactly (51.724, job 8566799). The eval path works for you.
+- [ ] **Philipp (running, 11 Nov):** hole counts per K with and without hole filling on all dev tiles and fold-0
+  strata (job 8575007); per-tile fold-0 K4-K0 (KL-128) and per-tile dev-loss split (KL-129) scripts; schedule
+  test arms `w4_rgb_enrich_color_e30s15/_e30s22` (decides KL-127, owner 2026-11-11); window-4 re-test on the
+  current recipe (`w4_rgb_enrich_color_window4`, 3 seeds); `RECIPE` in `cli/submission/model.py` updated to the
+  RGB recipe, with a check that the shipped model reproduces the training model's dev score.
 - [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
+- **Rule for loop experiments (D039, owner 2026-11-11):** an experiment meant to improve the loop must be "not
+  worse" on the total score AND beat the controls on the per-seed loop gain A4-A1. Say in the arm comment that
+  it is a loop arm before it runs.
 - [ ] Owner: DINOv3 licence and Hugging Face token only if Rocio's track needs DINOv3 again.
 
 ## 2. Report (team)
