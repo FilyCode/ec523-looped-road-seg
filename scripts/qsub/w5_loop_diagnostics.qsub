@@ -1,0 +1,47 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w5diag
+#$ -l h_rt=04:00:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -pe omp 3
+#$ -l mem_per_core=8G
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# D037 diagnostic context (not predictions): P3 (gt_injection), A4-A1 on Train (trainfit --split train),
+# and per-step transition counts, on the 10-epoch controls (the real comparison for w5s_deltagate) plus
+# w4_rgb_s11 (context only -- 30-epoch run, not epoch-matched). Existing tooling, scripts/step_diagnostics.py;
+# no new code. Idempotent per step. usage: qsub scripts/qsub/w5_loop_diagnostics.qsub
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-11_rrquiroz_w5_diagnostics
+mkdir -p "$OUT"
+RUNS="v2s_w4_rgb_s11 v2s_w5s_ref_s11 v2s_w5s_ref_s12 v2s_w5s_ref_s13 v2s_w5s_placebo_draw_s11 v2s_w5s_placebo_draw_s12 v2s_w5s_placebo_draw_s13 v2s_w5s_placebo_param_s11 v2s_w5s_placebo_param_s12 v2s_w5s_placebo_param_s13"
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) host=$(hostname)"
+
+echo "--- gt_injection (P3), inject-at 1, lambda 1.0, ks 1,4"
+for run in $RUNS; do
+  dest="$OUT/gt_injection_${run}.json"
+  if [ -s "$dest" ]; then echo "$run: exists, skipping"; continue; fi
+  $PY scripts/step_diagnostics.py gt_injection --run "$TEAM/runs/$run" --inject-at 1 --lambdas 1.0 \
+    --ks 1,4 --out "$dest"
+done
+
+echo "--- trainfit --split train, ks 1,4 (A4-A1 on Train)"
+for run in $RUNS; do
+  dest="$OUT/trainfit_${run}.json"
+  if [ -s "$dest" ]; then echo "$run: exists, skipping"; continue; fi
+  $PY scripts/step_diagnostics.py trainfit --run "$TEAM/runs/$run" --split train --ks 1,4 --out "$dest"
+done
+
+echo "--- transitions (CPU, all runs in one call, off existing eval_dev masks)"
+dest="$OUT/transitions.json"
+if [ -s "$dest" ]; then
+  echo "exists, skipping"
+else
+  RUNS_CSV=$(echo "$RUNS" | tr ' ' ',')
+  $PY scripts/step_diagnostics.py transitions --runs-dir "$TEAM/runs" --runs "$RUNS_CSV" --out "$dest"
+fi
+echo "=== finished: $(date -Is)"
