@@ -3,7 +3,8 @@
 promotion and smoke helpers.
 
 Subcommands:
-  make-configs [--out DIR] [--wave 1|2|3]    write <arm>.json (overrides deep-merged on refiner_v1.json) into
+  make-configs [--out DIR] [--wave 1|2|3|4 | --arms a,b]
+                                             write <arm>.json (overrides deep-merged on refiner_v1.json) into
                                              $TEAM/runs/screen/cfg/; refuses to change an existing file
   manifest --seeds 11[,12,13] --tag T [--arms a,b | --wave 2|3] [--exclude a,b]
                                              write $TEAM/runs/screen/manifest_<T>.tsv (a header line,
@@ -377,8 +378,51 @@ def build_wave4(ref):
 
 
 WAVE4, KINDS4 = build_wave4(W4_REF)
-ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4}
-ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4}
+# Wave 5 empty tiles (owner 2026-11-11; investigator findings w5p-empty-tiles): tiles without GT road must
+# stay empty across the loop. Reference = the current recipe w4_rgb_enrich_color (a wave-4 arm), so every arm
+# is WAVE4[W5E_REF] (rgb_readout, colour enrichment with d4 False, grid flips d4) plus one change, at
+# W4_SHORT_EPOCHS. No 10-epoch control of that recipe existed: w5e_ref and the two placebos are its short
+# controls (w4s_* are on the w3_gridd4 base). Judged under D039: total score not worse than the controls AND,
+# for a loop arm, a per-seed A4-A1 gain above the controls'.
+W5E_REF = "w4_rgb_enrich_color"
+# the new empty-tile options (roadseg/train.py unroll_loss, roadseg/signals.py corrupt_y0)
+W5E_NEG_TOPK = {"lam": 1.0, "frac": 0.001}
+W5E_WIPE_ROAD = 0.3
+# random_k kmax 8 as Rocio's w5s_randk8 (origin/feat/refiner-rrquiroz): grad_accum 2 because a K=8 draw
+# measured 39.3 GiB at grad_accum 1 on the w4_rgb base (smoke 8541124)
+W5E_K8 = {"random_k": {"kmax": 8}, "p_k6": 0.0, "grad_accum": 2}
+
+
+def build_wave5e(ref):
+    """(arms, kinds) of the wave-5 empty-tile screen for reference arm `ref` (a wave-4 arm): each arm is that
+    recipe with one change (w5e_wipe30_negtopk: two), 10-epoch short screen."""
+    short = lambda change: _merge(WAVE4[ref], {**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
+    y0n = WAVE4[ref]["y0_noise"]
+    arms = {
+        "w5e_ref": ("short_control", short({})),
+        "w5e_placebo_draw": ("short_control", short({"placebo_draw": True})),
+        "w5e_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
+        # Not a loop arm: hard-negative BCE on the top 0.1% logits of GT-empty tiles at every weighted step
+        # (acts at K1 too, so A4-A1 may shrink; judged on the total score)
+        "w5e_negtopk": ("short_addition", short({"neg_topk": W5E_NEG_TOPK})),
+        "w5e_negtopk03": ("short_addition", short({"neg_topk": {**W5E_NEG_TOPK, "lam": 0.3}})),
+        # Not a loop arm: y0 wipe probability 0.3 on tiles with GT road (p_wipe 0.1 kept for the others), so
+        # an empty first guess is more often wrong in training, as on dev
+        "w5e_wipe30": ("short_addition", short({"y0_noise": {**y0n, "p_wipe_road": W5E_WIPE_ROAD}})),
+        "w5e_wipe30_negtopk": ("short_addition", short({"y0_noise": {**y0n, "p_wipe_road": W5E_WIPE_ROAD},
+                                                        "neg_topk": W5E_NEG_TOPK})),
+        # Loop arm: stay-put anchor on GT-empty tiles at every step, with K ~ U{1..8} and weight 1/K on every
+        # step (random_k), so steps 5-8 are supervised when drawn
+        "w5e_stay_k8": ("short_addition", short({**W5E_K8, "stay_w": 1.0})),
+        # Not a loop arm: clDice per image instead of batch-pooled (an empty tile keeps its own gradient)
+        "w5e_cldice_img": ("short_addition", short({"cldice_per_image": True})),
+    }
+    return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
+
+
+WAVE5E, KINDS5E = build_wave5e(W5E_REF)
+ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4, **WAVE5E}
+ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4, **KINDS5E}
 # T10 cross-validation (plan 2026-11-02-wave4, owner 2026-11-04): each candidate is trained once per scored
 # fold (cv_round k: every labelled tile outside fold k, seed CV_SEED in every round), scored on fold k with
 # the baseline encoder + head x{k}; round "final" trains on all labelled tiles and is never evaluated here.
@@ -843,6 +887,7 @@ def main(argv=None):
     c = sub.add_parser("make-configs")
     c.add_argument("--out", type=Path, default=SCREEN / "cfg")
     c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
+    c.add_argument("--arms", type=_arms_arg, default=None, help="these arms instead of --wave's")
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
@@ -894,7 +939,7 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.cmd == "make-configs":
-        for path in make_configs(a.out, _wave_arms(a.wave)):
+        for path in make_configs(a.out, _select(a.arms) if a.arms is not None else _wave_arms(a.wave)):
             print(path)
     elif a.cmd == "manifest":
         rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)],

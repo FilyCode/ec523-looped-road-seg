@@ -3,6 +3,8 @@
 Lovász hinge: Berman et al., CVPR 2018. Soft clDice: Shit et al., CVPR 2021 (soft skeleton
 by iterated min/max pooling; iters set from measured road widths, see configs/refiner_v1.json).
 """
+import math
+
 import torch
 from torch.nn import functional as F
 
@@ -61,20 +63,56 @@ def _soft_skel(x, iters):
     return skel
 
 
-def soft_cldice(logits, gt, valid, iters, scale=2):
+def soft_cldice(logits, gt, valid, iters, scale=2, per_image=False):
     """Computed on maps average-pooled by `scale` (memory: each iteration saves ~0.05 GiB per
-    1024² image at full resolution). `iters` counts pooled pixels."""
+    1024² image at full resolution). `iters` counts pooled pixels.
+
+    per_image False (default): the skeleton sums are pooled over the whole batch, one clDice. True: the sums
+    run over dims 1..3 of each image and the B clDice values are averaged, so an image without road keeps its
+    own gradient (tprec = 1 / (sum sp + 1)) whatever else is in the batch."""
     v = valid.float()
     p = torch.sigmoid(logits.float()) * v
     g = gt * v
     if scale > 1:
         p, g = F.avg_pool2d(p, scale), F.avg_pool2d(g, scale)
     sp, sg = _soft_skel(p, iters), _soft_skel(g, iters)
-    tprec = ((sp * g).sum() + 1) / (sp.sum() + 1)
-    tsens = ((sg * p).sum() + 1) / (sg.sum() + 1)
-    return 1 - 2 * tprec * tsens / (tprec + tsens)
+    total = (lambda x: x.sum((1, 2, 3))) if per_image else (lambda x: x.sum())  # noqa: E731
+    tprec = (total(sp * g) + 1) / (total(sp) + 1)
+    tsens = (total(sg * p) + 1) / (total(sg) + 1)
+    loss = 1 - 2 * tprec * tsens / (tprec + tsens)
+    return loss.mean() if per_image else loss
 
 
-def step_loss(logits, gt, valid, iters, w=(1.0, 1.0, 0.5)):
+def step_loss(logits, gt, valid, iters, w=(1.0, 1.0, 0.5), cldice_per_image=False):
     return (w[0] * masked_bce(logits, gt, valid) + w[1] * lovasz_hinge(logits, gt, valid)
-            + w[2] * soft_cldice(logits, gt, valid, iters))
+            + w[2] * soft_cldice(logits, gt, valid, iters, per_image=cldice_per_image))
+
+
+def _empty_images(gt, valid):
+    """Bool [B]: the image has at least one valid pixel and no valid GT road pixel."""
+    return ((gt * valid).flatten(1).sum(1) == 0) & valid.flatten(1).any(1)
+
+
+def neg_topk_loss(logits, gt, valid, frac=0.001):
+    """Hard-negative BCE on images without road: for each image whose valid GT has no road pixel, the mean
+    softplus (BCE to 0) of its top ceil(frac * n_valid) valid logits; summed over those images and divided
+    by the batch size B (so an empty image's gradient does not depend on what else is in the batch, and
+    grad_accum micro-batches add up to the full-batch value). Images with road get zero loss and gradient."""
+    lg = logits.float()
+    out = lg.sum() * 0
+    for b in torch.nonzero(_empty_images(gt, valid)).flatten().tolist():
+        x = lg[b][valid[b]]
+        k = max(1, math.ceil(frac * x.numel()))
+        out = out + F.softplus(torch.topk(x, k).values).mean()
+    return out / lg.shape[0]
+
+
+def stay_put_loss(y, y0, gt, valid, floor=-4.0):
+    """Stay-put anchor on images without road: per such image the mean over valid pixels of
+    relu(y - max(y0, floor)) (y may not rise above its first guess, nor above `floor` where y0 is lower);
+    summed over those images and divided by the batch size B. y0 is detached. Zero where y <= max(y0, floor)
+    and on images with road."""
+    empty = _empty_images(gt, valid).view(-1, 1, 1, 1)
+    v = (valid & empty).float()
+    rise = F.relu(y.float() - torch.clamp(y0.detach().float(), min=floor))
+    return ((rise * v).flatten(1).sum(1) / v.flatten(1).sum(1).clamp(min=1)).sum() / y.shape[0]
