@@ -46,8 +46,8 @@ and its runs into its own plan section.
 - [ ] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11). Three files conflict
   (`docs/superpowers/plans/2026-11-02-wave4.md`, `tests/test_screen.py`, `tests/test_train_refiner_cli.py`), and
   `docs/KNOWN_LIMITATIONS.md` has two different rows numbered KL-126 (main: CV `val_every` row; your branch: the
-  D038 clDice-mix refiner result). Renumber yours to the next free number on `main` at merge time (KL-131 as of
-  11 Nov). Your D036-D038 do not collide (main's next new entry is D039). Same PR: the `w3_arms.py` path fix
+  D038 clDice-mix refiner result). Renumber yours to the next free number on `main` at merge time (KL-132 once
+  this branch adds KL-131). Your D036-D038 do not collide (main's next new entry is D039). Same PR: the `w3_arms.py` path fix
   above.
 - [ ] **Rocio:** write the D037 short-screen results into D037 (all 18 runs `v2s_w5s_*` finished). Computed by
   Philipp from their report.json, for checking: controls (ref + 2 placebos, n 9) C = 50.640, sd 0.161;
@@ -61,8 +61,8 @@ and its runs into its own plan section.
 - [ ] **Philipp (running, 11 Nov):** hole counts per K with and without hole filling on all dev tiles and fold-0
   strata (job 8575007); per-tile fold-0 K4-K0 (KL-128) and per-tile dev-loss split (KL-129) scripts; schedule
   test arms `w4_rgb_enrich_color_e30s15/_e30s22` (decides KL-127, owner 2026-11-11); window-4 re-test on the
-  current recipe (`w4_rgb_enrich_color_window4`, 3 seeds); `RECIPE` in `cli/submission/model.py` updated to the
-  RGB recipe, with a check that the shipped model reproduces the training model's dev score.
+  current recipe (`w4_rgb_enrich_color_window4`, 3 seeds); `RECIPE` stays k_final for now:
+  the staff command cannot feed RGB features to the RGB recipe yet (KL-131); the hand-in path needs a decision.
 - [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
 - **Rule for loop experiments (D039, owner 2026-11-11):** an experiment meant to improve the loop must be "not
   worse" on the total score AND beat the controls on the per-seed loop gain A4-A1. Say in the arm comment that
