@@ -913,6 +913,44 @@ explicitly confounded per DECISIONS.md's own 2c entry -- a model trained with fe
 training path); 2c's existing, older-base result is cited as directional context, and a clean retrain on
 the current base is deferred unless w5s_deltagate's result is ambiguous enough to need it.
 
+**Diagnostics measured 2026-11-11/12 (job 8586115, after fixing KL-127; artifacts
+`$TEAM/runs/analysis_2026-11-11_rrquiroz_w5_diagnostics/`): a real correction, and a real nuance.**
+
+A4-A1 confirms the correction a teammate raised: on `w4_rgb_s11` (30 epochs, today's actual base), A4-A1
+is clearly positive on both dev (+0.0157/+0.0118/+0.0101 raw, seeds 11/12/13, `eval_dev/report.json`) and
+Train (+0.0175, `trainfit`) -- a different scale entirely from the pre-RGB "main" arm this track's own
+motivating paragraph cites (≈0, CIs including 0, `RESULTS_TABLES.md` §5b). **The loop does measurably
+repair mistakes on the current base; it did not on the old one.** That motivating paragraph is accurate
+for "main," not for `w4_rgb`, and is left as written above only as the historical reason this track exists,
+not as a live claim about today's base.
+
+But the SAME correction does not show up yet at the 10-epoch screening length: the 9 `w5s_*` 10-epoch
+controls' own A4-A1 on Train is 0.0002/0.0014/-0.0028/0.0009/0.0014/-0.0013/0.0018/0.0014/-0.0012 --
+pooled mean 0.0002, indistinguishable from the old pre-RGB pattern. **The RGB-driven loop improvement
+has not emerged yet at 10 epochs; it is there by 30.** This is good news for the short-screen methodology,
+not bad: D037's premise (the loop doesn't yet repair mistakes, at this training length) still holds for
+the thing actually being screened, so a 10-epoch candidate that accelerates this emergence is still a
+real, detectable effect to look for -- it is not chasing a problem RGB has already solved.
+
+P3 (gt_injection, ground truth at step 1, scored at K4) complicates a simple "RGB fixed it" story: `w4_rgb_s11`
+scores **0.6618** -- lower than the historical pre-RGB number (~0.70, `REPORT_FACTS.md` §8e) -- while the
+10-epoch controls score higher still, 0.6975-0.7382 (pooled mean **0.7193**, sd 0.0136, n=9). The likely
+reading: a less-trained model is closer to identity and so preserves an already-correct answer better by
+default, which is a training-length artifact, not evidence that less training is "better at the loop."
+RGB readout, fully trained, does not fix (and may very slightly worsen) the specific failure P3 probes --
+overwriting an already-perfect answer -- even though it clearly helps the loop's performance on its own,
+realistic, imperfect first guess (A4-A1 above). These are different failure modes and need not move together.
+
+**This pins the P3 comparison baseline for w5s_deltagate**, per D037's prediction phrasing (a difference
+against "the matching 10-epoch control checkpoints' own K4 value, under the same injection"): the 10-epoch
+pooled P3 mean is **0.7193** (sd 0.0136, n=9). w5s_deltagate's own P3 is judged against this number, not
+against `w4_rgb_s11`'s 0.6618 (context only, wrong epoch count) or the historical ~0.70 (wrong base entirely).
+
+Per-step transition counts (`transitions`, all 10 checkpoints): every checkpoint, `w4_rgb` and all 9
+10-epoch controls alike, has `correct_to_wrong > wrong_to_correct` on the 4->8 step (net regression from
+K4 to K8), consistent with the project's existing K8-below-K4 pattern elsewhere; 0->1, 1->2 and 2->4 are
+net improving for every checkpoint. Read as background texture, not a new finding on its own.
+
 ## D038 — one reference refiner on clDice-mix H0, pinned before the run (2026-11-09)
 
 D036 found clDice-mix is the only W2 H0 variant that clears its bar (+0.0133 K0 dev A, tight spread).
