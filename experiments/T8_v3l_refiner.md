@@ -53,8 +53,35 @@ overstated the gain once a real H0 fit (not a 5-epoch one) is trained.
 H0 training on real Train (4191 tiles) is expected to cost roughly the same as the shipped recipe's
 H0 training (~0.54 GPU-h on record) — channel count (1024 vs 768) barely moves H0-head FLOPs.
 
+**Measured:** job 8593120, `ru_wallclock` 1605s (~0.45 GPU-h), `maxvmem` 47.1G. Consistent with the
+prediction above.
+
 ## Sanity checks (before trusting `dev_A`)
 
-- [ ] `ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l` set for the job (confirm in the qsub `-v` or job env, not inferred from output alone).
-- [ ] Cache key in the run's logged metadata matches `dinov3_l16_1024-02b19d2521fc...` — confirms the DINOv2 cache was not silently read instead.
-- [ ] `FOLD_SIZES` printed by `train_h0.py` matches the production id64 split sizes (sanity against a corrupted or partial cache).
+- [x] `ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l` set for the job (qsub `-v`, job 8593120).
+- [x] Cache built and keyed `dinov3_l16_1024-02b19d2521fc...` (job 8591948); `train_h0.py` reads
+      `ae.cache_key()` from the redirected module, so a cache-read success implies the key matched.
+- [x] `FOLD_SIZES [1280, 1242]` — consistent with the production id64 split (same scheme as the
+      shipped recipe, no shard involved).
+
+## Result (measured 2026-11-12, job 8593120)
+
+`H0_DONE dev_A=0.4883 dev_A_mix=0.4953 ece_oof=[0.0105, 0.011] ece_dev=0.0154`
+
+| Quantity | Predicted | Measured | Range | In range? |
+|---|---:|---:|---|---|
+| `dev_A` (full head) | 0.478 | **0.4883** | [0.47, 0.49] | **Yes** |
+
+Delta vs the standing DINOv2 H0 baseline (`dev_A` 0.4646): **+0.0237**. Direction and magnitude both
+match the prediction; the measured value sits toward the upper end of the registered range rather than
+at the point estimate, consistent with D035's shard screen (+0.0163) understating the full-data gain
+rather than overstating it. `dev_A_mix` (the H0' head trained with refiner-loss mixing) is higher
+still at 0.4953 — not predicted here, kept as a descriptive secondary number only; Stage 2 trains the
+refiner against the full head, not the mix head, so `dev_A_mix` does not bear on Stage 2's own
+prediction.
+
+**Stage 1 verdict: prediction confirmed.** This does not reopen the shipped recipe (KL-125's logistics
+reasoning is unaffected by any H0-level result) and does not itself clear conditions (2)/(3) of D035's
+switch rule (staff Q3, licence disclosure still open). It only answers KL-125's own fix-trigger
+question for the H0 stage: yes, the full-data real-dev measurement reproduces D035's shard-level
+direction, at a larger magnitude.
