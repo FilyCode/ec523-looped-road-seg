@@ -321,7 +321,7 @@ def _read_tile(row):
 def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_file=None, loader=None):
     import torch
 
-    from roadseg import active_encoder
+    from roadseg.encoder_select import active_encoder
     run_dir = Path(run_dir)
     rows = load_rows(manifest, limit)
     loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
@@ -397,7 +397,8 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
     """
     import torch
 
-    from roadseg import active_encoder, data, train
+    from roadseg import data, train
+    from roadseg.encoder_select import active_encoder
     if split not in ("train", "dev"):
         raise ValueError(f"split must be train or dev, got {split!r}")
     run_dir, ks = Path(run_dir), sorted({0, *ks})
@@ -537,7 +538,7 @@ def run_gt_injection(run_dir, manifest, inject_ats, lambdas, ks, limit, device, 
     """
     import torch
 
-    from roadseg import active_encoder
+    from roadseg.encoder_select import active_encoder
     rows = load_rows(manifest, limit)
     ks = sorted(ks)
     baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)

@@ -64,7 +64,8 @@ from submission.model import RECIPE, build_refiner
 from submission.refiner import LoopRefiner
 from submission.v2 import RGBFeatures
 
-from roadseg import active_encoder, unrolled
+from roadseg import unrolled
+from roadseg.encoder_select import active_encoder
 from roadseg.paths import DEV_STRESS_SEED, TEAM, assert_not_staff_seed
 from roadseg.runlog import git_state
 from roadseg.v2 import build_v2

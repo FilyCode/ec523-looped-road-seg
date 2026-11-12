@@ -8,8 +8,8 @@ import _bootstrap  # noqa: F401
 from safetensors import safe_open
 from safetensors.torch import load_file
 
-from roadseg import active_encoder as ae
 from roadseg import cache, data, devval, paths, runlog, train, unrolled
+from roadseg.encoder_select import active_encoder as ae
 from roadseg.encoders import dinov2
 
 
