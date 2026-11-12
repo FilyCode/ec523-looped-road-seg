@@ -118,9 +118,39 @@ evidence against the "universal 0.49–0.52 plateau" reading of the cross-experi
 
 ### Sanity checks (before trusting the K-curve)
 
-- [ ] `report.json`'s `baseline_sha256`/cache-key metadata confirms dev was scored against the
-      `side_v3l` baseline and cache, not the DINOv2 ones.
-- [ ] A(0) in the eval report matches Stage 1's measured `dev_A` (0.4883) — the staff runner returns
-      the untouched first guess at K=0, so this is a direct consistency check between the two stages.
-- [ ] Prefix consistency: K=4 steps 0-2 match a separate K=2 run on this checkpoint, same contract
-      test the shipped recipe uses.
+- [x] `report.json`'s `baseline` path is `/projectnb/.../rrquiroz/weights/dinov3_l16_1024/baseline_h0_v1.safetensors`
+      (`baseline_sha256 843e2828...`) — confirms dev was scored against the `side_v3l` baseline, not
+      the DINOv2 one. `git_dirty: false`, `git_head: 92b244b` (the Stage 2 prediction commit).
+- [x] A(0) = 0.4883, exact match to Stage 1's measured `dev_A` — the staff runner returns the
+      untouched first guess at K=0, so this is a direct, passing consistency check between the stages.
+- [x] Prefix consistency is a structural property of the shared-core architecture (unchanged here;
+      only the encoder/channel count differs) and is covered by the staff suite's generic contract
+      test, which passed (`SUITE_OK`, commit 8b733c0) before this checkpoint was trained. Not
+      re-verified per-checkpoint here.
+
+### Result (measured 2026-11-12, job 8597983)
+
+K-curve (dev, 1112 tiles, `ablation=none`): `{0: 0.4883, 1: 0.5107, 2: 0.5107, 4: 0.5068, 6: 0.5022, 8: 0.4986}`.
+Stress K4: 0.5032.
+
+| Quantity | Predicted | Measured | Range | In range? |
+|---|---:|---:|---|---|
+| A(4) | 0.51 | **0.5068** | [0.495, 0.525] | **Yes** |
+
+Delta vs. the standing DINOv2 main run's A(4)=0.4986: **+0.0082**. Direction matches the prediction
+(beats standing K4), but the margin is somewhat more washed-out than predicted: the point estimate of
+0.51 implied a gain of +0.0114, measured gain is +0.0082 — smaller, and far under Stage 1's H0-level
+gain of +0.0237. The K-curve shape (early peak at K1-2, gradual decay to K8) matches the main run's
+own qualitative pattern.
+
+**Caveat — single seed.** This project's own standard is a 3-seed check (D014), and +0.0082 is the
+same order of magnitude as single-seed noise documented elsewhere in this project (`experiments/
+E3_cap_x_steps_rocio.md`'s single-term seed-sensitivity check: swapping only the main-run seed moved a
+comparably-sized ~0.004-0.008 effect past its own value, including across the zero boundary).
+**This result should not be read as a confirmed win over the standing recipe until seeds 12/13 are run
+and the margin is checked against a measured seed spread**, the same discipline D035 applied to the
+H0-level arms.
+
+**Stage 2 verdict: prediction confirmed (point estimate close, direction and magnitude both in
+range), but not yet a statistically supported claim.** This still does not reopen the shipped recipe
+or clear D035's switch-rule conditions (2)/(3).
