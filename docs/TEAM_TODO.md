@@ -66,9 +66,13 @@ and its runs into its own plan section.
 - [x] **Philipp (11 Nov):** window-4 re-test on the current recipe: 51.712 / 51.548 / 52.272 vs 51.693 / 51.611 /
   51.724 (seeds 11/12/13); the +0.17 mean comes from seed 13 alone, so noise; not adopted. Fold-0 per-tile check
   (KL-128) and dev-loss split (KL-129: the dev loss rise is Lovasz overconfidence, not worse masks) are in the register.
-- [ ] **Philipp (11 Nov):** empty tiles (KL-133): mask post-processing does not help on dev (best +0.012); about 0.5
-  points are at stake. Running a 10-epoch screen of training fixes (arms `w5e_*`: hard-pixel penalty on empty tiles,
-  road-aware first-guess wipe, stay-put anchor with K up to 8 and its control, per-image clDice), 3 seeds each.
+- [ ] **Philipp (12 Nov):** wave-5 10-epoch screen done (42 runs, KL-133): per-image clDice and Lovasz-last pass the
+  loop rule D039; no empty-tile or blanking arm raised the score. Running at 30 epochs (job 8597820, `w5f_*`): per-image
+  clDice, Lovasz-last, both, and the empty-tile arms negtopk03 and stay_k8; SAM / ASAM / self-distillation 10-epoch
+  screen (job 8596169). Stop rule decided: epoch 33 of 60 (D040). PR #26.
+- [ ] **Rocio (from Philipp, 12 Nov):** the first guess H0 misses all road on 202 dev road tiles, and the refiner does
+  not recover them (road IoU about 0.005 in every arm). Suggestions for H0 are being researched
+  (`.superpowers/findings/2026-11-12/h0-recall-investigator.md`, will be summarised here).
 - [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
 - **Rule for loop experiments (D039, owner 2026-11-11):** an experiment meant to improve the loop must be "not
   worse" on the total score AND beat the controls on the per-seed loop gain A4-A1. Say in the arm comment that
