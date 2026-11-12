@@ -266,6 +266,11 @@ ARMS = {
     "w5s_sam": ("short_addition", {"sam"}),
     "w5s_asam": ("short_addition", {"sam"}),
     "w5s_distill": ("short_addition", {"self_distill"}),
+    "w5f_cldice_img": ("addition", {"cldice_per_image", "epochs"}),
+    "w5f_lovasz_last": ("addition", {"lovasz_last", "epochs"}),
+    "w5f_cldice_lovasz": ("addition", {"cldice_per_image", "lovasz_last", "epochs"}),
+    "w5f_negtopk03": ("addition", {"neg_topk", "epochs"}),
+    "w5f_stay_k8": ("addition", {"stay_w", "random_k", "p_k6", "grad_accum", "epochs"}),
 }
 
 

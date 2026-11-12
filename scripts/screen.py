@@ -413,6 +413,7 @@ def build_wave5e(ref):
     recipe with one change (w5e_wipe30_negtopk: two), 10-epoch short screen. The w5b_* road-blanking arms
     share its controls."""
     short = lambda change: _merge(WAVE4[ref], {**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
+    full = lambda change: _merge(WAVE4[ref], change)  # noqa: E731
     y0n = WAVE4[ref]["y0_noise"]
     arms = {
         "w5e_ref": ("short_control", short({})),
@@ -463,6 +464,16 @@ def build_wave5e(ref):
         # steps 1 and 2 also fit the same unroll's detached last-weighted-step logits (KL, tau 1), which pulls
         # K1/K2 towards K4 and may shrink A4-A1 without any K4 gain
         "w5s_distill": ("short_addition", short({"self_distill": W5S_DISTILL})),
+        # Full-length (the recipe's 30 epochs) confirmation runs, owner 2026-11-12, compared with the existing
+        # 30-epoch reference runs v2s_w4_rgb_enrich_color_s1{1,2,3}. Loop arms (D039, both bars): the two that
+        # passed the short screen and their combination
+        "w5f_cldice_img": ("addition", full({"cldice_per_image": True})),
+        "w5f_lovasz_last": ("addition", full({"lovasz_last": True})),
+        "w5f_cldice_lovasz": ("addition", full({"cldice_per_image": True, "lovasz_last": True})),
+        # Not loop arms: the empty-tile fixes (KL-133) at full length, because the false-road loss was
+        # measured on 30-epoch models; no 30-epoch K8 control (w5e_k8 equalled the reference at 10 epochs)
+        "w5f_negtopk03": ("addition", full({"neg_topk": {**W5E_NEG_TOPK, "lam": 0.3}})),
+        "w5f_stay_k8": ("addition", full({**W5E_K8, "stay_w": 1.0})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
