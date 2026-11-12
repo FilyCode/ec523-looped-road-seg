@@ -440,16 +440,27 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
         from roadseg import paths
         ts = train.TileSet(tiles, key or active_encoder.cache_key(), paths.TEAM / "features",
                            stress_root=None, stress_fraction=0.0)
+        rgb_on = train.needs_rgb(read_json(run_dir / "run.json")["config"])
+        ts.rgb = rgb_on  # KL-127: an rgb_readout refiner needs the RGB tile too; H0 (oof_y0) never does
         n_tiles, source = len(tiles), "train.oof_y0: out-of-fold heads fold0/fold1 (gpu_checks._fold_heads)"
         model = None
         for i, t in enumerate(tiles):
-            f, labels, fold = ts[i][:3]
+            if rgb_on:
+                f, labels, fold, rgb = ts[i][:4]
+            else:
+                f, labels, fold = ts[i][:3]
             f = f[None].to(device).float()
             if model is None:
                 model = _load_refiner(run_dir, f.shape[1], device)
             with torch.inference_mode():
+                # H0's fold heads read the plain encoder features (f), never the RGB-concatenated ones
+                # -- rgb_readout is a refiner-only option (roadseg/v2.py), so y0 is computed before that.
                 y0 = train.oof_y0(fold_heads, f, torch.tensor([fold]), labels.shape[-2:])
-            score(model, f, y0, labels.numpy(), t.domain)
+            model_f = f
+            if rgb_on:
+                from submission.v2 import with_rgb  # staff cli/ on sys.path via _bootstrap
+                model_f = with_rgb(f, rgb[None].to(device).float())
+            score(model, model_f, y0, labels.numpy(), t.domain)
     total = {k: sum(pooled[d][k] for d in DOMAINS) for k in ks}
     A = {"overall": {str(k): _pooled_quality(total[k]) for k in ks},
          **{d: {str(k): _pooled_quality(pooled[d][k]) for k in ks} for d in DOMAINS}}
