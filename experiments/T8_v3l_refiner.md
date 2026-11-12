@@ -85,3 +85,42 @@ reasoning is unaffected by any H0-level result) and does not itself clear condit
 switch rule (staff Q3, licence disclosure still open). It only answers KL-125's own fix-trigger
 question for the H0 stage: yes, the full-data real-dev measurement reproduces D035's shard-level
 direction, at a larger magnitude.
+
+## Stage 2: full refiner + K-curve (preregistration)
+
+`refiner_v1_v3l_s11` trained (`configs/refiner_v1.json`, unmodified, seed 11; job 8595624,
+`TRAIN_DONE` first-loss 0.8135 last-loss 0.7206, `ru_wallclock` 2309s ≈ 0.64 GPU-h). This section
+registers the prediction before `scripts/run_eval.py`/`scripts/step_diagnostics.py` touch dev — D009
+gates evaluation, not training, so the training run above was unconstrained by this file.
+
+### Prediction (K4 quality A, dev split)
+
+| Quantity | Predicted | Range | Verdict |
+|---|---:|---|---|
+| A(4), `refiner_v1_v3l_s11` vs. standing DINOv2 main run (A(4)=0.4986) | **0.51** | **[0.495, 0.525]** | Beats the standing K4 by a modest, real margin — well short of the full H0-level gain (+0.0237) passing through linearly |
+
+**Reasoning:** `docs/REPORT_FACTS.md` §8f (P3) shows this refiner body does not preserve y0 quality
+under iteration even when the injected y0 is near-perfect: A decays from 1.0 at K1 to roughly 0.70 by
+K4 (on the refiner's own Train-tile scale). Separately, essentially every refiner variant on record in
+this project (the main run, E3's `cap16k4`, `w3_gridd4`, etc.) converges to a K4 quality somewhere in
+the 0.49–0.52 band regardless of architecture or input tweaks — a pattern that looks more like a
+training/capacity-driven plateau than a linear pass-through of first-guess quality. This run differs
+from the P3 probe mechanistically (the refiner was *trained* on the richer DINOv3-L features, not
+handed a frozen refiner an injected y0), so the direction of the effect is less certain than Stage 1's,
+and the range reflects that.
+
+**What would count against this prediction:** a measured A(4) at or below the standing DINOv2 main
+run's 0.4986 would contradict the predicted direction entirely — i.e. a better H0 failing to carry any
+advantage through K=4 steps once the refiner is retrained on it. A measured A(4) well above 0.525
+(e.g. approaching 0.4883 + 0.034 ≈ 0.522 already sits near the top of the range) would suggest the H0
+gain passes through more cleanly than the plateau pattern predicts, and would be worth flagging as
+evidence against the "universal 0.49–0.52 plateau" reading of the cross-experiment data above.
+
+### Sanity checks (before trusting the K-curve)
+
+- [ ] `report.json`'s `baseline_sha256`/cache-key metadata confirms dev was scored against the
+      `side_v3l` baseline and cache, not the DINOv2 ones.
+- [ ] A(0) in the eval report matches Stage 1's measured `dev_A` (0.4883) — the staff runner returns
+      the untouched first guess at K=0, so this is a direct consistency check between the two stages.
+- [ ] Prefix consistency: K=4 steps 0-2 match a separate K=2 run on this checkpoint, same contract
+      test the shipped recipe uses.
