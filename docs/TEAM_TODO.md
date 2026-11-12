@@ -70,9 +70,13 @@ and its runs into its own plan section.
   loop rule D039; no empty-tile or blanking arm raised the score. Running at 30 epochs (job 8597820, `w5f_*`): per-image
   clDice, Lovasz-last, both, and the empty-tile arms negtopk03 and stay_k8; SAM / ASAM / self-distillation 10-epoch
   screen (job 8596169). Stop rule decided: epoch 33 of 60 (D040). PR #26.
-- [ ] **Rocio (from Philipp, 12 Nov):** the first guess H0 misses all road on 202 dev road tiles, and the refiner does
-  not recover them (road IoU about 0.005 in every arm). Suggestions for H0 are being researched
-  (`.superpowers/findings/2026-11-12/h0-recall-investigator.md`, will be summarised here).
+- [ ] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
+  are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
+  imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
+  first guess misses all road on 202 dev road tiles and the refiner does not recover them (road IoU about 0.005 in every arm).
+- [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
+  64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
+  `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).
 - [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
 - **Rule for loop experiments (D039, owner 2026-11-11):** an experiment meant to improve the loop must be "not
   worse" on the total score AND beat the controls on the per-seed loop gain A4-A1. Say in the arm comment that
