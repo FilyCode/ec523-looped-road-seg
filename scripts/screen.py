@@ -486,6 +486,9 @@ def build_wave5e(ref):
         # measured on 30-epoch models; no 30-epoch K8 control (w5e_k8 equalled the reference at 10 epochs)
         "w5f_negtopk03": ("addition", full({"neg_topk": {**W5E_NEG_TOPK, "lam": 0.3}})),
         "w5f_stay_k8": ("addition", full({**W5E_K8, "stay_w": 1.0})),
+        # Not a loop arm by construction, but it passed both D039 bars in the short screen (owner 2026-11-13):
+        # ASAM at full length; about 1.9x step time
+        "w5f_asam": ("addition", full({"sam": W5S_ASAM})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

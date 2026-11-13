@@ -74,6 +74,10 @@ and its runs into its own plan section.
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
   first guess misses all road on 202 dev road tiles and the refiner does not recover them (road IoU about 0.005 in every arm).
+- [ ] **Rocio (owner decision 13 Nov): all-data first-guess head for the final model (KL-135).** The shipped H0 is
+  Train-only (`baseline_h0_v1`) and no script trains one on all labelled tiles. Build an all-data H0 (same head), check it
+  against the Train-only head on held-out folds, and ship the refiner with the head it is tested with (D038 lesson).
+  Needed before the final all-data run (D040). Details: `docs/H0_ENCODER_TASKS.md` section 4.
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).
