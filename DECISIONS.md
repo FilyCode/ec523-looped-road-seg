@@ -1031,7 +1031,7 @@ the weaker real y0 worse than a refiner trained on a y0 of matching quality woul
 itself separate "clDice-mix H0 is bad for the refiner" from "this particular wiring creates a mismatch
 nobody controlled for" -- confirming it needs a controlled follow-up, logged as KL-126.
 
-## D039 — DINOv3-L/16 full-length H0 + refiner + K-curve, pinned before the run (2026-11-12)
+## D041 — DINOv3-L/16 full-length H0 + refiner + K-curve, pinned before the run (2026-11-12)
 
 KL-125's own "Fix trigger" column named the next step after D035's 5-epoch H0 shard screen: "Re-run
 at full length first (a 5-epoch shard screen, same caveat as the other arms)." This entry pins and
