@@ -1030,3 +1030,54 @@ stronger, more-confident starting point than eval ever supplies, which could pla
 the weaker real y0 worse than a refiner trained on a y0 of matching quality would. This does not by
 itself separate "clDice-mix H0 is bad for the refiner" from "this particular wiring creates a mismatch
 nobody controlled for" -- confirming it needs a controlled follow-up, logged as KL-126.
+
+## D039 — DINOv3-L/16 full-length H0 + refiner + K-curve, pinned before the run (2026-11-12)
+
+KL-125's own "Fix trigger" column named the next step after D035's 5-epoch H0 shard screen: "Re-run
+at full length first (a 5-epoch shard screen, same caveat as the other arms)." This entry pins and
+reports that re-run, isolated from the shipped recipe via `roadseg/encoder_select.py` +
+`roadseg/encoders/side_v3l.py` (commit 8b733c0): a `ROADSEG_ENCODER_MODULE` env var redirects
+`active_encoder` for an opted-in job only, identity-equal to `roadseg.active_encoder` when unset, so
+no other job or test is affected. The DINOv3-L/16 feature cache lives at
+`$TEAM/features/dinov3_l16_1024-02b19d2521fc/` (job 8591948, 53 GB), keyed separately from the DINOv2
+cache by `roadseg/cache.py:path_for`'s encoder+weights-hash naming -- structurally unable to collide.
+
+Two stages, each pre-registered in `experiments/T8_v3l_refiner.md` before its own dev evaluation
+(D009): Stage 1, full-Train H0 (`scripts/train_h0.py --fold-scheme id64`) scored on real dev; Stage 2,
+the reference refiner (`configs/refiner_v1.json`, unmodified) trained and K-swept on the same cache,
+at the project's standard 3 seeds (D014).
+
+**Why this shape:** D035 already established the sign-consistency-plus-own-spread standard for
+judging whether an encoder arm's effect is real (3/3 seeds, effect bigger than the arm's own spread).
+This entry applies that same standard one level up -- at full-Train H0 and at the full-refiner K4
+level -- rather than trusting the 5-epoch shard number, which is exactly the gap KL-125 flagged.
+**Alternatives considered:** skip the full retrain and ship a decision off the shard screen alone --
+rejected, that is precisely the caveat KL-125 named. **Revisit:** if a later staff answer to Q3 changes
+what's eligible to ship, this entry's measurements (not its non-decision about shipping) are the ones
+to re-read.
+
+**Measured 2026-11-12 (jobs 8591948 cache, 8593120 H0, 8595624/8598467/8598468 refiner train,
+8597983/8598705/8598707 refiner eval; artifacts under `$TEAM/runs/{h0_v1,refiner_v1_v3l_s1{1,2,3}}`):**
+
+| stage | quantity | DINOv2 (standing) | DINOv3-L/16 (measured) | delta |
+|---|---|---:|---:|---:|
+| H0 | dev_A (full head) | 0.4646 | 0.4883 | +0.0237 |
+| Refiner | A(4), mean of 3 seeds | 0.4986 | 0.5085 | +0.0099 |
+
+Refiner A(4) per seed: s11 0.5068 (+0.0082), s12 0.5081 (+0.0095), s13 0.5105 (+0.0119); own spread
+0.0037, every delta exceeding it. **Positive on 3 of 3 seeds at both stages.** Both predictions
+(`experiments/T8_v3l_refiner.md`) landed inside their registered ranges.
+
+**The H0-level gain does not pass through linearly to K4** (+0.0237 at H0 vs +0.0099 at K4, a ratio of
+about 0.42), consistent with `REPORT_FACTS.md` §8f's P3 probe (an injected near-perfect y0 decays
+toward the refiner's own equilibrium under iteration) and with the cross-experiment observation that
+most refiner variants on record converge to a K4 quality in the 0.49-0.52 band regardless of
+architecture or input changes. This run's own K4 values (0.5068-0.5105) sit at the upper edge of that
+band rather than clearly outside it.
+
+**This does not reopen the shipped recipe.** KL-125's reasoning for shipping DINOv2 this wave is
+logistics (a switch means a new cache, screen and CV), stated as independent of any arm's score -- the
+same non-reopening logic applies here, now with a full-length, 3-seed-replicated result instead of a
+5-epoch shard number. **This does not clear D035's switch-rule conditions (2)/(3)**: staff Q3 (DINOv3
+licence, multi-layer features) is still unasked, and the Meta "other" licence for the web weights
+still needs disclosure before any shipping decision. KL-125 is updated with this evidence, not closed.
