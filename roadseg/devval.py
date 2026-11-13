@@ -1,16 +1,22 @@
-"""Per-epoch dev validation inside a training job (config val_every; T9 epoch-count curve, owner 2026-11-06).
+"""Per-epoch validation inside a training job (config val_every; T9 epoch-count curve, owner 2026-11-06).
 
-DevValidator scores an EMA state dict on every dev tile (owner 2026-11-06: all 1112, not a subset): the dev
-loss of the K=4 output (the same step_loss as training, config loss_weights / cldice_iters) and the staff
-quality A at K=4, overall and per domain (cli/metrics.py image_counts + summarize, counts pooled as
-cli/evaluate.py pools them), from the cached clean dev features with the baseline head's logits as y0 (the
-baseline file's H0 on the same encoder features the evaluation's baseline adapter computes).
+DevValidator scores an EMA state dict on a fixed tile set: the loss of the K=4 output (the same step_loss as
+training, config loss_weights / cldice_iters) and the staff quality A at K=4, overall and per domain
+(cli/metrics.py image_counts + summarize, counts pooled as cli/evaluate.py pools them), from the cached clean
+features of those tiles with a frozen head's logits as y0. scripts/train_refiner.py dev_validator picks the
+tiles and the head to match the run's evaluation:
+- two-fold schemes: every dev tile (owner 2026-11-06: all 1112, not a subset), y0 from the baseline file's H0
+  (on the same encoder features the evaluation's baseline adapter computes);
+- CV round k (fold_scheme cv5_v1, owner 2026-11-07): every labelled tile of fold k, train, dev and holdout
+  (the eval_cv manifest; none is a training tile of the round), y0 from head x{k} (the head of the round's
+  eval_cv baseline). Round "final" has no held-out tile and is refused.
 
 Differences from scripts/run_eval.py: probabilities stay float32 in memory (no .npy round trip), and only
 K=4 on clean tiles is scored (no stress), so A_K4 here is not the leaderboard score.
 
-The checkpoint chosen by this A is selected on dev, so its dev score is optimistic. The final all-data model
-has no validation set: the purpose is to choose an epoch count, never to ship best-on-dev.
+The checkpoint chosen by this A is selected on the validated tiles, so its score there is optimistic. The
+final all-data model has no validation set: the purpose is to choose an epoch count (CV: the epoch where the
+mean over folds peaks), never to ship the best-on-validation checkpoint.
 The validator draws no random numbers and loads no DataLoader, so training's RNG streams are untouched.
 """
 import numpy as np
@@ -32,9 +38,12 @@ def _staff_metrics():
 
 
 class DevValidator:
-    def __init__(self, config, build, tiles, key, feature_root, head, device, batch_size=4):
-        if not tiles or {t.split for t in tiles} != {"dev"}:
-            raise ValueError("DevValidator needs a non-empty list of dev tiles only")
+    def __init__(self, config, build, tiles, key, feature_root, head, device, batch_size=4,
+                 splits=frozenset({"dev"})):
+        """`splits`: the splits the tiles may come from (CV rounds: all three); ValueError otherwise."""
+        if not tiles or not {t.split for t in tiles} <= set(splits):
+            raise ValueError(f"DevValidator needs a non-empty list of tiles from splits {sorted(splits)}, "
+                             f"got splits {sorted({t.split for t in tiles})}")
         self.config, self.tiles, self.key, self.root = config, tiles, key, feature_root
         self.head, self.device, self.bs = head, device, batch_size
         self.model = build().to(device).eval()
@@ -51,7 +60,7 @@ class DevValidator:
 
     @torch.no_grad()
     def __call__(self, state_dict):
-        """{"val_loss", "a_k4", "a_k4_urban", "a_k4_rural"} of the EMA `state_dict` on the dev tiles."""
+        """{"val_loss", "a_k4", "a_k4_urban", "a_k4_rural"} of the EMA `state_dict` on the tiles."""
         self.model.load_state_dict(state_dict)
         total, loss_sum, counts, overall = 0, 0.0, {}, None
         for i in range(0, len(self.tiles), self.bs):

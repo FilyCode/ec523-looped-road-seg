@@ -134,3 +134,11 @@ def test_capb_seed_override_cannot_smuggle_in_the_staff_seed():
     assert "assert_not_staff_seed(cfg[\"seed\"])" in src
     with pytest.raises(ValueError):
         paths.assert_not_staff_seed(523)
+
+
+@pytest.mark.parametrize("key,old,new",
+                         [("stop_epoch", 45, 50), ("stop_epoch", None, 45), ("epochs", 60, 30)])
+def test_resume_with_a_different_schedule_or_stop_refused(tr, monkeypatch, tmp_path, key, old, new):
+    prior = {} if old is None else {key: old}
+    with pytest.raises(ValueError, match=f"run.json records {key} {old!r}, the config has {new!r}"):
+        _run(tr, monkeypatch, tmp_path, ["--resume"], prior_seed=11, cfg_extra={key: new}, prior_extra=prior)

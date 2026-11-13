@@ -24,8 +24,17 @@ applied in that order, clamped to [0, 1] after each photometric step. A step who
 is skipped, so zero ranges with t = 0 return the input unchanged. The draws come from a per-sample
 random.Random seeded by (run seed, epoch, index) in TileSet, so they are reproducible and independent of the
 DataLoader worker count; the training generators (gen, sig_gen) are not touched.
+
+config["copies"] = {"n", "geometry", "colour"} (needs enrich with d4 False; train.check_signals) makes TileSet
+yield n items per tile per epoch instead of one; draw_copy gives each copy's parameters. Copy 0 is the
+plain tile (NO_CHANGE). Geometry and colour are one value for every copy c >= 1, or a list of n - 1
+values with entry c - 1 for copy c, so one run can mix kinds. Copy c >= 1 gets t uniform from
+COPY_GEOMETRY[geometry] and, with colour True, the photometric chain drawn from the enrich ranges (else
+none). "grid_mirror" draws its t the same way, but TileSet moves only the labels and fit moves the encoded
+features of that sample (not the pixels).
 """
 import math
+import random
 
 import torch
 from torch.nn import functional as F
@@ -37,6 +46,10 @@ KEYS = ("brightness", "contrast", "saturation", "hue", "noise", "blur")
 LIMITS = {"brightness": 1.0, "contrast": 1.0, "saturation": 1.0, "hue": 0.5,
           "noise": math.inf, "blur": math.inf}
 MIRRORS = (0, 1, 2, 6, 7)  # signals.DIHEDRAL indices: identity and the four mirror axes
+# config copies geometry -> the signals.DIHEDRAL ids a copy c >= 1 draws t from (uniformly)
+COPY_GEOMETRY = {"none": (0,), "mirror": (1, 2, 6, 7), "rotate": (3, 4, 5), "grid_mirror": (1, 2, 6, 7)}
+NO_CHANGE = {"t": 0, "brightness": 1.0, "contrast": 1.0, "saturation": 1.0, "hue": 0.0, "blur": 0.0,
+             "noise": 0.0, "noise_seed": 0}  # apply() returns its input unchanged
 LUMA = (0.299, 0.587, 0.114)
 _YIQ = torch.tensor([[0.299, 0.587, 0.114], [0.596, -0.274, -0.322], [0.211, -0.523, 0.312]],
                     dtype=torch.float64)
@@ -71,6 +84,32 @@ def draw(rng, cfg):
             "blur": rng.uniform(0, cfg["blur"]),
             "noise": rng.uniform(0, cfg["noise"]),
             "noise_seed": rng.getrandbits(63)}
+
+
+def draw_copy(c, key, cfg, copies):
+    """Parameters of copy `c` of one tile under config copies `copies`, with `cfg` the enrich ranges and
+    `key` the (seed, epoch, tile) string. Copy 0: NO_CHANGE, no draw. Copy c >= 1: t from
+    random.Random(key:c:geometry), the colour chain from random.Random(key:c:colour) (draw with d4 False) when
+    copies colour is True. Separate streams: arms with the same geometry share t, arms with colour share the
+    photometric draws."""
+    if c == 0:
+        return dict(NO_CHANGE)
+    ids = COPY_GEOMETRY[copy_value(copies["geometry"], c)]
+    t = ids[random.Random(f"{key}:{c}:geometry").randrange(len(ids))]
+    coloured = copy_value(copies["colour"], c)
+    p = draw(random.Random(f"{key}:{c}:colour"), {**cfg, "d4": False}) if coloured else NO_CHANGE
+    return {**p, "t": t}
+
+
+def copy_value(setting, c):
+    """Copy c >= 1's entry of a copies `geometry` or `colour` setting: the setting itself when it is a single
+    value (a str or bool, the same for every copy), else element c - 1 of the list of n - 1 values."""
+    return setting[c - 1] if isinstance(setting, list) else setting
+
+
+def has_grid_mirror(copies):
+    """True when any copy c >= 1 of config copies has geometry "grid_mirror" (items then carry t)."""
+    return any(copy_value(copies["geometry"], c) == "grid_mirror" for c in range(1, copies["n"]))
 
 
 def _luma(rgb):

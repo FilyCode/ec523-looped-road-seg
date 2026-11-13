@@ -1,149 +1,97 @@
-# Team to-do / timeline (updated 11 Nov 2026, rrquiroz, from this branch)
+# Team to-do (updated 11 Nov 2026)
 
-`docs/history/plans/` (archived plans); current plan: `docs/superpowers/plans/2026-11-02-wave4.md` (wave 4,
-closed on `main`, still "running" on this branch — branch note below). Ideas with status per item:
+Tick a box and add your name when you finish something. Wave 4 is closed (plan
+`docs/superpowers/plans/2026-11-02-wave4.md`, sections "Results" and "Wave close"); ideas with status per item:
 `docs/IMPROVEMENT_IDEAS.md`; open limitations: `docs/KNOWN_LIMITATIONS.md`. Facts for the report:
-`docs/REPORT_FACTS.md`; generated numbers: `docs/RESULTS_TABLES.md` and `docs/figures/`.
-`TEAM=/projectnb/ec523kb/students/phitro/team_shared`.
+`docs/REPORT_FACTS.md`; generated numbers: `docs/RESULTS_TABLES.md`. `TEAM=/projectnb/ec523kb/students/phitro/team_shared`.
 
-**How this file reads below Nov 2**: per-member attribution ("who did it") is given only through the midway
-report (Nov 2) — that is where the evidence is unambiguous (commit authorship, named decisions, the G2 gate).
-After Nov 2, the table follows the outline's own Week 5–10 plan and states only whether each planned item was
-actually done, in progress, or not reached, in parentheses — not who specifically did it, since waves 4–5 were
-explicitly declared "everybody participates, no role assignment" (D007) and the wave-4/5 track tables already
-carry informal per-track ownership notes that drift (see the branch note).
+## Where we are (9 Nov)
 
-## Branch note (read before editing docs further)
+- Current recipe (not final): DINOv2-B/14 features + looped refiner with the RGB readout (D031), colour/blur/noise
+  changes on the pixels and feature-grid flips (D032), 30 epochs. Reference runs: `$TEAM/runs/v2s_w4_rgb_enrich_color_s1{1,2,3}`
+  (dev 51.693 / 51.611 / 51.724). Cross-validation over all 4191 tiles: D033, `$TEAM/runs/cv5_table.json`.
+- A 60-epoch cosine helps on held-out folds (+0.97 CV at epoch 45; +0.66 without fold 0, KL-128); the stop rule is
+  open (KL-127, KL-129). No final all-data model yet (owner 2026-11-09).
+- Encoder: no switch, DINOv2 stays (Rocio, D035). Not shown better: pixel rotations/mirrors, extra copies per tile,
+  window-4 attention, step counter, post-processing (plan Results).
+- Wave-1 runs (main 3 seeds, controls A/B/2c/C, avgpool) and their folders: `docs/REPORT_FACTS.md` and
+  `docs/RESULTS_TABLES.md`.
 
-This branch (`feat/refiner-rrquiroz`) and `origin/main` have diverged since PR #25 ("Wave 4 close: CV, training
-length, multi-copy tests, review corrections, wave-5 to-do", merged into `main` 2026-11-10, not yet merged here):
+## 1. Next round (wave 5): research and task distribution
 
-- **`main` has, and this branch lacks**: the CV epoch/stop-rule harness (`scripts/cv_epoch.py`), the multi-copy
-  augmentation experiment (`copies` config), and a wave-5 to-do.
-- **This branch has, and `main` lacks**: D035–D038 (encoder A/B closed, better-H0 closed, the reference refiner
-  on clDice-mix H0 — negative result), D041 (DINOv3-L/16 full-length re-run, 2026-11-12), and the fix to
-  `scripts/step_diagnostics.py` for RGB-readout runs (now KL-136, see below).
-- **Both sides independently added KL-126 and KL-127 with unrelated content. Resolved on this branch
-  (2026-11-12): this branch's duplicate rows were renumbered to the next free numbers on `main`** — the
-  clDice-mix result KL-126 → **KL-132** (the gap `main` reserved for it), the RGB-readout diagnostics fix
-  KL-127 → **KL-136** (next free past `main`'s KL-135). `main`'s own KL-126/KL-127 (CV runner rows) are
-  unaffected; this branch never had them, so the merge should take `main`'s KL-126–135 rows as-is and add
-  this branch's KL-132/KL-136 alongside.
+Before a final model, the team tests loop improvements, other architectures, encoder improvements, post-processing
+and stress/adversarial robustness (owner 2026-11-09). Each track writes its findings into `docs/IMPROVEMENT_IDEAS.md`
+and its runs into its own plan section.
 
-## Timeline & Milestones vs. what actually happened
+- [ ] **Tzu-tong (Tony): stress tests.** Score the current recipe checkpoints (`v2s_w4_rgb_enrich_color_s1{1,2,3}`,
+  `refiner_ema.safetensors`) under the staff stress corruptions (shadow, occlusion, blur; `cli/make_stress.py`) and
+  further perturbations (JPEG, gamma, noise, rotation, scale), per domain (urban/rural) and per K. Question: where
+  does the loop break, and does K>1 help or hurt under corruption? Run through `scripts/run_eval.py`; one qsub per
+  sweep (`docs/GETTING_STARTED.md` §6).
+- [ ] **Tzu-tong (Tony): research on loop improvements.** Literature and best practice for looped/recurrent
+  refiners: step-wise loss weighting and deep supervision, adaptive halting (ACT/PonderNet style), state
+  normalisation, stochastic depth over steps, training K vs test K, feedback of the mask (our K-curve and
+  step diagnostics: `docs/RESULTS_TABLES.md`). Output: a short ranked list of candidates with citations and an
+  estimated cost per test, as a new theme in `docs/IMPROVEMENT_IDEAS.md`.
+- [ ] **Tzu-tong:** G2 setup check from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with
+  `G2_OK` (`docs/GETTING_STARTED.md` §6).
+- [ ] **Rocio:** encoder improvements (own track; last result D035) and the first-guess head H0 (T7).
+- [ ] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
+  at import time; other accounts get PermissionError, so `tests/test_w3_arms.py` and `tests/test_train_h0_shard.py`
+  stop the full suite for everyone else (job 8543481). Move the file to the team folder or read it lazily.
+- [ ] **Philipp:** review follow-ups from wave 4: KL-127 (which 1-SE rule), KL-128 (fold 0: refiner below its first
+  guess on rural tiles, per-tile check), KL-129 (dev loss rise, per-tile loss split, ~20 min GPU), the schedule
+  test (epochs 30, stop at 15/22 vs the 60-epoch run, ~3 GPU-h; anomaly findings F2), post-processing of the K4
+  holes (about 111 enclosed holes per tile, KL-094).
+- [ ] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11). Three files conflict
+  (`docs/superpowers/plans/2026-11-02-wave4.md`, `tests/test_screen.py`, `tests/test_train_refiner_cli.py`), and
+  `docs/KNOWN_LIMITATIONS.md` has two different rows numbered KL-126 (main: CV `val_every` row; your branch: the
+  D038 clDice-mix refiner result). Renumber yours to the next free number on `main` at merge time (KL-132 once
+  this branch adds KL-131). Your D036-D038 do not collide (main's next new entry is D039). Same PR: the `w3_arms.py` path fix
+  above.
+- [ ] **Rocio:** write the D037 short-screen results into D037 (all 18 runs `v2s_w5s_*` finished). Computed by
+  Philipp from their report.json, for checking: controls (ref + 2 placebos, n 9) C = 50.640, sd 0.161;
+  deltagate 50.351 (fails the -0.25 bar), randk8 50.760, cldice2 50.640 (both "not worse"). Under the new loop
+  rule D039 (loop gain A4-A1 per seed vs the controls), cldice2 also passes on the loop gain (+0.0030, 2 SE
+  0.0026, 3/3 seeds) and is the one candidate for a full-length run; randk8 does not change the loop gain.
+  Your `rs_w5diag` job 8566901 stopped with "rgb_readout needs features with 768 encoder + 768 RGB channels"
+  (the diagnostic script does not feed RGB features; KL-114).
+- [x] Tony: evaluation of `v2s_w4_rgb_enrich_color_s13` from your account reproduces the reference score
+  exactly (51.724, job 8566799). The eval path works for you.
+- [ ] **Philipp (running, 11 Nov):** hole counts per K with and without hole filling on all dev tiles and fold-0
+  strata (job 8575007); per-tile fold-0 K4-K0 (KL-128) and per-tile dev-loss split (KL-129) scripts; schedule
+  test arms `w4_rgb_enrich_color_e30s15/_e30s22` (decides KL-127, owner 2026-11-11); window-4 re-test on the
+  current recipe (`w4_rgb_enrich_color_window4`, 3 seeds); `RECIPE` stays k_final for now:
+  the staff command cannot feed RGB features to the RGB recipe yet (KL-131); the hand-in path needs a decision.
+- [x] **Philipp (11 Nov):** window-4 re-test on the current recipe: 51.712 / 51.548 / 52.272 vs 51.693 / 51.611 /
+  51.724 (seeds 11/12/13); the +0.17 mean comes from seed 13 alone, so noise; not adopted. Fold-0 per-tile check
+  (KL-128) and dev-loss split (KL-129: the dev loss rise is Lovasz overconfidence, not worse masks) are in the register.
+- [ ] **Philipp (12 Nov):** wave-5 10-epoch screen done (42 runs, KL-133): per-image clDice and Lovasz-last pass the
+  loop rule D039; no empty-tile or blanking arm raised the score. Running at 30 epochs (job 8597820, `w5f_*`): per-image
+  clDice, Lovasz-last, both, and the empty-tile arms negtopk03 and stay_k8; SAM / ASAM / self-distillation 10-epoch
+  screen (job 8596169). Stop rule decided: epoch 33 of 60 (D040). PR #26.
+- [ ] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
+  are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
+  imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
+  first guess misses all road on 202 dev road tiles and the refiner does not recover them (road IoU about 0.005 in every arm).
+- [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
+  64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
+  `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).
+- [ ] **Team:** other architectures: pick candidates in the research round, one owner each.
+- **Rule for loop experiments (D039, owner 2026-11-11):** an experiment meant to improve the loop must be "not
+  worse" on the total score AND beat the controls on the per-seed loop gain A4-A1. Say in the arm comment that
+  it is a loop arm before it runs.
+- [ ] Owner: DINOv3 licence and Hugging Face token only if Rocio's track needs DINOv3 again.
 
-Planned focus and gates are the team's own outline (`handout/EC523_ProjectA_Outline.pdf` §4), written 2026-10-05,
-before any work started.
+## 2. Report (team)
 
-| Week | Dates | Planned focus (outline, written before the work) | Gate | Through the midway: who did it | After the midway: actual status |
-|---|---|---|---|---|---|
-| 1 | Oct 5–11 | Environment, tests, smoke test, data audit; memory profile at 512/1024 px; fix crop size | G1: audit + memory table in repo | Scripts committed under Philipp's account (`scripts/data_audit.py`, `scripts/memory_table.py`, 2026-10-16); **D007 explicitly assigns no individual role for G1** ("done by committed scripts"). Crop size fixed to full 1024 px tile (D008). | — |
-| 2 | Oct 12–18 | `model.py` v1; corrupted-GT generator; overfit-8 crops; compliance tests in CI | G2: end-to-end run passes for all 3 members | `cli/submission/refiner.py` / `model.py` v1 committed by Philipp (D004, 2026-10-15). G2: **Philipp** passed on his own account (job 8140986, 2026-10-16); **Rocio** passed on her own account (job 8152342); **Tzu-tong had not run it by the midway, and still had not as of today (11 Nov)** — this is stated plainly in `PROJECT_STATE.md`'s own Gates table, not an inference. Corrupted-GT pretraining (outline "Should do") was **never built** (`docs/KNOWN_LIMITATIONS.md` KL-002: "not run"). Compliance tests exist as pytest (`tests/test_train.py` prefix-consistency, core-identity), but no CI workflow runs them — only a secret scanner is in `.github/workflows/`. | — |
-| 3 | Oct 19–25 | First real training; first K-sweep and failure gallery; draft proposal | "Refiner beats its input on dev" | Main run + control A (matched one-step) trained and committed by Philipp (D006). Control B (one-step, cap 16) **built, GPU-checked and trained by Rocio in her own clone** (D006, D010; job 8171153), later ported into the shared `$TEAM` runs. Control C (4 untied cores) designed by the owner (Philipp, 2026-10-18) and trained (job 8171751). Control 2c (retrained no-feedback) added by the owner. The pre-registration doc `experiments/E0_refiner_v1_midway.md` has commits from both Philipp (2026-10-25) and Rocio (2026-10-23). | — |
-| 4 | Oct 26–Nov 1 | Midway report: question, H1, method diagram, initial results, resource plan | Nov 2: proposal + midway | Team-authored report; **Philipp** uploaded the package to Gradescope (2026-11-02, `docs/MIDWAY_HANDIN.md`). Global tokens (outline's "H1 variant") turned out to be built into the default architecture from the start (`n_global=4` in `roadseg/v2.py`), not a separate ablation arm — **this is still an open, unresolved question in the repo's own to-do** ("say whether Outline H1 was replaced by E1"), not something I'm resolving here. | — |
-| **—** | **Nov 2** | **Midway submission** | **Proposal + midway due** | Strip-refiner model submitted (D020); holdout kept closed for the midway (D019/D020). **This is the attribution cutoff below.** | — |
-| 5 | Nov 2–8 | *Planned:* "Switch to staff baseline once released; fine-tune short LR/width sweep." G3 (Nov 8): recipe frozen. | G3 (Nov 8): recipe frozen | — | **Not done as planned.** No staff baseline was ever released to switch to. The team replaced this week's plan with wave 4 (test every allowed idea, cheapest first; D025), and explicitly dropped the Nov 8 "G3" freeze date as "the team's own outline date, not a staff deadline" (D025). RGB readout and colour/grid-flip enrichment were built and screened this week instead (D031/D032 — **done**, just not the planned task). |
-| 6 | Nov 9–15 | *Planned:* "Controls 2a–2c, 3a, H1 variant; report skeleton and plot scripts." Gate: all control runs launched. | All control runs launched | — | Controls 2a/2b/2c and 3a/3b (untied) were **already run in week 3**, ahead of this planned slot (D006/D009). Report skeleton and plot scripts (`docs/RESULTS_TABLES.md`, `docs/figures/`) — **done**. This wave's actual work (in progress as of today, 11 Nov, inside this same week): encoder A/B (D035, **done**, closed — no switch), H0 improvements (D036/D038, **done**, closed negative), W-loop candidates (D037, pre-registered, **not yet trained**). |
-| 7 | Nov 16–22 | *Planned:* "Seeds; stress and urban/rural breakdowns; failure analysis." Gate: every table has numbers. | Every table has numbers | — | Substantially **done already, earlier than planned**: the 3-seed rule (D014), urban/rural and stress breakdowns (`scripts/stress_regions.py`, `scripts/width_recall.py`), and failure analysis (KL-018, the empty-first-guess investigation, E4 gate test) were all built and run across weeks 3–6, not concentrated in this week. **Not yet started**, as of today: the wave-5 stress-robustness track (per-corruption-family sweep with a connectivity measure) and the W-loop candidate runs (D037). |
-| 8 | Nov 23–29 | *Planned:* "Buffer (Thanksgiving Nov 26); retrain only if an ablation forces it." G4 (Nov 29): checkpoint frozen. | G4 (Nov 29): checkpoint frozen | — | **Future — not yet reached** (today is 11 Nov, within week 6). D025 already signals this date will likely move: "no fixed recipe-freeze date... a fixed model in about 2–3 weeks from Nov 2", i.e. roughly Nov 16–23, and G4 in `PROJECT_STATE.md`'s Gates table reads "set by the owner after the final recipe" — not yet set. |
-| 9 | Nov 30–Dec 6 | *Planned:* "Final leaderboard entry; full report draft." Gate: draft reviewed by all. | Draft reviewed by all | — | **Future — not yet reached.** |
-| 10 | Dec 7–10 | *Planned:* "Slides; fresh offline reproduction; contribution log." Gate: dry-run presentation. | Dry-run presentation | — | **Future — not yet reached.** |
-| — | Dec 11–13 | Study period — nothing due | — | — | — |
-| Final | Dec 14–18 | Presentation, report, code, weights | Final submission | — | **Future — not yet reached.** |
-
-## 1. Midway (Nov 2) loose ends — still open
-
-- [ ] **Tzu-tong:** run G2 from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with `G2_OK`
-  (`docs/GETTING_STARTED.md` §6). Tick G2 in `PROJECT_STATE.md`. Carried since week 2 (table above) — still the
-  one Must-do row from before the midway with nobody's completed run recorded against it.
-- [ ] Team: fill the Result sections of E0b/E3 and E1/E2 from the generated tables.
-- [ ] Team: update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
-  2138b35; E3 revised in 569d0da), see KL-077.
-- [ ] Team: say whether Outline H1 (global tokens ablation) was replaced by E1 (open since the table above).
-- [ ] Team: contribution log (who did what), required in the final report.
-- [ ] Ask staff how a submission with its own encoder is scored (`docs/STAFF_ANSWERS.md`: own encoder is eligible;
-  confirm the details).
-
-## 2. Wave 4 plan (Nov 2–10) vs. done
-
-Plan: `docs/superpowers/plans/2026-11-02-wave4.md` (tracks T0–T10). Status, by plan item, not by person:
-
-- [x] Window-4 attention, post-processing sweep, 10-epoch short-screen protocol, step counter, RGB readout,
-  on-the-fly enrichment, per-epoch curve (T0–T6, T9) — **done**: RGB readout CONFIRMED (D031), colour-only
-  enrichment REMOVABLE on top of it (D032); full Results in the wave-4 plan.
-- [x] Region folds + leak-size check (T7) — **done** (N1 +0.024 A, KL-005).
-- [x] Encoder A/B on a shard (T8) — **done**, closed (D035, no switch this wave).
-- [x] Cross-validation design over all 4191 tiles (T10) — **done** on this branch (D033, `splits/cv5_v1.json`);
-  **the CV runner/epoch-stop-rule itself is done on `main` only** (KL-126–130 there) — reconcile before merging.
-- [ ] DINOv3 licence + HF token — **not done**; only needed again if the DINOv3-L result (D035) is revisited.
-- [ ] Decide the final recipe; one holdout-equivalent comparison via the CV (D034); port into `cli/submission/` —
-  **not done** (depends on wave 5 finishing first).
-- [ ] Spatial-block bootstrap on the surviving contrasts (KL-004) — **not done**; the cluster-bootstrap code
-  exists (`scripts/contrast_bootstrap.py --blocks`) but hasn't been run on the wave-4/5 contrasts.
-- [ ] Clean env rebuild and re-freeze (D005) — **not done**; owner and date still open (`PROJECT_STATE.md` O4).
-
-## 3. Wave 5 plan (owner call 2026-11-09: loop improvements, other architectures, encoder, post-processing,
-stress robustness, before a final model) — plan vs. done
-
-- [ ] Stress tests: score the current recipe under staff stress corruptions and further perturbations
-  (JPEG, gamma, noise, rotation, scale), per domain and per K — **not started**.
-- [ ] Loop-improvement literature pass (step-wise deep supervision, adaptive halting, state normalisation,
-  stochastic depth over steps, train-K vs test-K) — **not started as a literature pass**; note the project
-  already has three of these mechanisms pre-registered as runnable candidates (D037: `delta_gate`, `random_k`
-  kmax 8, `cldice_from_step=2`), so this task should rank *additional* candidates, not re-propose these three.
-- [x] Encoder A/B — **done**, closed negative-to-ship (D035; see table above).
-- [x] H0 improvements — **done**, closed negative (D036/D038; see table above).
-- [ ] Train the three pre-registered D037 W-loop candidates (`w5s_deltagate`, `w5s_randk8`, `w5s_cldice2`), 10
-  epochs, 3 seeds each, against `w5s_ref` + 2 placebos; re-judge any pass at full length — **not started**
-  (predictions registered, memory-smoked: worst case 39.3 GiB, mitigated with `grad_accum: 2`).
-- [ ] The D037 gt-injection probe for `delta_gate` specifically (predicted +0.08 on the K4
-  quality-under-injection delta) — **not started**.
-- [ ] KL-132 follow-up: a matched, clDice-mix eval-time K0 baseline, to separate "clDice-mix H0 is bad" from
-  "this wiring mismatched train/eval y0" — **not started**, lower priority.
-- [ ] `scripts/w3_arms.py` reads an rrquiroz-only path at import time, which blocks the test suite for other
-  accounts (job 8543481 on `main`) — **not fixed**; move the weights file to `$TEAM` or read it lazily.
-- [ ] Which 1-SE CV stop-rule to use (paired vs. the ESL textbook unpaired rule — they disagree, epoch 33 vs.
-  28); the fold-0 CV anomaly (refiner scores below its own K0 first guess on fold-0 rural tiles for most of
-  training); the dev-loss-rise diagnostic; post-processing of the K4 hole lattice (~111 holes/tile) — all
-  **not started on this branch** (these exist as `main`-only KL rows, KL-127–130 there; this branch's own
-  former KL-127 was renumbered to KL-136, see the branch note).
-- [ ] Pick one "other architecture" candidate from `docs/IMPROVEMENT_IDEAS.md` §5 not yet tried at full length
-  on the current RGB+enrichment base — **not started**.
-
-## 4. Suggestions — what the open tracks point to next
-
-These follow from what is already measured, not new ideas from scratch; stated as open tracks, not assigned to
-a person, since wave 4/5 explicitly carries no role assignment (D007):
-
-- **W-loop track**: the three pre-registered candidates target the project's actual open question — A4 − A1 ≈ 0
-  and a perfect y0 decays to ~0.70 by K4 (P3) — more directly than anything else on the table, so running them
-  is the highest-value next step here. If `delta_gate`'s gt-injection probe shows the predicted protection
-  effect but the aggregate score still doesn't clear the removable bar, that is itself worth writing up (the
-  mechanism works narrowly, on P3-style tiles, without moving the general score), not only on a pass. KL-018's
-  empty-first-guess gap is a natural companion: E4 already narrowed it to a reach/confidence-vs-gate question,
-  and the registered next probe (a mild-background + seed control) touches the same mechanism as `delta_gate`.
-- **Stress-robustness track**: pairs naturally with KL-019 (width-binned recall has no connectivity measure, so
-  a gain there can't be attributed to better geometry vs. more area) — a stress sweep that also reports
-  connectivity per corruption family answers two open questions in one pass. KL-023 (GPU checks only ever ran
-  rural tiles) is a cheap, bounded task to clear before the larger sweep, and G2 (still unticked since week 2)
-  should go out immediately since it blocks nothing but has sat open the longest of any item in this file.
-- **CV/stop-rule track**: the fold-0 anomaly and the dev-loss-rise diagnostic are both about whether the CV stop
-  rule is trustworthy or driven by one unusual fold — worth resolving before fixing the final epoch count, since
-  every CV candidate (D033) inherits whichever rule wins. The K4 hole-lattice post-processing is a cheap,
-  independent, CPU-only track that doesn't block anything else.
-- **Architecture track**: `docs/IMPROVEMENT_IDEAS.md` §5 lists several ideas with literature evidence but no arm
-  run yet at full length on the current RGB+enrichment base (e.g. axial attention was only tested inside the
-  older one-change screen, not combined with it).
-
-## 5. Report (team)
-
-- [ ] Fill the Result sections of E0b/E3 and E1/E2 from the generated tables.
+- [ ] Fill the Result sections of E0b/E3 (Rocio) and E1/E2 (Philipp) from the generated tables.
 - [ ] Update the experiment headers (E1/E2 still say "draft for team review"; E0/E3 dates vs first commit
   2138b35; E3 revised in 569d0da), see KL-077.
 - [ ] Say whether Outline H1 (global tokens ablation) was replaced by E1.
 - [ ] Contribution log (who did what), required in the final report.
-- [ ] Spatial-block bootstrap on the surviving contrasts (KL-004).
-- [ ] Clean env rebuild and re-freeze (D005; owner and date open, `PROJECT_STATE.md` O4).
+- [ ] Spatial-block bootstrap on the surviving contrasts (KL-004; Rocio's cluster bootstrap, PR #23).
+- [ ] Clean env rebuild and re-freeze (`DECISIONS.md` D005; owner and date open, `PROJECT_STATE.md` O4).
 
 ## 6. Final package (before Dec 14), carried from the archived hypotheses plan
 
@@ -151,7 +99,7 @@ a person, since wave 4/5 explicitly carries no role assignment (D007):
 - [ ] Run manifest linking every reported number to seed, checkpoint and job; parameter table; method diagram.
 - [ ] Report and slides in the course templates (team), with limitations, contributions and AI/code-use disclosure.
 - [ ] Leaderboard submissions (policy from staff); nominate one checkpoint.
-- [ ] Final model: recipe and stop rule from wave 5, trained on all labelled data, one holdout-equivalent
-  comparison vs. the midway model (D003/D034).
-- [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`; decide on the
-  `refiner_v1_capb_s11/eval_dev_dirty_8259077` dirty-tree eval (15 GB).
+- [ ] Final model: recipe and stop rule from wave 5, trained on all labelled data (arm pattern
+  `w4_rgb_enrich_color_e60s33`, `scripts/qsub/train_refiner.qsub`), one holdout comparison vs the midway model (D003/D034).
+- [ ] Rocio decides on `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
+- [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`.

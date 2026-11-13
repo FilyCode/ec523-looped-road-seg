@@ -1,0 +1,36 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w5p_diag
+#$ -l h_rt=04:00:00
+#$ -pe omp 4  # cores: pinholes.py --workers $NSLOTS
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Wave-5 cheap diagnostics, CPU only, no training (owner 2026-11-11, TEAM_TODO Philipp items):
+#  (1) KL-094 / anomaly F7: holes <=16 px and quality with and without hole filling (16, 256 px) at
+#      K = 0,1,2,4,8 on ALL 1112 dev tiles, current recipe w4_rgb_enrich_color seeds 11/12/13.
+#      Decides whether the K1->K4 clDice/BIoU changes survive hole filling.
+#  (2) KL-128: A per stratum (domain x empty first guess) on CV fold 0 for the 30-epoch recipe and the
+#      60-epoch run stopped at 45 (strata.py writes <eval_cv>/strata.json).
+# Run from a clean pinned worktree:  qsub scripts/qsub/w5p_diag_cpu.qsub
+# Artifacts: $OUT/pinholes_rgb_enrich_color.json ; <cv5 r0 eval_cv>/strata.json ; log line W5P_DIAG_DONE.
+set -euo pipefail
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1  # parallelism is pinholes' process pool
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/probes/w5_philipp
+mkdir -p "$OUT"
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+R=$TEAM/runs/v2s_w4_rgb_enrich_color
+$PY scripts/pinholes.py \
+  --eval-dir s11=${R}_s11/eval_dev --eval-dir s12=${R}_s12/eval_dev --eval-dir s13=${R}_s13/eval_dev \
+  --manifest splits/manifests/dev.json --ks 0,1,2,4,8 --fill-max 16,256 \
+  --out "$OUT/pinholes_rgb_enrich_color.json" --workers "${NSLOTS:-1}"
+[ -s "$OUT/pinholes_rgb_enrich_color.json" ] || { echo "W5P_DIAG_FAIL pinholes" >&2; exit 4; }
+for EV in $TEAM/runs/cv5_w4_rgb_enrich_color_r0/eval_cv $TEAM/runs/cv5_w4_rgb_enrich_color_e60s45_r0/eval_cv; do
+  $PY scripts/strata.py --eval-dir "$EV" --manifest splits/manifests/cv5_v1_fold0.json
+  [ -s "$EV/strata.json" ] || { echo "W5P_DIAG_FAIL strata $EV" >&2; exit 5; }
+done
+echo "W5P_DIAG_DONE end $(date +%s)"

@@ -6,6 +6,7 @@ import os
 import random
 import time
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -15,10 +16,18 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 from submission.v2 import tokens_of, with_rgb
 
-from roadseg import cache, data, enrich, signals
+from roadseg import blank, cache, data, enrich, signals
 from roadseg.aux import AuxHeads, aux_loss, batch_targets, targets_from_labels
 from roadseg.encoders.dinov2 import h0_logits
-from roadseg.losses import masked_bce, step_loss, targets
+from roadseg.losses import (
+    ceiling_loss,
+    distill_loss,
+    masked_bce,
+    neg_topk_loss,
+    stay_put_loss,
+    step_loss,
+    targets,
+)
 
 # Every config key read by fit / unroll_loss / pick_weights / TileSet (via scripts/train_refiner.py).
 # Model keys ("model", "v2", "variant") are read by unrolled.builder, not here.
@@ -43,6 +52,22 @@ CONFIG_KEYS = frozenset({
     "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
     "cv_round",  # CV schemes (data.CV_FOLDS) only, required there: scored fold 0..n-1 or "final" (all data)
     "val_every",  # epochs between dev validations (roadseg/devval.py); absent = none, nothing else changes
+    "stop_epoch",  # int 1..epochs: stop after this epoch, the LR schedule still spans epochs; absent = epochs
+    "copies",  # {"n", "geometry", "colour"}: TileSet yields n items per tile per epoch (roadseg/enrich.py)
+    # wave 5 empty tiles (each absent = the behaviour before, bit for bit)
+    "neg_topk",  # {"lam", optional "frac"}: lam * losses.neg_topk_loss per weighted step, times w_i
+    "stay_w",  # float: stay_w * losses.stay_put_loss(y_i, y0) per weighted step, times w_i
+    "cldice_per_image",  # bool: soft_cldice per image, then the batch mean (every step_loss of the unroll)
+    # wave 5b road blanking (each absent = the behaviour before, bit for bit; roadseg/blank.py)
+    "empty_sampler",  # {"share"}: blank.EmptySampler draws GT-empty tiles at that share instead of shuffling
+    "blank",  # {"mode", "p", "types", "cell"}: TileSet makes 2 x 2 mosaic items (blank.Mosaic; needs enrich)
+    # wave 5 loss mix (each absent = the behaviour before, bit for bit)
+    "lovasz_last",  # bool: Lovasz weight 0 on every weighted step of the unroll but the last one
+    "label_smoothing",  # float eps in [0, 1): BCE targets eps/2 and 1 - eps/2 in every step_loss of training
+    "logit_ceiling",  # {"lam", "c"}: lam * ceiling_loss(y_i, c) on every weighted step but the last
+    # wave 5 SAM / self-distillation (each absent = the behaviour before, bit for bit)
+    "sam",  # {"rho", optional "adaptive"}: sharpness-aware step in fit (sam_backward; ASAM when adaptive)
+    "self_distill",  # {"lam", optional "steps", "tau"}: lam * distill_loss(y_i, y_last) for 1-based steps i
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -63,11 +88,17 @@ SIGNAL_SUBKEYS = {
     "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p", "group"}),
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
-    "enrich": frozenset(enrich.KEYS) | {"d4"},
+    "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
+    "neg_topk": frozenset({"lam", "frac"}), "logit_ceiling": frozenset({"lam", "c"}),
+    "empty_sampler": frozenset({"share"}),
+    "blank": frozenset({"mode", "p", "types", "cell"}),
+    "sam": frozenset({"rho", "adaptive"}), "self_distill": frozenset({"lam", "steps", "tau"}),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
-                    "enrich": set(enrich.KEYS)}
+                    "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
+                    "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
+                    "blank": {"mode", "p", "types", "cell"}, "sam": {"rho"}, "self_distill": {"lam"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
 # on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
 # no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
@@ -76,7 +107,13 @@ ENRICH_EXCLUSIVE = ("grid_flip", "flip_cache", "rot_cache")
 
 def check_signals(config):
     """ValueError on a dict-valued signal key that is not a dict, has an unknown sub-key or lacks a
-    required one (a typo must not silently fall back to a default)."""
+    required one (a typo must not silently fall back to a default), or on a stop_epoch outside 1..epochs."""
+    stop = config.get("stop_epoch")
+    if stop is not None and (isinstance(stop, bool) or not isinstance(stop, int)
+                             or not 1 <= stop <= config["epochs"]):
+        raise ValueError(f"config stop_epoch must be an int with 1 <= stop_epoch <= epochs "
+                         f"({config['epochs']}): training stops after that epoch on the LR schedule of all "
+                         f"epochs; got {stop!r}")
     for key, allowed in SIGNAL_SUBKEYS.items():
         v = config.get(key)
         if v is None:
@@ -97,6 +134,37 @@ def check_signals(config):
     rf = config.get("resid_focus")
     if rf is not None and not rf["lam"] >= 0:
         raise ValueError(f"config resid_focus lam must be >= 0, got {rf['lam']!r}")
+    nt = config.get("neg_topk")
+    if nt is not None and not (nt["lam"] >= 0 and 0 < nt.get("frac", 0.001) <= 1):
+        raise ValueError(f"config neg_topk needs lam >= 0 and 0 < frac <= 1, got {nt!r}")
+    lc = config.get("logit_ceiling")
+    if lc is not None and not (lc["lam"] >= 0 and lc["c"] > 0):
+        raise ValueError(f"config logit_ceiling needs lam >= 0 and c > 0, got {lc!r}")
+    ls = config.get("label_smoothing", 0.0)
+    if isinstance(ls, bool) or not isinstance(ls, (int, float)) or not 0 <= ls < 1:
+        raise ValueError(f"config label_smoothing must be a number in [0, 1), got {ls!r}")
+    if not isinstance(config.get("lovasz_last", False), bool):
+        raise ValueError(f"config lovasz_last must be a bool, got {config['lovasz_last']!r}")
+    sam = config.get("sam")
+    if sam is not None and (isinstance(sam["rho"], bool) or not isinstance(sam["rho"], (int, float))
+                            or not sam["rho"] >= 0 or not isinstance(sam.get("adaptive", False), bool)):
+        raise ValueError(f"config sam needs a number rho >= 0 (ascent radius) and a bool adaptive (ASAM), "
+                         f"got {sam!r}")
+    sd = config.get("self_distill")
+    if sd is not None:
+        steps = sd.get("steps", [1, 2])
+        if (not sd["lam"] >= 0 or not sd.get("tau", 1.0) > 0 or not isinstance(steps, list) or not steps
+                or any(isinstance(s, bool) or not isinstance(s, int) or s < 1 for s in steps)):
+            raise ValueError(f"config self_distill needs lam >= 0, tau > 0 and steps a non-empty list of "
+                             f"1-based step numbers (ints >= 1), got {sd!r}")
+    if not config.get("stay_w", 0) >= 0:
+        raise ValueError(f"config stay_w (stay-put anchor weight) must be >= 0, got {config['stay_w']!r}")
+    if not isinstance(config.get("cldice_per_image", False), bool):
+        raise ValueError(f"config cldice_per_image must be a bool, got {config['cldice_per_image']!r}")
+    pwr = (config.get("y0_noise") or {}).get("p_wipe_road")
+    if pwr is not None and not 0 <= pwr <= 1:
+        raise ValueError(f"config y0_noise p_wipe_road (wipe probability of a tile with GT road) must be in "
+                         f"[0, 1] or absent, got {pwr!r}")
     if (config.get("aux") or {}).get("dir_w", 0) < 0:
         raise ValueError(f"config aux dir_w must be >= 0, got {config['aux']['dir_w']!r}")
     cfs = config.get("cldice_from_step", 0)
@@ -112,6 +180,31 @@ def check_signals(config):
     if structured and config.get("state_noise") is not None:
         raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
                          "token tensor, these options make z a LoopState")
+    cp = config.get("copies")
+    if cp is not None:
+        if (config.get("enrich") or {}).get("d4", True) is not False:
+            raise ValueError("config copies needs config enrich with d4 False: copies c >= 1 are made on the "
+                             "RGB tile before encoding and draw their own geometry; copy 0 must be the plain "
+                             "tile")
+        both = [k for k in ENRICH_EXCLUSIVE if config.get(k) is not None]
+        if both:
+            raise ValueError(f"config copies cannot be combined with {both}: grid_flip moves the whole "
+                             "batch (copy 0 would not stay the plain tile); flip_cache/rot_cache read cached "
+                             "features")
+        if isinstance(cp["n"], bool) or not isinstance(cp["n"], int) or cp["n"] < 2:
+            raise ValueError(f"config copies n must be an int >= 2 (items per tile per epoch), "
+                             f"got {cp['n']!r}")
+        for name, ok in (("geometry", lambda v: isinstance(v, str) and v in enrich.COPY_GEOMETRY),
+                         ("colour", lambda v: isinstance(v, bool))):
+            v = cp[name]
+            if isinstance(v, list) and len(v) != cp["n"] - 1:
+                raise ValueError(f"config copies {name} as a list needs n - 1 = {cp['n'] - 1} entries (entry "
+                                 f"c - 1 is copy c's, copy 0 is the plain tile), got {len(v)}")
+            for e in (v if isinstance(v, list) else [v]):
+                if not ok(e):
+                    what = (f"one of {sorted(enrich.COPY_GEOMETRY)}" if name == "geometry"
+                            else "a bool (photometric chain on that copy)")
+                    raise ValueError(f"config copies {name} must be {what}, or a list of them, got {e!r}")
     if config.get("enrich") is not None:
         colour_only = config["enrich"].get("d4", True) is False or config["enrich"].get("d4") == "mirrors"
         both = [k for k in ENRICH_EXCLUSIVE
@@ -122,6 +215,7 @@ def check_signals(config):
                              "or 'mirrors' (with d4 True or absent enrich already applies a random d4 "
                              "element before encoding)")
         enrich.check(config["enrich"])
+    blank.check(config)
 
 
 def needs_rgb(config):
@@ -141,7 +235,20 @@ class TileSet(torch.utils.data.Dataset):
     With `rgb` True (fit sets it when config v2 rgb_readout is on) and no enrich, the item gets one more, last
     element: the RGB tile the features were encoded from (data.load_tile, float32 [3, H, W]; the stress PNG
     when the stress draw picks it), moved by the same d4 element as the labels. With enrich, fit keeps the RGB
-    batch."""
+    batch.
+
+    With `copies` set as well (fit copies config["copies"]), there are n items per tile: item i is copy
+    c = i // N of tile i % N (N tiles), parameters from roadseg.enrich.draw_copy. Copy 0 is the plain tile
+    and draws stress exactly as item i % N of a TileSet without copies; copy c >= 1 draws stress from its own
+    string. A copy with geometry "grid_mirror": the RGB is not moved, the labels are; when any copy is
+    grid_mirror every item gets one more, last element, the signals.DIHEDRAL id t (0 for copy 0 and for
+    copies of another kind); fit moves that sample's encoded features by it
+    (dihedral_each).
+
+    With `blank` set (fit sets a roadseg.blank.Mosaic from config["blank"]; needs enrich, not copies), item i
+    is with the mosaic's probability a composite of same-fold windows (Mosaic.compose, the stress PNGs of the
+    donors when the item's stress draw picks stress) instead of tile i, before the enrich chain; every item
+    gets one more, last element, its kind code (index in blank.KINDS, 0 = the plain tile)."""
 
     def __init__(self, tiles, key, feature_root, stress_root=None, stress_fraction=0.0, seed=0, aux=False,
                  fold_scheme="id64"):
@@ -151,23 +258,44 @@ class TileSet(torch.utils.data.Dataset):
         self.flip_p = None  # fit sets it from config["flip_cache"]["p"]; None = v1 (no extra draw)
         self.rot_p = None  # fit sets it from config["rot_cache"]["p"]; check_signals forbids both
         self.enrich = None  # fit sets it from config["enrich"]; None = cached features
+        self.copies = None  # fit sets it from config["copies"]; None = one item per tile
         self.rgb = False  # fit sets it from config v2 rgb_readout
+        self.blank = None  # fit sets a blank.Mosaic from config["blank"]; None = no mosaic items
 
     def __len__(self):
-        return len(self.tiles)
+        return len(self.tiles) * (1 if self.copies is None else self.copies["n"])
 
     def __getitem__(self, i):
+        c = 0
+        if self.copies is not None:
+            if not 0 <= i < len(self):
+                raise IndexError(f"TileSet item {i} out of range: {len(self)} items")
+            c, i = divmod(i, len(self.tiles))
         t = self.tiles[i]
-        rng = random.Random(f"{self.seed}:{self.epoch}:{i}")
+        rng = random.Random(f"{self.seed}:{self.epoch}:{i}" + (f":copy{c}" if c else ""))
         stress = self.stress_root is not None and rng.random() < self.stress_fraction
-        src = replace(t, image=Path(self.stress_root) / "images" / f"{data.tile_id(t)}.png") if stress else t
-        rgb = None
+        def source(u):  # the stress PNG of tile u when this item's stress draw picked stress
+            return (replace(u, image=Path(self.stress_root) / "images" / f"{data.tile_id(u)}.png") if stress
+                    else u)
+        src, rgb, kind = source(t), None, 0
         if self.enrich is not None:
             t = src
-            rgb, labels = data.load_tile(t)
-            p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
+            if self.blank is not None:
+                brng = random.Random(f"{self.seed}:{self.epoch}:{i}:blank")
+                kind = self.blank.kind(brng)
+            if kind:  # the composite replaces the tile's pixels and labels; its fold stays tile i's
+                rgb, labels = self.blank.compose(kind, brng, data.fold_of(t, self.fold_scheme),
+                                                 lambda j: data.load_tile(source(self.tiles[j])))
+            else:
+                rgb, labels = data.load_tile(t)
+            flip_t = 0  # the d4 element is applied to the labels by enrich.apply
+            if self.copies is None:
+                p = enrich.draw(random.Random(f"{self.seed}:{self.epoch}:{i}:enrich"), self.enrich)
+            else:
+                p = enrich.draw_copy(c, f"{self.seed}:{self.epoch}:{i}:copies", self.enrich, self.copies)
+                if c and enrich.copy_value(self.copies["geometry"], c) == "grid_mirror":  # labels only, below
+                    flip_t, p = p["t"], {**p, "t": 0}
             f, labels = enrich.apply(torch.from_numpy(rgb), torch.from_numpy(labels), p)
-            flip_t = 0  # the d4 element is already applied to the labels
             rgb = None  # the augmented tile is f; fit keeps it before encoding
         elif stress:
             f = cache.read(cache.path_for(self.root, self.key, t, "stress1001"), self.key,
@@ -190,10 +318,19 @@ class TileSet(torch.utils.data.Dataset):
                 labels = torch.from_numpy(np.asarray(im).astype(np.uint8))
         labels = signals.dihedral(labels, flip_t)  # same transform the cached image went through
         extra = () if rgb is None else (rgb,)
+        if self.copies is not None and enrich.has_grid_mirror(self.copies):  # every item, any copy kind
+            extra = (*extra, flip_t)
+        if self.blank is not None:
+            extra = (*extra, kind)
         fold = data.fold_of(t, self.fold_scheme)
         if self.aux:  # from the final labels (any label transform must come before this line)
             return (f, labels, fold, targets_from_labels(labels.numpy(), direction=self.aux_dir), *extra)
         return (f, labels, fold, *extra)
+
+
+def dihedral_each(x, ts):
+    """x [B, ...] with sample b moved by signals.DIHEDRAL element ts[b] (TileSet copies "grid_mirror")."""
+    return torch.stack([signals.dihedral(x[b], int(t)) for b, t in enumerate(ts)])
 
 
 def loader_workers(env=None):
@@ -297,6 +434,30 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     (targets the P3 decay: today clDice penalises a later step's imperfect topology the same as a first
     guess's, which never rewards a step specifically for improving connectivity over the step before it).
 
+    Empty-tile terms (wave 5), each at every weighted step i times w_i, like the edge term (so scaled by
+    1 - alpha under progress; not in L_prog or the fixed-point step): config["neg_topk"] = {"lam", optional
+    "frac" (default 0.001)} adds lam * losses.neg_topk_loss(y_i) (part "neg_topk"); config["stay_w"] adds
+    stay_w * losses.stay_put_loss(y_i, y0) (part "stay"), y0 being the first guess this unroll was given.
+    config["cldice_per_image"] = True computes clDice per image in every step_loss here, in L_prog and in the
+    fixed-point step.
+
+    Loss mix (wave 5): config["label_smoothing"] = eps smooths the BCE targets in every step_loss here, in
+    L_prog and in the fixed-point step (not in the resid_focus / aux BCE). config["lovasz_last"] = True sets
+    the Lovasz weight to 0 on every weighted step but the last one (the last index with a nonzero weight: K-1
+    of a K-step weights list, also under random_k and the K=6 draw); L_prog and the fixed-point step are one
+    last step each and keep the full loss. `cldice_from_step` and `lovasz_last` compose: the former zeroes
+    loss_w[2] for i < n, the latter then additionally zeroes loss_w[1] for every step but the last.
+    config["logit_ceiling"] = {"lam", "c"} adds lam * losses.ceiling_loss(y_i, c) at every weighted step but
+    the last, times w_i like the edge term (part "ceiling"; scaled by 1 - alpha under progress; not in
+    L_prog or the fixed-point step).
+
+    Self-distillation (wave 5): config["self_distill"] = {"lam", optional "steps" (1-based, default [1, 2]),
+    "tau" (default 1)} adds lam * losses.distill_loss(y_i, y_last, tau) for each listed step i before the last
+    (`last` as for lovasz_last: the last index with a nonzero weight; listed steps at or after it, or beyond
+    the drawn K, add nothing). The teacher y_last is that step's logits of this same unroll, detached. Not
+    times w_i (part "self_distill"); scaled by 1 - alpha under progress; not in L_prog or the fixed-point
+    step.
+
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
     (no edge / skel-recall term; controller ruling, Task 3 fix round 1). fit does not use this combined
@@ -315,6 +476,16 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
     cldice_from = int(cfg.get("cldice_from_step", 0))
     aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
+    neg, stay_w = cfg.get("neg_topk"), float(cfg.get("stay_w", 0))
+    cl_kw = {"cldice_per_image": True} if cfg.get("cldice_per_image", False) else {}
+    ls = float(cfg.get("label_smoothing", 0.0))
+    if ls:
+        cl_kw["label_smoothing"] = ls
+    lovasz_last, ceil = bool(cfg.get("lovasz_last", False)), cfg.get("logit_ceiling")
+    last = max((i for i, w in enumerate(weights) if w), default=-1)
+    sd = cfg.get("self_distill")
+    students = {s - 1 for s in sd.get("steps", [1, 2]) if s - 1 < last} if sd is not None else set()
+    outs = {}
     if aux_cfg is not None and aux is None:
         raise ValueError("config aux is set; unroll_loss got aux=None (needs (heads, targets))")
     state, y, total = model.initialize(f, y0), y0, 0.0
@@ -327,9 +498,15 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         if subset is not None and i > 0:
             y_in = signals.answer_subset(y_in, y0, sig_gen, gt=gt, **subset)
         y_prev, (state, y) = y, model.step(f, state, y_in)
+        if i in students:
+            outs[i] = y
+        if students and i == last:
+            y_last = y
         if w:
             lw = loss_w if i >= cldice_from else (loss_w[0], loss_w[1], 0.0)
-            term = step_loss(y, gt, valid, iters, lw)
+            if lovasz_last and i != last:
+                lw = (lw[0], 0.0, lw[2])
+            term = step_loss(y, gt, valid, iters, lw, **cl_kw)
             _add(parts, "step", w * term)
             if edge_w:
                 e = edge_w * signals.edge_loss(y, gt, valid)
@@ -349,17 +526,33 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                              aux_cfg["conn_w"], aux_cfg.get("dir_w", 0))
                 _add(parts, "aux", w * a)
                 term = term + a
+            if neg is not None:
+                nl = float(neg["lam"]) * neg_topk_loss(y, gt, valid, float(neg.get("frac", 0.001)))
+                _add(parts, "neg_topk", w * nl)
+                term = term + nl
+            if ceil is not None and i != last:
+                cl = float(ceil["lam"]) * ceiling_loss(y, valid, float(ceil["c"]))
+                _add(parts, "ceiling", w * cl)
+                term = term + cl
+            if stay_w:
+                st = stay_w * stay_put_loss(y, y0, gt, valid)
+                _add(parts, "stay", w * st)
+                term = term + st
             total = total + w * term
+    for i in sorted(students):
+        dl = float(sd["lam"]) * distill_loss(outs[i], y_last, valid, float(sd.get("tau", 1.0)))
+        _add(parts, "self_distill", dl)
+        total = total + dl
     fp_w = float(cfg.get("fixed_point_w", 0))
     if fp_w:
         _, y_fp = model.step(f, model.initialize(f, y0), 4 * (2 * gt - 1))
-        fp = fp_w * step_loss(y_fp, gt, valid, iters, loss_w)
+        fp = fp_w * step_loss(y_fp, gt, valid, iters, loss_w, **cl_kw)
         _add(parts, "fixed_point", fp)
         total = total + fp
     if prog is not None:
         alpha = float(prog.get("alpha", 0.5))
         lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback,
-                           prog.get("force"), noise)
+                           prog.get("force"), noise, **cl_kw)
         _merge(outer, parts, 1 - alpha)
         _add(outer, "progress", alpha * lp)
         total = (1 - alpha) * total + alpha * lp
@@ -378,11 +571,12 @@ def _add(parts, name, value):
 
 
 def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None,
-                  state_noise=None):
+                  state_noise=None, cldice_per_image=False, label_smoothing=0.0):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
     from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only.
     force = [n, k] skips the draw (smoke runs force the largest graph, [0, m]). state_noise = {"p", "sigma"}
-    noises the initial state from `gen` (after the n, k draws)."""
+    noises the initial state from `gen` (after the n, k draws). cldice_per_image, label_smoothing: step_loss's
+    options."""
     if force is not None:
         if (not isinstance(force, (list, tuple)) or len(force) != 2
                 or not (0 <= int(force[0]) < m and 1 <= int(force[1]) <= m - int(force[0]))):
@@ -400,11 +594,14 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
             state, y = model.step(f, state, y0 if feedback == "initial" else y)
     for _ in range(k):
         state, y = model.step(f, state, y0 if feedback == "initial" else y)
-    return step_loss(y, gt, valid, iters, loss_w)
+    kw = {"cldice_per_image": True} if cldice_per_image else {}
+    if label_smoothing:
+        kw["label_smoothing"] = label_smoothing
+    return step_loss(y, gt, valid, iters, loss_w, **kw)
 
 
 def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None,
-                     aux=None, rgb=None):
+                     aux=None, rgb=None, y0_stats=None):
     """One loader batch: input signals, y0, loss and backward (in grad_accum micro-batches).
     Returns (detached loss, K). Order: grid_flip -> feat_mask -> oof_y0 -> y0_noise -> pick_weights.
     `aux` = (AuxHeads, targets) when config["aux"] is set; a grid_flip recomputes the targets (CPU) from the
@@ -416,7 +613,11 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     loss value differ from the full-batch loss (not the same gradient as ga = 1).
 
     `rgb` [B, 3, H, W] (config v2 rgb_readout; required then, refused otherwise) gets the grid_flip element of
-    f and lab; after y0 (H0 reads the encoder features only) the model input becomes with_rgb(f, rgb)."""
+    f and lab; after y0 (H0 reads the encoder features only) the model input becomes with_rgb(f, rgb).
+
+    `y0_stats` (optional dict) gets device-tensor counts added after y0_noise: "tiles", "y0_empty" (no y0
+    logit > 0 anywhere on the tile, i.e. an empty first-guess mask at threshold 0.5) and "y0_empty_road" (of
+    those, tiles with a GT road pixel). No draw, no effect on the loss."""
     check_signals(config)
     if (rgb is not None) != needs_rgb(config):
         raise ValueError(f"forward_backward got rgb={'a tensor' if rgb is not None else None} but config v2 "
@@ -439,6 +640,11 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     gt, valid = targets(lab)
     if config.get("y0_noise") is not None:
         y0 = signals.corrupt_y0(y0, gt, sig_gen, **config["y0_noise"])
+    if y0_stats is not None:
+        empty = ~(y0 > 0).flatten(1).any(1)
+        for name, n in (("tiles", empty.numel()), ("y0_empty", empty.sum()),
+                        ("y0_empty_road", (empty & (gt > 0.5).flatten(1).any(1)).sum())):
+            y0_stats[name] = y0_stats.get(name, 0) + n
     weights = pick_weights(gen, config, sig_gen)
     if config.get("placebo_draw", False):
         torch.rand(1, generator=gen)  # placebo: shifts the main stream (K draws, next epoch's order)
@@ -465,11 +671,51 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
         total = total + lu.detach()
         if prog is not None:
             lp = progress_loss(model, f[sl], y0[sl], gt[sl], valid[sl], iters, loss_w, int(prog.get("m", 6)),
-                               sig_gen, feedback, prog.get("force"), config.get("state_noise")) * (alpha / ga)
+                               sig_gen, feedback, prog.get("force"), config.get("state_noise"),
+                               bool(config.get("cldice_per_image", False)),
+                               float(config.get("label_smoothing", 0.0))) * (alpha / ga)
             lp.backward()
             _add(parts, "progress", lp)
             total = total + lp.detach()
     return total, len(weights)
+
+
+def sam_backward(params, rho, adaptive, first, second, gens):
+    """Sharpness-aware gradient (SAM, Foret et al. 2021; ASAM, Kwon et al. 2021 when `adaptive`).
+
+    first(): the batch's forward/backward at the weights w (forward_backward, every grad_accum micro-batch, so
+    p.grad is the step's accumulated gradient g); its return value is returned (the loss at w, what fit logs).
+    Then each of `params` with a grad moves to w + e, e = rho * g / ||g|| (adaptive: e = rho * w^2 * g /
+    || |w| * g ||, norms over all those params together), its grad is cleared, every generator in `gens` is
+    set back to its state before first() and second() runs the same forward/backward at w + e: the same
+    batch and the same draws (y0 noise, K, progress n/k, grid flip ...). RuntimeError if second() leaves a
+    generator in another state than first() did (it drew differently). The params are then copied back from
+    a saved copy (exactly w) and keep the gradient at w + e for the optimizer step (clip it first, as usual).
+    A non-finite ||g|| skips the ascent and second(): the step then uses g, as without SAM."""
+    before = [g.get_state() for g in gens]
+    out = first()
+    params = [p for p in params if p.grad is not None]
+    with torch.no_grad():
+        scaled = [p.grad * p.abs() if adaptive else p.grad for p in params]
+        norm = torch.linalg.vector_norm(torch.stack([torch.linalg.vector_norm(x) for x in scaled]))
+        if not torch.isfinite(norm):
+            return out
+        saved = [p.detach().clone() for p in params]
+        for p, x in zip(params, scaled, strict=True):
+            p.add_(x * p.abs() if adaptive else x, alpha=rho / (float(norm) + 1e-12))
+    after = [g.get_state() for g in gens]
+    for p in params:
+        p.grad = None
+    for g, st in zip(gens, before, strict=True):
+        g.set_state(st)
+    second()
+    if any(not torch.equal(g.get_state(), st) for g, st in zip(gens, after, strict=True)):
+        raise RuntimeError("SAM second pass left a generator in another state than the first pass: the two "
+                           "passes did not make the same draws")
+    with torch.no_grad():
+        for p, w in zip(params, saved, strict=True):
+            p.copy_(w)
+    return out
 
 
 class EMA:
@@ -544,7 +790,23 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     val_sec (validation wall time)} to epoch_log.json (also kept in resume.pt, so a resume
     continues it) and overwrite refiner_ema_best.safetensors (metadata "epoch") when a_k4 beats every earlier
     entry. The cosine schedule is one curve over all epochs: an early best epoch is not a shorter run.
-    That checkpoint is selected on dev, so its dev score is optimistic; it is for choosing the epoch count."""
+
+    config["stop_epoch"] = s: the schedule still spans config["epochs"] (or max_steps), training ends after
+    s epochs (s * steps per epoch, capped by max_steps); refiner_ema.safetensors is then the epoch-s EMA, and
+    epoch s is validated when val_every is set. A resume continues to the same stop.
+    That checkpoint is selected on dev, so its dev score is optimistic; it is for choosing the epoch count.
+
+    config["empty_sampler"] / config["blank"] (roadseg/blank.py; need a dataset with `tiles`, TileSet): the
+    per-tile road counts are read once from the masks (blank.road_blocks); empty_sampler then orders the
+    loader (blank.EmptySampler), blank sets TileSet.blank (donors: the dataset's own tiles, same fold). Every
+    epoch prints EMPTY_SHARE: items trained on, those without a GT road pixel and their share, and with blank
+    the item count per mosaic kind (blank.KINDS).
+
+    config["sam"] = {"rho", optional "adaptive"} (default off): each optimizer step is sam_backward over the
+    optimised params (refiner + aux heads; the frozen encoder and H0 heads are not among them). One ascent per
+    optimizer step from the gradient accumulated over all grad_accum micro-batches; the second pass makes the
+    first pass's draws; the gradient at w + e is then clipped, stepped and the EMA updated once, as without
+    SAM. The logged loss, step-0 shares and Y0_EMPTY counts are the first pass's (at w). fit has no AMP."""
     run_dir = Path(run_dir)
     feedback = config.get("feedback", "previous")
     if feedback not in FEEDBACK:
@@ -575,20 +837,38 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             raise ValueError("config enrich needs a dataset with an `enrich` attribute (TileSet) that yields "
                              "augmented RGB tiles")
         train_set.enrich = dict(config["enrich"])
+        if config.get("copies") is not None:  # set before the loader exists: it changes len(train_set)
+            train_set.copies = dict(config["copies"])
         encode = encode or frozen_encode(device)
     elif encode is not None:
         raise ValueError("fit got an encoder but config enrich is unset: the dataset yields cached features")
+    grid_copies = config.get("copies") is not None and enrich.has_grid_mirror(config["copies"])
     if needs_rgb(config) and config.get("enrich") is None:
         if not hasattr(train_set, "rgb"):
             raise ValueError("config v2 rgb_readout needs a dataset with an `rgb` attribute (TileSet) that "
                              "yields the RGB tile")
         train_set.rgb = True
-    loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=True,
-                                         num_workers=loader_workers(), drop_last=True, generator=gen)
+    sampler = None
+    if config.get("empty_sampler") is not None or config.get("blank") is not None:
+        if not getattr(train_set, "tiles", None):
+            raise ValueError("config empty_sampler / blank need a dataset with `tiles` (TileSet): the "
+                             "per-tile road counts are read from their masks")
+        blocks = blank.road_blocks(train_set.tiles)
+        if config.get("blank") is not None:
+            train_set.blank = blank.Mosaic(config["blank"], blocks,
+                                           [data.fold_of(t, train_set.fold_scheme) for t in train_set.tiles])
+        if config.get("empty_sampler") is not None:
+            sampler = blank.EmptySampler(train_set, blank.gt_empty(blocks), config["empty_sampler"]["share"],
+                                         config["seed"], gen)
+    loader = torch.utils.data.DataLoader(train_set, batch_size=config["batch_size"], shuffle=sampler is None,
+                                         sampler=sampler, num_workers=loader_workers(), drop_last=True,
+                                         generator=gen)
     if len(loader) == 0:
         raise ValueError(f"No full batch: {len(train_set)} tiles < batch_size={config['batch_size']} "
                          "with drop_last=True")
-    total_steps = max_steps or config["epochs"] * len(loader)
+    total_steps = max_steps or config["epochs"] * len(loader)  # the LR schedule's length
+    end_step = total_steps if config.get("stop_epoch") is None else min(total_steps,
+                                                                        config["stop_epoch"] * len(loader))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / config["warmup_steps"])
                                               * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total_steps))))
     every = config.get("val_every")
@@ -616,15 +896,24 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
         log, step, train_set.epoch = st["log"], st["step"], st["epoch"]
         epoch_log = st.get("epoch_log", [])
     t0 = time.time()
-    while step < total_steps:
-        loss, ep_loss, ep_steps = None, 0.0, 0
+    while step < end_step:
+        loss, ep_loss, ep_steps, y0_stats = None, 0.0, 0, {}
+        n_items, n_empty_gt, kinds = 0, 0, torch.zeros(len(blank.KINDS), dtype=torch.long)
         for f, lab, fold, *rest in loader:
             f, lab = f.to(device).float(), lab.to(device)
+            n_items += lab.shape[0]
+            n_empty_gt = n_empty_gt + (~(lab == blank.ROAD).flatten(1).any(1)).sum()  # device sum, no sync
+            if config.get("blank") is not None:  # TileSet's last element with blank: the item kind code
+                kinds += torch.bincount(torch.as_tensor(rest.pop()), minlength=len(blank.KINDS))
             rgb = rest.pop().to(device).float() if needs_rgb(config) and encode is None else None
             if encode is not None:  # enrich: f is the augmented RGB batch
                 rgb = f if needs_rgb(config) else None
                 with torch.no_grad():
                     f = encode(f).float()
+                if grid_copies:  # TileSet's last element: each sample's t (labels already moved)
+                    ts = rest.pop()
+                    f = dihedral_each(f, ts)
+                    rgb = None if rgb is None else dihedral_each(rgb, ts)
             aux = None
             if heads is not None:
                 if not rest:
@@ -633,8 +922,16 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                 aux = (heads, {k: v.to(device) for k, v in rest[0].items()})
             opt.zero_grad()
             parts = {} if step == 0 else None
-            loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback, parts,
-                                       aux, rgb)
+            sam = config.get("sam")
+            if sam is None:
+                loss, k = forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback,
+                                           parts, aux, rgb, y0_stats=y0_stats)
+            else:  # the second pass (at w + e) logs nothing: parts and y0_stats come from the first
+                fb = partial(forward_backward, model, f, lab, fold, fold_heads, config, gen, sig_gen,
+                             feedback)
+                loss, k = sam_backward(clip_params(), float(sam["rho"]), bool(sam.get("adaptive", False)),
+                                       partial(fb, parts, aux, rgb, y0_stats=y0_stats),
+                                       partial(fb, None, aux, rgb), (gen, sig_gen))
             torch.nn.utils.clip_grad_norm_(clip_params(), config["grad_clip"])
             opt.step()
             sched.step()
@@ -647,10 +944,20 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
             step += 1
             if every is not None:  # a device tensor sum: no host sync per step
                 ep_loss, ep_steps = ep_loss + loss, ep_steps + 1
-            if step >= total_steps:
+            if step >= end_step:
                 break
         train_set.epoch += 1
-        if every is not None and (train_set.epoch % every == 0 or step >= total_steps):
+        if y0_stats:  # once per epoch, one host sync: the training share P(GT road | empty first guess)
+            n_empty, n_road = int(y0_stats["y0_empty"]), int(y0_stats["y0_empty_road"])
+            print(f"Y0_EMPTY epoch={train_set.epoch} tiles={int(y0_stats['tiles'])} y0_empty={n_empty} "
+                  f"y0_empty_gt_road={n_road} p_road_given_empty="
+                  f"{n_road / n_empty if n_empty else float('nan'):.4f}", flush=True)
+        if n_items:  # the realised share of items without GT road (empty_sampler / blank move it)
+            by_kind = (" " + " ".join(f"{k}={int(n)}" for k, n in zip(blank.KINDS, kinds, strict=True))
+                       if config.get("blank") is not None else "")
+            print(f"EMPTY_SHARE epoch={train_set.epoch} items={n_items} gt_empty={int(n_empty_gt)} "
+                  f"share={int(n_empty_gt) / n_items:.4f}{by_kind}", flush=True)
+        if every is not None and (train_set.epoch % every == 0 or step >= end_step):
             t_val = time.time()
             res = val(ema.state_dict())
             prev = best_entry(epoch_log)
@@ -665,7 +972,7 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                   flush=True)
         _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, train_set.epoch, sig_gen, heads,
                     epoch_log if every is not None else None)
-        print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{total_steps} "
+        print(f"TRAIN_PROGRESS epoch={train_set.epoch} step={step}/{end_step} "
               f"loss={loss.item() if loss is not None else float('nan'):.4f} sec={time.time() - t0:.0f}",
               flush=True)
     if epoch_log:
