@@ -47,12 +47,25 @@ def _dinov3_l16():
                                   "'other' licence; licence/Q3 not yet cleared for shipping")
 
 
-ARMS = {
+class _LazyArms(dict):
+    """A dict whose v3/v3l values are zero-arg builders until first accessed (then cached in place).
+    Importing this module must never touch rrquiroz's personal weights dir (job 8543481: another
+    account's PermissionError on import stopped the whole suite, not just the arms that need it)."""
+
+    def __getitem__(self, key):
+        value = dict.__getitem__(self, key)
+        if callable(value):
+            value = value()
+            dict.__setitem__(self, key, value)
+        return value
+
+
+ARMS = _LazyArms({
     "ctl": Arm("ctl", ae.VIT_NAME, ae.IMG_SIZE, ae.ENCODER_FILE, "last",
               note="today's features, the control"),
     "ml": Arm("ml", ae.VIT_NAME, ae.IMG_SIZE, ae.ENCODER_FILE, "multilayer", n_layers=4,
              note="same weights as ctl, last 4 layers concatenated (not projected -- see "
                   "roadseg.encoders.common.encode_multilayer)"),
-    "v3": _dinov3_b16(),
-    "v3l": _dinov3_l16(),
-}
+    "v3": _dinov3_b16,
+    "v3l": _dinov3_l16,
+})
