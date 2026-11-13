@@ -80,7 +80,14 @@ and its runs into its own plan section.
   holdout 5.0% (12/242), train 2.0% (18/880) -- confirms H1's premise (dev-rural empties drop from the Train-only
   head's 43.3%, KL-018, to single digits once the head sees other-region imagery) before any new training.
   Script `scripts/h0_recall_by_origin.py`, artifact `$TEAM/probes/rrquiroz_h0_recall/h0_cv5_empty_by_origin.json`.
-  Next: H1 step B (train H0 on Train + Val tiles whose abutment components contain no dev tile).
+  **H1 step B done through the H0 train (2026-11-13, jobs via `scripts/count_val_components_without_dev.py`
+  and `scripts/train_h0_val_like.py`, job 8608232):** only 86 of 557 holdout tiles are dev-component-free
+  (the other 1349 sit in the 76 mixed dev-holdout components, KL-118); trained H0 on Train + those 86.
+  Recall on the 198 fully-missed dev road tiles: 78.3% now get some road (mean IoU 0.127, up from 0).
+  False-road cost: 81 of 224 correctly-empty dev tiles (36%) now draw some false road. Real gain, real
+  cost, from a +3.4% training-data change. Not yet done: the D038-lesson-clean refiner retrain (new head's
+  OOF first guesses for training, same new head as the test-time baseline) to see if the recall gain
+  survives the loop or washes out.
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).

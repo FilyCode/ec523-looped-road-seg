@@ -104,6 +104,18 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   artifact `$TEAM/probes/rrquiroz_h0_recall/h0_cv5_empty_by_origin.json` (job 8606240). Next: H1 step B
   (train H0 on Train + Val tiles whose abutment components contain no dev tile, then the D038-lesson-clean
   refiner retrain).
+- Tested (H1 step B "count first" + H0 train, 2026-11-13, Rocio's track, `docs/H0_ENCODER_TASKS.md` §2):
+  only 86 of 557 holdout tiles are in abutment components with no dev tile (`scripts/
+  count_val_components_without_dev.py`; the other 1349 of 1669 Val tiles sit in the 76 mixed dev-holdout
+  components, KL-118, and must stay out of training). Trained H0 on Train + those 86 tiles (+3.4%,
+  `scripts/train_h0_val_like.py`, job 8608232, not saved as `ae.BASELINE_FILE`, D036). Metric (a): of the
+  198 dev road tiles the production head misses entirely, **78.3% now get some road predicted** (mean road
+  IoU 0.127 on those recovered tiles, up from 0). Metric (c): of the 224 dev non-road tiles the production
+  head correctly leaves empty, 81 (36%) now draw some false road. A real recall gain with a real but
+  smaller false-positive cost, from a +3.4% training-data change. Since dev is no longer a clean Train-only
+  holdout here, the D036 K0-dev-A bar does not apply (dev_A 0.4873 is descriptive only). Not yet measured:
+  whether this recall gain survives the refiner retrain (the D038 lesson: new head's OOF first guesses for
+  training, same new head as the test-time baseline) or washes out the way D038's clDice-mix result did.
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 
