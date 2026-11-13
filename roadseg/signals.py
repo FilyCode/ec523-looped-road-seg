@@ -48,11 +48,13 @@ def _segment(h, w, gen, length, width, device):
 
 
 def corrupt_y0(y0, gt, gen, p=0.5, erase=(0, 4), erase_px=(32, 128), blobs=(0, 3), blob_px=(16, 64),
-               width=(4, 12), gap_px=(4, 16), p_wipe=0.1):
+               width=(4, 12), gap_px=(4, 16), p_wipe=0.1, p_wipe_road=None):
     """Per sample with prob p, corrupt the starting logits y0 [B,1,H,W] (amendment D4).
 
     Values come from the tile's own y0: erased road takes the median of {y0 < 0} (fallback -12), added
-    segments the median of {y0 > 0} (fallback +4). With prob `p_wipe` the whole tile is wiped to background;
+    segments the median of {y0 > 0} (fallback +4). With prob `p_wipe` the whole tile is wiped to background
+    (`p_wipe_road` instead for a tile with a GT road pixel, when set; None = p_wipe for every tile, the same
+    draws either way);
     otherwise 0-4 erasures, each with prob 1/2 a short gap (side `gap_px`, centred on a GT-road pixel; a
     square if the tile has no road) or a square (side `erase_px`), then 0-3 false road segments
     (length `blob_px`, width `width`). Erasure: y0 = min(y0, neg); addition: y0 = max(y0, pos).
@@ -65,7 +67,8 @@ def corrupt_y0(y0, gt, gen, p=0.5, erase=(0, 4), erase_px=(32, 128), blobs=(0, 3
         yb = y0[b, 0]
         neg = _median_or(yb[yb < 0], -12.0)
         pos = _median_or(yb[yb > 0], 4.0)
-        if _rand(gen) < p_wipe:
+        has_road = p_wipe_road is not None and bool((gt[b, 0] > 0.5).any())
+        if _rand(gen) < (p_wipe_road if has_road else p_wipe):
             out[b, 0] = torch.minimum(yb, yb.new_tensor(neg))
             continue
         erase_mask = torch.zeros(h, w, dtype=torch.bool, device=y0.device)

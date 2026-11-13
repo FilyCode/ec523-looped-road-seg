@@ -1,0 +1,32 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w5p_loss_split
+#$ -l h_rt=02:00:00
+#$ -pe omp 1  # cores: one process, no DataLoader (tiles are read sequentially from the feature cache)
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# KL-129 / anomaly F4: per-tile split of the K=4 dev loss (BCE / Lovasz / clDice) and mean |logit| buckets for
+# the best-A and last EMA checkpoints of the 60-epoch run, with y0 from the baseline head (devval's) and from
+# the id64 fold heads (training's oof_y0). Each mode = 2 checkpoints x 1112 dev tiles, about 3 min per pass
+# (epoch_log val_sec 144-220 s), so about 15 min in all. Run from a clean pinned worktree:
+#   qsub scripts/qsub/w5p_loss_split.qsub
+# Artifacts: $TEAM/probes/w5_philipp/dev_loss_split_{baseline,fold}.json ; log line W5P_LOSS_SPLIT_DONE.
+# Sanity in the log: per checkpoint, "devval-style batch loss" vs "epoch_log val_loss" (match expected for
+# refiner_ema.safetensors with y0 baseline: the last epoch's EMA, same batches of 4).
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/probes/w5_philipp
+mkdir -p "$OUT"
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+for y0 in baseline fold; do
+  $PY scripts/dev_loss_split.py --train-run $TEAM/runs/v2s_w4_rgb_enrich_color_e60_s11 \
+    --checkpoints refiner_ema_best.safetensors,refiner_ema.safetensors \
+    --manifest splits/manifests/dev.json --y0 $y0 --out "$OUT/dev_loss_split_$y0.json"
+  [ -s "$OUT/dev_loss_split_$y0.json" ] || { echo "W5P_LOSS_SPLIT_FAIL $y0" >&2; exit 4; }
+done
+echo "W5P_LOSS_SPLIT_DONE end $(date +%s)"

@@ -1,0 +1,36 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N w5p_empty_gates
+#$ -l h_rt=04:00:00
+#$ -pe omp 12  # cores: Pool over (run, tile) jobs; ~14k dev + ~7k CV tile-sets of up to 14 rules (<=14 staff image_counts each, deduped by mask bytes); the earlier sweep (rs_postproc, 12 cores) took 2641 s for 13k tile-sets x 20 settings
+#$ -l mem_per_core=4G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/w5p_empty_gates.qsub
+# Label-free empty-tile gates (scripts/empty_gates.py) on saved K1/K2/K4/stress-K4 masks, pooled staff score + strata.
+#   dev    : v2s_w4_rgb_enrich_color_s11/s12/s13 eval_dev  -> $TEAM/probes/w5_philipp/empty_gates_dev.json
+#   cv0 e30: cv5_w4_rgb_enrich_color_r0 eval_cv            -> $TEAM/probes/w5_philipp/empty_gates_cv0_e30.json
+#   cv0 e60s45: cv5_w4_rgb_enrich_color_e60s45_r0 eval_cv  -> $TEAM/probes/w5_philipp/empty_gates_cv0_e60s45.json
+# Each aborts (no JSON) if the raw pooled counts or score differ from that eval dir's report.json.
+# Expected runtime ~1-1.5 h on 12 cores (estimate from the earlier sweep, not measured for this script).
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/probes/w5_philipp
+trap 'echo W5P_GATES_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+mkdir -p "$OUT"
+$PY scripts/empty_gates.py --manifest splits/manifests/dev.json --workers "${NSLOTS:-1}" \
+  --eval-dir s11=$TEAM/runs/v2s_w4_rgb_enrich_color_s11/eval_dev --eval-dir s12=$TEAM/runs/v2s_w4_rgb_enrich_color_s12/eval_dev \
+  --eval-dir s13=$TEAM/runs/v2s_w4_rgb_enrich_color_s13/eval_dev --out "$OUT/empty_gates_dev.json"
+[ -s "$OUT/empty_gates_dev.json" ] || { echo "no empty_gates_dev.json" >&2; false; }
+$PY scripts/empty_gates.py --manifest splits/manifests/cv5_v1_fold0.json --workers "${NSLOTS:-1}" \
+  --eval-dir e30=$TEAM/runs/cv5_w4_rgb_enrich_color_r0/eval_cv --out "$OUT/empty_gates_cv0_e30.json"
+[ -s "$OUT/empty_gates_cv0_e30.json" ] || { echo "no empty_gates_cv0_e30.json" >&2; false; }
+$PY scripts/empty_gates.py --manifest splits/manifests/cv5_v1_fold0.json --workers "${NSLOTS:-1}" \
+  --eval-dir e60s45=$TEAM/runs/cv5_w4_rgb_enrich_color_e60s45_r0/eval_cv --out "$OUT/empty_gates_cv0_e60s45.json"
+[ -s "$OUT/empty_gates_cv0_e60s45.json" ] || { echo "no empty_gates_cv0_e60s45.json" >&2; false; }
+echo "W5P_GATES_DONE end $(date +%s)"

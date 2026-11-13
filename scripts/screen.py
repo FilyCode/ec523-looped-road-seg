@@ -3,7 +3,8 @@
 promotion and smoke helpers.
 
 Subcommands:
-  make-configs [--out DIR] [--wave 1|2|3]    write <arm>.json (overrides deep-merged on refiner_v1.json) into
+  make-configs [--out DIR] [--wave 1|2|3|4 | --arms a,b]
+                                             write <arm>.json (overrides deep-merged on refiner_v1.json) into
                                              $TEAM/runs/screen/cfg/; refuses to change an existing file
   manifest --seeds 11[,12,13] --tag T [--arms a,b | --wave 2|3] [--exclude a,b]
                                              write $TEAM/runs/screen/manifest_<T>.tsv (a header line,
@@ -321,6 +322,21 @@ def build_wave4(ref):
         "w4_rgb_enrich_color_e60": ("diagnostic", one({"v2": {"rgb_readout": True},
                                                        "enrich": {**W4_ENRICH, "d4": False},
                                                        "epochs": 60, "val_every": 1})),
+        # owner 2026-11-11: window-4 attention re-tested on the current recipe (+0.446 on k_final and +0.223
+        # on w3_gridd4, 3 seeds each; dropped after one seed on the plain RGB base). Kind "addition" like the
+        # other architecture arms (w4_rgb_window4), 30 epochs, no val_every.
+        "w4_rgb_enrich_color_window4": ("addition", one({"v2": {"rgb_readout": True},
+                                                         "enrich": {**W4_ENRICH, "d4": False},
+                                                         "model": {"window": 4}})),
+        # owner 2026-11-11 (anomaly finding F2): is the 60-epoch gain the learning-rate position in the cosine
+        # rather than the epoch count? The 30-epoch cosine stopped after epoch 15 / 22 (cosine position 0.50 /
+        # 0.73, the position of epoch 30 / 44 of the 60-epoch run) has the epoch count of the 30-epoch recipe
+        # at an unfinished LR. Dev validation every epoch as the e60 arms. Kind "diagnostic": no verdict.
+        **{f"w4_rgb_enrich_color_e30s{stop}": ("diagnostic", one({"v2": {"rgb_readout": True},
+                                                                  "enrich": {**W4_ENRICH, "d4": False},
+                                                                  "epochs": 30, "stop_epoch": stop,
+                                                                  "val_every": 1}))
+           for stop in (15, 22)},
         # owner 2026-11-07: the CV epoch choice for the final all-data model. Each CV round trains the
         # 60-epoch cosine but stops after epoch 45 (stop_epoch) and validates its held-out fold after every
         # epoch (train_refiner.dev_validator); the final model runs the same schedule, stopped at the chosen
@@ -362,8 +378,109 @@ def build_wave4(ref):
 
 
 WAVE4, KINDS4 = build_wave4(W4_REF)
-ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4}
-ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4}
+# Wave 5 empty tiles (owner 2026-11-11; investigator findings w5p-empty-tiles): tiles without GT road must
+# stay empty across the loop. Reference = the current recipe w4_rgb_enrich_color (a wave-4 arm), so every arm
+# is WAVE4[W5E_REF] (rgb_readout, colour enrichment with d4 False, grid flips d4) plus one change, at
+# W4_SHORT_EPOCHS. No 10-epoch control of that recipe existed: w5e_ref and the two placebos are its short
+# controls (w4s_* are on the w3_gridd4 base). Judged under D039: total score not worse than the controls AND,
+# for a loop arm, a per-seed A4-A1 gain above the controls'.
+W5E_REF = "w4_rgb_enrich_color"
+# the new empty-tile options (roadseg/train.py unroll_loss, roadseg/signals.py corrupt_y0)
+W5E_NEG_TOPK = {"lam": 1.0, "frac": 0.001}
+W5E_WIPE_ROAD = 0.3
+# random_k kmax 8 as Rocio's w5s_randk8 (origin/feat/refiner-rrquiroz): grad_accum 2 because a K=8 draw
+# measured 39.3 GiB at grad_accum 1 on the w4_rgb base (smoke 8541124)
+W5E_K8 = {"random_k": {"kmax": 8}, "p_k6": 0.0, "grad_accum": 2}
+# wave 5b road blanking (owner 2026-11-11; investigator findings w5b-blanking; roadseg/blank.py): the same
+# controls. w5b_empty40_wipe30 waits on w5e_wipe30's result and is not an arm yet.
+W5B_EMPTY_SHARE = 0.40
+W5B_MOSAIC = {"mode": "mosaic", "p": 0.3, "types": [0.6, 0.2, 0.2], "cell": 512}
+# wave 5 loss mix (owner 2026-11-11; findings w5r-training-scan-investigator ideas 1 and 2; same controls).
+# The recipe's loss_weights are [1.0, 1.0, 0.5] (configs/refiner_v1.json: BCE, Lovasz, clDice).
+W5L_LOVASZ_W = [1.0, 0.3, 0.5]
+W5L_LS = 0.02  # BCE-optimal logit at targets 0.01 / 0.99 is +-4.6
+W5L_CEIL = {"lam": 0.01, "c": 6.0}
+# wave 5 SAM / self-distillation (owner 2026-11-11; findings w5r-training-scan-investigator ideas 3 and 6;
+# the w5e controls; roadseg/train.py sam_backward, unroll_loss self_distill). rho 0.05 is Foret et al.'s SAM
+# default, rho 0.5 with adaptive Kwon et al.'s ASAM setting (both unverified for this model).
+W5S_SAM = {"rho": 0.05, "adaptive": False}
+W5S_ASAM = {"rho": 0.5, "adaptive": True}
+W5S_DISTILL = {"lam": 0.5, "steps": [1, 2], "tau": 1.0}
+
+
+def build_wave5e(ref):
+    """(arms, kinds) of the wave-5 empty-tile screen for reference arm `ref` (a wave-4 arm): each arm is that
+    recipe with one change (w5e_wipe30_negtopk: two), 10-epoch short screen. The w5b_* road-blanking arms
+    share its controls."""
+    short = lambda change: _merge(WAVE4[ref], {**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
+    full = lambda change: _merge(WAVE4[ref], change)  # noqa: E731
+    y0n = WAVE4[ref]["y0_noise"]
+    arms = {
+        "w5e_ref": ("short_control", short({})),
+        "w5e_placebo_draw": ("short_control", short({"placebo_draw": True})),
+        "w5e_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
+        # Not a loop arm: hard-negative BCE on the top 0.1% logits of GT-empty tiles at every weighted step
+        # (acts at K1 too, so A4-A1 may shrink; judged on the total score)
+        "w5e_negtopk": ("short_addition", short({"neg_topk": W5E_NEG_TOPK})),
+        "w5e_negtopk03": ("short_addition", short({"neg_topk": {**W5E_NEG_TOPK, "lam": 0.3}})),
+        # Not a loop arm: y0 wipe probability 0.3 on tiles with GT road (p_wipe 0.1 kept for the others), so
+        # an empty first guess is more often wrong in training, as on dev
+        "w5e_wipe30": ("short_addition", short({"y0_noise": {**y0n, "p_wipe_road": W5E_WIPE_ROAD}})),
+        "w5e_wipe30_negtopk": ("short_addition", short({"y0_noise": {**y0n, "p_wipe_road": W5E_WIPE_ROAD},
+                                                        "neg_topk": W5E_NEG_TOPK})),
+        # Loop arm: stay-put anchor on GT-empty tiles at every step, with K ~ U{1..8} and weight 1/K on every
+        # step (random_k), so steps 5-8 are supervised when drawn
+        "w5e_stay_k8": ("short_addition", short({**W5E_K8, "stay_w": 1.0})),
+        # Control for w5e_stay_k8: the same K ~ U{1..8} schedule without the anchor, so the anchor's effect is
+        # w5e_stay_k8 - w5e_k8 (the schedule alone moves step weight away from step 4)
+        "w5e_k8": ("short_addition", short(W5E_K8)),
+        # Not a loop arm: clDice per image instead of batch-pooled (an empty tile keeps its own gradient)
+        "w5e_cldice_img": ("short_addition", short({"cldice_per_image": True})),
+        # Not a loop arm (D039: judged on the total score): GT-empty tiles drawn at share 0.40 instead of the
+        # natural ~0.25, steps per epoch unchanged (blank.EmptySampler)
+        "w5b_empty40": ("short_addition", short({"empty_sampler": {"share": W5B_EMPTY_SHARE}})),
+        # Not a loop arm (D039): 30% of items are 2 x 2 mosaics of 512-px same-fold windows built before
+        # encoding, kinds E/F/M = 0.6/0.2/0.2 (four road-free / three road-free + one faint-road / random)
+        "w5b_mosaic": ("short_addition", short({"blank": W5B_MOSAIC})),
+        # Not a loop arm (D039: judged on the total score; every step's loss has the same form): Lovasz
+        # weight 0.3 instead of 1.0 at every step (config only)
+        "w5l_lovasz03": ("short_addition", short({"loss_weights": W5L_LOVASZ_W})),
+        # Loop arm (D039: it changes the per-step losses, so A4-A1 per seed is judged too): Lovasz only on
+        # the last weighted step (K-1 of the K drawn weights), BCE + clDice on every earlier step. The
+        # progress term L_prog (alpha 0.5 in the recipe) is one last step per draw and keeps the full loss.
+        "w5l_lovasz_last": ("short_addition", short({"lovasz_last": True})),
+        # Defined, NOT submitted: submit only if the flip probe (scripts/logit_flip_probe.py) shows most FN at
+        # |logit| >= 4. w5l_ls02 is not a loop arm (every step's loss keeps its form, smoothed targets);
+        # w5l_ceil6 is one (a penalty on the steps before the last, D039: judge A4-A1 too).
+        "w5l_ls02": ("short_addition", short({"label_smoothing": W5L_LS})),
+        "w5l_ceil6": ("short_addition", short({"logit_ceiling": W5L_CEIL})),
+        # Not a loop arm (D039: judged on the total score; every step's loss keeps its form): sharpness-aware
+        # minimisation, two forward/backward passes per step (about 2x step time), one ascent per optimizer
+        # step from the whole batch's gradient
+        "w5s_sam": ("short_addition", short({"sam": W5S_SAM})),
+        # Not a loop arm: ASAM (scale-adaptive ascent, |w|-scaled), otherwise as w5s_sam
+        "w5s_asam": ("short_addition", short({"sam": W5S_ASAM})),
+        # Loop arm (D039: it changes the per-step training of steps 1-2, so A4-A1 per seed is judged too):
+        # steps 1 and 2 also fit the same unroll's detached last-weighted-step logits (KL, tau 1), which pulls
+        # K1/K2 towards K4 and may shrink A4-A1 without any K4 gain
+        "w5s_distill": ("short_addition", short({"self_distill": W5S_DISTILL})),
+        # Full-length (the recipe's 30 epochs) confirmation runs, owner 2026-11-12, compared with the existing
+        # 30-epoch reference runs v2s_w4_rgb_enrich_color_s1{1,2,3}. Loop arms (D039, both bars): the two that
+        # passed the short screen and their combination
+        "w5f_cldice_img": ("addition", full({"cldice_per_image": True})),
+        "w5f_lovasz_last": ("addition", full({"lovasz_last": True})),
+        "w5f_cldice_lovasz": ("addition", full({"cldice_per_image": True, "lovasz_last": True})),
+        # Not loop arms: the empty-tile fixes (KL-133) at full length, because the false-road loss was
+        # measured on 30-epoch models; no 30-epoch K8 control (w5e_k8 equalled the reference at 10 epochs)
+        "w5f_negtopk03": ("addition", full({"neg_topk": {**W5E_NEG_TOPK, "lam": 0.3}})),
+        "w5f_stay_k8": ("addition", full({**W5E_K8, "stay_w": 1.0})),
+    }
+    return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
+
+
+WAVE5E, KINDS5E = build_wave5e(W5E_REF)
+ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4, **WAVE5E}
+ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4, **KINDS5E}
 # T10 cross-validation (plan 2026-11-02-wave4, owner 2026-11-04): each candidate is trained once per scored
 # fold (cv_round k: every labelled tile outside fold k, seed CV_SEED in every round), scored on fold k with
 # the baseline encoder + head x{k}; round "final" trains on all labelled tiles and is never evaluated here.
@@ -828,6 +945,7 @@ def main(argv=None):
     c = sub.add_parser("make-configs")
     c.add_argument("--out", type=Path, default=SCREEN / "cfg")
     c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
+    c.add_argument("--arms", type=_arms_arg, default=None, help="these arms instead of --wave's")
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
@@ -879,7 +997,7 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.cmd == "make-configs":
-        for path in make_configs(a.out, _wave_arms(a.wave)):
+        for path in make_configs(a.out, _select(a.arms) if a.arms is not None else _wave_arms(a.wave)):
             print(path)
     elif a.cmd == "manifest":
         rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)],
