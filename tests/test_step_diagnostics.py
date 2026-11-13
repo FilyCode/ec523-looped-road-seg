@@ -452,7 +452,7 @@ def test_gt_injection_run_plumbing(dev_world):
         sd.run_gt_injection(run, manifest.with_name("holdout.json"), [1], [1.0], [1], None, "cpu")
 
 
-# ---- KL-127: rgb_readout wasn't wired into perturb/trainfit/gt_injection's feature loaders -------
+# ---- KL-136: rgb_readout wasn't wired into perturb/trainfit/gt_injection's feature loaders -------
 
 def test_rgb_wrap_loader_is_identity_when_rgb_readout_is_off(tmp_path):
     run = tmp_path / "run"
@@ -496,7 +496,7 @@ def test_gt_injection_succeeds_on_an_rgb_readout_run(tmp_path):
 
 
 def test_trainfit_train_split_concatenates_rgb_for_an_rgb_readout_run(tmp_path):
-    """Regression (KL-127, train-split half): oof_y0 (H0's fold heads) must see the plain 768-ish encoder
+    """Regression (KL-136, train-split half): oof_y0 (H0's fold heads) must see the plain 768-ish encoder
     features -- rgb_readout is a refiner-only option (roadseg/v2.py) -- but the refiner's own step must see
     the RGB-concatenated tensor, same contract as the dev-split fix, different code path: cached Train
     features have no raw-image re-encoding step for _rgb_wrap_loader to wrap, so TileSet.rgb supplies the

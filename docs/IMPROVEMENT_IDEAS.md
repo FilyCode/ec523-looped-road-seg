@@ -69,10 +69,10 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   clDice-mix H0, 3 seeds (D038, 2026-11-10): worse, not removable** (50.851 mean vs the w3_gridd4 pool's
   51.272, -0.4212, confidently negative, all 3 seeds) -- a K0 win on its own first guess does not survive
   into the full loop here, and the drop is larger than P3's "washes out" pattern predicts. Suspected cause
-  (KL-126, unconfirmed): eval's K0 baseline is fixed at quality 0.4646 for every run, but the mix fold
+  (KL-132, unconfirmed): eval's K0 baseline is fixed at quality 0.4646 for every run, but the mix fold
   heads that built training's y0 score oof_A ~0.58 -- the refiner trained against a better first guess
   than it is ever given at test, a mismatch this run did not control for. clDice-mix H0 does not ship as
-  is; whether it would help with a matched eval-time head is open (KL-126).
+  is; whether it would help with a matched eval-time head is open (KL-132).
 - Tested (T8, W3, D035, 2026-11-08/09, Rocio's track): encoder A/B on a ~900-tile shard. DINOv2 last-4-layers
   +0.0041 (fails, 2/3 seeds) and DINOv3-B/16 at 1024 px −0.0079 (fails, 0/3 seeds) both miss the bar; the
   optional DINOv3-L/16 at 1024 px (web weights) +0.0163 **passes**, 3/3 seeds. This wave ships DINOv2 anyway

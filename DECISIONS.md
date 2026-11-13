@@ -913,7 +913,7 @@ explicitly confounded per DECISIONS.md's own 2c entry -- a model trained with fe
 training path); 2c's existing, older-base result is cited as directional context, and a clean retrain on
 the current base is deferred unless w5s_deltagate's result is ambiguous enough to need it.
 
-**Diagnostics measured 2026-11-11/12 (job 8586115, after fixing KL-127; artifacts
+**Diagnostics measured 2026-11-11/12 (job 8586115, after fixing KL-136; artifacts
 `$TEAM/runs/analysis_2026-11-11_rrquiroz_w5_diagnostics/`): a real correction, and a real nuance.**
 
 A4-A1 confirms the correction a teammate raised: on `w4_rgb_s11` (30 epochs, today's actual base), A4-A1
@@ -1029,7 +1029,7 @@ not merely "a good y0 decays" (P3): the refiner may have learned a correction be
 stronger, more-confident starting point than eval ever supplies, which could plausibly make it handle
 the weaker real y0 worse than a refiner trained on a y0 of matching quality would. This does not by
 itself separate "clDice-mix H0 is bad for the refiner" from "this particular wiring creates a mismatch
-nobody controlled for" -- confirming it needs a controlled follow-up, logged as KL-126.
+nobody controlled for" -- confirming it needs a controlled follow-up, logged as KL-132.
 
 ## D041 — DINOv3-L/16 full-length H0 + refiner + K-curve, pinned before the run (2026-11-12)
 

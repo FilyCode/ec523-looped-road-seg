@@ -21,9 +21,14 @@ length, multi-copy tests, review corrections, wave-5 to-do", merged into `main` 
 - **`main` has, and this branch lacks**: the CV epoch/stop-rule harness (`scripts/cv_epoch.py`), the multi-copy
   augmentation experiment (`copies` config), and a wave-5 to-do.
 - **This branch has, and `main` lacks**: D035–D038 (encoder A/B closed, better-H0 closed, the reference refiner
-  on clDice-mix H0 — negative result), and KL-127's fix to `scripts/step_diagnostics.py` for RGB-readout runs.
-- **Both sides independently added KL-126 and KL-127 with unrelated content.** Do not merge
-  `docs/KNOWN_LIMITATIONS.md` by taking either side — both sets of rows need to be kept and renumbered.
+  on clDice-mix H0 — negative result), D041 (DINOv3-L/16 full-length re-run, 2026-11-12), and the fix to
+  `scripts/step_diagnostics.py` for RGB-readout runs (now KL-136, see below).
+- **Both sides independently added KL-126 and KL-127 with unrelated content. Resolved on this branch
+  (2026-11-12): this branch's duplicate rows were renumbered to the next free numbers on `main`** — the
+  clDice-mix result KL-126 → **KL-132** (the gap `main` reserved for it), the RGB-readout diagnostics fix
+  KL-127 → **KL-136** (next free past `main`'s KL-135). `main`'s own KL-126/KL-127 (CV runner rows) are
+  unaffected; this branch never had them, so the merge should take `main`'s KL-126–135 rows as-is and add
+  this branch's KL-132/KL-136 alongside.
 
 ## Timeline & Milestones vs. what actually happened
 
@@ -93,15 +98,15 @@ stress robustness, before a final model) — plan vs. done
   (predictions registered, memory-smoked: worst case 39.3 GiB, mitigated with `grad_accum: 2`).
 - [ ] The D037 gt-injection probe for `delta_gate` specifically (predicted +0.08 on the K4
   quality-under-injection delta) — **not started**.
-- [ ] KL-126 follow-up: a matched, clDice-mix eval-time K0 baseline, to separate "clDice-mix H0 is bad" from
+- [ ] KL-132 follow-up: a matched, clDice-mix eval-time K0 baseline, to separate "clDice-mix H0 is bad" from
   "this wiring mismatched train/eval y0" — **not started**, lower priority.
 - [ ] `scripts/w3_arms.py` reads an rrquiroz-only path at import time, which blocks the test suite for other
   accounts (job 8543481 on `main`) — **not fixed**; move the weights file to `$TEAM` or read it lazily.
 - [ ] Which 1-SE CV stop-rule to use (paired vs. the ESL textbook unpaired rule — they disagree, epoch 33 vs.
   28); the fold-0 CV anomaly (refiner scores below its own K0 first guess on fold-0 rural tiles for most of
   training); the dev-loss-rise diagnostic; post-processing of the K4 hole lattice (~111 holes/tile) — all
-  **not started on this branch** (these exist as `main`-only KL rows, KL-127–130 there; numbering collides
-  with this branch's own KL-127, see the branch note).
+  **not started on this branch** (these exist as `main`-only KL rows, KL-127–130 there; this branch's own
+  former KL-127 was renumbered to KL-136, see the branch note).
 - [ ] Pick one "other architecture" candidate from `docs/IMPROVEMENT_IDEAS.md` §5 not yet tried at full length
   on the current RGB+enrichment base — **not started**.
 

@@ -298,7 +298,7 @@ def _rgb_wrap_loader(run_dir, loader):
     same wrap scripts/run_eval.py applies (its `rgb = bool(... .get("rgb_readout"))` / loader override).
     perturb/trainfit/gt_injection predate rgb_readout and never grew this: a v2.rgb_readout run's refiner
     expects features with the RGB tile concatenated on (RGBFeatures), but these loaders handed it the plain
-    encoder-only adapter output, which model.initialize rejects with a channel-count mismatch (KL-127)."""
+    encoder-only adapter output, which model.initialize rejects with a channel-count mismatch (KL-136)."""
     config = read_json(Path(run_dir) / "run.json")["config"]
     if not config.get("v2", {}).get("rgb_readout"):
         return loader
@@ -442,7 +442,7 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
         ts = train.TileSet(tiles, key or active_encoder.cache_key(), paths.TEAM / "features",
                            stress_root=None, stress_fraction=0.0)
         rgb_on = train.needs_rgb(read_json(run_dir / "run.json")["config"])
-        ts.rgb = rgb_on  # KL-127: an rgb_readout refiner needs the RGB tile too; H0 (oof_y0) never does
+        ts.rgb = rgb_on  # KL-136: an rgb_readout refiner needs the RGB tile too; H0 (oof_y0) never does
         n_tiles, source = len(tiles), "train.oof_y0: out-of-fold heads fold0/fold1 (gpu_checks._fold_heads)"
         model = None
         for i, t in enumerate(tiles):
