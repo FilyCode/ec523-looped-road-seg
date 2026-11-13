@@ -151,6 +151,43 @@ comparably-sized ~0.004-0.008 effect past its own value, including across the ze
 and the margin is checked against a measured seed spread**, the same discipline D035 applied to the
 H0-level arms.
 
-**Stage 2 verdict: prediction confirmed (point estimate close, direction and magnitude both in
-range), but not yet a statistically supported claim.** This still does not reopen the shipped recipe
-or clear D035's switch-rule conditions (2)/(3).
+**Stage 2 verdict (seed 11 only): prediction confirmed (point estimate close, direction and magnitude
+both in range), but not yet a statistically supported claim.** Still does not reopen the shipped
+recipe or clear D035's switch-rule conditions (2)/(3).
+
+## Three-seed replication (2026-11-12, jobs 8598467/8598468 train, 8598705/8598707 eval)
+
+Per D014/D035's own standard, seeds 12 and 13 were trained (`refiner_v1_v3l_s12`,
+`refiner_v1_v3l_s13`, same `configs/refiner_v1.json`, only `--seed` differs) and evaluated on dev,
+identically to seed 11, to check whether the single-seed +0.0082 margin is a real effect or seed noise.
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | A(4) vs main (0.4986) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4883 | 0.5107 | 0.5107 | 0.5068 | 0.5022 | 0.4986 | +0.0082 |
+| s12 | 0.4883 | 0.5114 | 0.5118 | 0.5081 | 0.5037 | 0.5014 | +0.0095 |
+| s13 | 0.4883 | 0.5156 | 0.5142 | 0.5105 | 0.5038 | 0.4975 | +0.0119 |
+| **mean** | 0.4883 | 0.5126 | 0.5122 | **0.5085** | 0.5032 | 0.4992 | **+0.0099** |
+
+Own spread (max − min of the 3 seeds' A(4)): **0.0037**.
+
+### Verdict
+
+**Positive on 3 of 3 seeds, each individual delta (+0.0082 to +0.0119) exceeding the arm's own
+spread (0.0037).** This is the same sign-consistency-plus-spread-comparison standard D035 required for
+the H0-level arms before treating a result as more than single-seed noise, applied here at the
+full-refiner K4 level. The earlier single-seed caveat is resolved: this is now a real, repeatable
+effect across independent training runs, not noise from one lucky seed.
+
+**What this does and does not establish:**
+- It confirms, at the full-refiner level and with replication, what Stage 1 and the single-seed Stage
+  2 result suggested: DINOv3-L/16 carries a modest but consistent K4 quality advantage over the
+  shipped DINOv2-B/14 recipe, after both the H0 and the refiner are retrained on it.
+- It does **not** reopen the shipped recipe. KL-125's reasoning for staying on DINOv2 this wave is
+  logistics-driven (new cache, screen, CV) and explicitly independent of any arm's score — the same
+  non-reopening logic D035 already applied when E-v3L passed the H0-level switch bar.
+- It does **not** clear D035's switch-rule conditions (2)/(3): staff Q3 (DINOv3 licence, multi-layer
+  features) is still unasked, and the Meta "other" licence still needs disclosure before any shipping
+  decision.
+- The washout pattern holds up under replication too: mean K4 gain (+0.0099) is well under Stage 1's
+  H0-level gain (+0.0237) — consistent, across all three seeds, with the refiner not passing through
+  the full first-guess advantage.
