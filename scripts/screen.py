@@ -406,6 +406,12 @@ W5L_CEIL = {"lam": 0.01, "c": 6.0}
 W5S_SAM = {"rho": 0.05, "adaptive": False}
 W5S_ASAM = {"rho": 0.5, "adaptive": True}
 W5S_DISTILL = {"lam": 0.5, "steps": [1, 2], "tau": 1.0}
+# wave 5 readout detail (owner 2026-11-12; findings readout-options-investigator item 1; the w5e controls):
+# v2 rgb_detail replaces the rgb_readout guide (3x3 stem, receptive field 7 px) with a half-resolution dilated
+# stem (receptive field 3 + 2 * 2 * (2 + 4 + 8) = 59 full-res px before the per-step convs) whose per-step
+# term is gated by the update delta and the core output c (cli/submission/v2.py RGBDetail).
+W5R_DETAIL = {"width": 16, "res": 2, "dilations": [2, 4, 8]}
+W5R_DETAIL_SMALL = {**W5R_DETAIL, "width": 8}
 
 
 def build_wave5e(ref):
@@ -464,6 +470,12 @@ def build_wave5e(ref):
         # steps 1 and 2 also fit the same unroll's detached last-weighted-step logits (KL, tau 1), which pulls
         # K1/K2 towards K4 and may shrink A4-A1 without any K4 gain
         "w5s_distill": ("short_addition", short({"self_distill": W5S_DISTILL})),
+        # Not loop arms (D039: judged on the total score): the RGB detail module changes only the readout of
+        # each step (the term added to delta; z, the core and its inputs are unchanged, the guide is computed
+        # once in initialize). Its effect on later steps goes only through y, like any readout change.
+        "w5r_detail": ("short_addition", short({"v2": {"rgb_detail": W5R_DETAIL}})),
+        # size variant: half the guide width (8 channels), same field
+        "w5r_detail_small": ("short_addition", short({"v2": {"rgb_detail": W5R_DETAIL_SMALL}})),
         # Full-length (the recipe's 30 epochs) confirmation runs, owner 2026-11-12, compared with the existing
         # 30-epoch reference runs v2s_w4_rgb_enrich_color_s1{1,2,3}. Loop arms (D039, both bars): the two that
         # passed the short screen and their combination

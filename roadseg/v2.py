@@ -21,6 +21,8 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
 - placebo_param: one unused zero parameter; draws one random number first, so the init stream shifts.
 - rgb_readout: the full-res RGB guides the logit update (`RGBGuide`, cli/submission/v2.py); features must be
   `with_rgb(f, rgb)` (encoder C + 3 stride^2 channels) and z becomes a `LoopState` (tokens, guide, t).
+- rgb_detail: None | {"width", "res", "dilations"}: needs rgb_readout and replaces its guide with the
+  wider-field, state-conditioned `RGBDetail` (cli/submission/v2.py; validated by its `detail_spec`).
 - step_count: z carries t (steps taken) and the global tokens get a learned, zero-init embedding of min(t, 8)
   before the core (`LoopExtras`, cli/submission/v2.py).
 
@@ -35,7 +37,7 @@ from dataclasses import dataclass, fields
 
 import torch
 from submission.refiner import Core, LoopRefiner, _attend
-from submission.v2 import LoopExtras, MixFFN, zero_conv
+from submission.v2 import LoopExtras, MixFFN, detail_spec, zero_conv
 from submission.v2 import V2Block as _SubmissionBlock
 from submission.v2 import grid as _grid
 from torch import nn
@@ -65,6 +67,7 @@ class V2Options:
     ytok: str = "plain"
     rgb_readout: bool = False
     step_count: bool = False
+    rgb_detail: dict | None = None
 
     def __post_init__(self):
         for k, allowed in _CHOICES.items():
@@ -80,6 +83,11 @@ class V2Options:
         if isinstance(self.cap, bool) or not isinstance(self.cap, (int, float)) or not self.cap > 0:
             raise ValueError(f"V2Options.cap must be a positive number, got {self.cap!r}")
         object.__setattr__(self, "cap", float(self.cap))
+        if self.rgb_detail is not None:
+            detail_spec(self.rgb_detail)
+            if not self.rgb_readout:
+                raise ValueError("V2Options.rgb_detail replaces the rgb_readout guide and reads its RGB "
+                                 "input: it needs rgb_readout=True")
 
     @classmethod
     def from_dict(cls, d):
@@ -220,7 +228,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
         self.smooth = None
         if opts.smooth:
             self.smooth = zero_conv(opts.smooth_k)
-        self._init_extras(feature_channels, opts.rgb_readout, opts.step_count)
+        self._init_extras(feature_channels, opts.rgb_readout, opts.step_count, opts.rgb_detail)
 
     def _decode(self, c, h, w):
         if isinstance(self.readout, nn.Linear):
@@ -255,7 +263,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
         delta = self._decode(c[:, :n], h, w)
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
-        delta = self._rgb_update(delta, guide)
+        delta = self._rgb_update(delta, guide, c[:, :n], (h, w))
         cap = self.opts.cap
         y = previous_logits + cap * torch.tanh(delta / cap)
         return self._close(z, guide, t), y

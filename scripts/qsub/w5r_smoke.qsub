@@ -1,0 +1,36 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w5r_smoke
+#$ -l h_rt=02:00:00
+#$ -pe omp 2  # cores: main process + 2 DataLoader workers; rs_screen measured 1.31 cores
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# 1-epoch smoke of the wave-5 RGB detail arms before their screen tasks (owner 2026-11-12): w5r_detail and
+# w5r_detail_small (v2 rgb_detail, cli/submission/v2.py RGBDetail) train on GPU; prints peak memory and the wall
+# time of the epoch (compare: w5e_ref 1 epoch = 306 s incl. start-up, 30.38 GiB, smoke 8578736; cap 32 GiB).
+# stop_epoch 1 keeps the 10-epoch LR schedule. No eval. Run from a clean pinned worktree.
+# Artifacts: $TEAM/runs/w5rsmoke_<arm>_j<id>/run.json per arm; log lines
+# SMOKE_OK <arm> peak_gib=<x> sec_per_epoch=<s>; W5R_SMOKE_DONE.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+SM=$TEAM/runs/screen/w5rsmoke_j$JOB_ID
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+for ARM in w5r_detail w5r_detail_small; do
+  $PY scripts/screen.py make-configs --out "$SM/cfg" --arms "$ARM"
+  $PY -c 'import json,sys; c=json.load(open(sys.argv[1])); c["stop_epoch"]=1; json.dump(c,open(sys.argv[2],"w"),indent=2)' \
+    "$SM/cfg/$ARM.json" "$SM/cfg/${ARM}_e1.json"
+  RUN=w5rsmoke_${ARM}_j$JOB_ID
+  $PY scripts/train_refiner.py --config "$SM/cfg/${ARM}_e1.json" --name "$RUN" --seed 11
+  $PY -c 'import json,sys; r=json.load(open(sys.argv[1])); m=r.get("metrics") or {}; assert m, "run.json has no metrics";
+s=r["segments"][-1]; print("SMOKE_OK", sys.argv[2], "peak_gib=%s" % r.get("peak_cuda_gib", m.get("peak_cuda_gib")),
+"sec_per_epoch=%.0f" % (s["t_end"] - s["t_start"]))' \
+    "$TEAM/runs/$RUN/run.json" "$ARM"
+done
+echo "W5R_SMOKE_DONE end $(date +%s)"

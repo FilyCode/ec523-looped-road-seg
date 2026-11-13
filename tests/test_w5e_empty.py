@@ -266,6 +266,9 @@ ARMS = {
     "w5s_sam": ("short_addition", {"sam"}),
     "w5s_asam": ("short_addition", {"sam"}),
     "w5s_distill": ("short_addition", {"self_distill"}),
+    # RGB detail readout (tests/test_rgb_detail.py)
+    "w5r_detail": ("short_addition", {"v2"}),
+    "w5r_detail_small": ("short_addition", {"v2"}),
     "w5f_cldice_img": ("addition", {"cldice_per_image", "epochs"}),
     "w5f_lovasz_last": ("addition", {"lovasz_last", "epochs"}),
     "w5f_cldice_lovasz": ("addition", {"cldice_per_image", "lovasz_last", "epochs"}),
