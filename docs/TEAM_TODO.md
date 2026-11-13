@@ -70,10 +70,17 @@ and its runs into its own plan section.
   loop rule D039; no empty-tile or blanking arm raised the score. Running at 30 epochs (job 8597820, `w5f_*`): per-image
   clDice, Lovasz-last, both, and the empty-tile arms negtopk03 and stay_k8; SAM / ASAM / self-distillation 10-epoch
   screen (job 8596169). Stop rule decided: epoch 33 of 60 (D040). PR #26.
-- [ ] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
+- [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
   first guess misses all road on 202 dev road tiles and the refiner does not recover them (road IoU about 0.005 in every arm).
+  **J1 done (2026-11-13, job 8606240):** reused the K0 masks already on disk from `cv5_w4_rgb_enrich_color_r{0..4}`
+  (no new GPU inference -- K0 is head-only). Fold 0 reproduces the expected 2/39 dev / 4/21 holdout / 1/107 train
+  rural-road-empty counts exactly. Pooled over all 5 folds, rural road-bearing empty-K0 share: dev 6.9% (30/436),
+  holdout 5.0% (12/242), train 2.0% (18/880) -- confirms H1's premise (dev-rural empties drop from the Train-only
+  head's 43.3%, KL-018, to single digits once the head sees other-region imagery) before any new training.
+  Script `scripts/h0_recall_by_origin.py`, artifact `$TEAM/probes/rrquiroz_h0_recall/h0_cv5_empty_by_origin.json`.
+  Next: H1 step B (train H0 on Train + Val tiles whose abutment components contain no dev tile).
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).

@@ -93,6 +93,17 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   the shard screen) -- H0 dev_A 0.4883 (+0.0237 vs the standing 0.4646); reference refiner at 3 seeds, mean
   A(4) 0.5085 vs the standing 0.4986 (+0.0099, own spread 0.0037, 3/3 seeds positive). Confirms the shard-level
   direction at both stages; still ships DINOv2 this wave (KL-125 unchanged) and still needs staff Q3/licence.
+- Tested (H1 step A / job J1, 2026-11-13, Rocio's track, `docs/H0_ENCODER_TASKS.md` §2): per-tile empty-K0
+  breakdown by tile origin (train/dev/holdout) across all 5 CV5 fold heads, reusing the `pred_k0` masks
+  already on disk from `cv5_w4_rgb_enrich_color_r{0..4}` (K0 is head-only, so no new GPU inference was
+  needed). Fold 0 reproduces the expected 2/39 dev / 4/21 holdout / 1/107 train rural-road-empty counts
+  exactly. Pooled over all 5 folds, rural road-bearing empty-K0 share: dev 6.9% (30/436), holdout 5.0%
+  (12/242), train 2.0% (18/880) -- confirms the hypothesis behind H1 (dev-rural empties drop from the
+  Train-only shipped head's 43.3%, KL-018, to single digits once the head sees other-region/Val-like
+  imagery in training) before committing to any new training. Script `scripts/h0_recall_by_origin.py`;
+  artifact `$TEAM/probes/rrquiroz_h0_recall/h0_cv5_empty_by_origin.json` (job 8606240). Next: H1 step B
+  (train H0 on Train + Val tiles whose abutment components contain no dev tile, then the D038-lesson-clean
+  refiner retrain).
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 
