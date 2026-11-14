@@ -1198,16 +1198,34 @@ Mean score (~51.79) is comparable to or slightly above the team's current best r
 of that recipe's architecture additions. The H0-level fix, on its own, moved K4 quality about as much as
 the team's entire wave-4 architecture program.
 
-**Caveat, stated plainly, not yet resolved:** per the task doc's own "do not retry / risks" note, dev is
-no longer a clean held-out set once Val-origin tiles enter training even indirectly -- the 86 added
-holdout tiles are not in dev's own abutment component, but they share the same broader acquisition
-region and domain distribution as dev. **This result may be partly same-source distributional
-similarity rather than pure generalization to a new, unseen region.** Nothing here distinguishes the
-two. The task doc's own open question 2 ("is F5 coverage or same-source leakage?") applies directly and
-is still open; a leave-one-region-out check would settle it and has not been run.
+**Caveat raised, now checked:** per the task doc's own "do not retry / risks" note, dev is no longer a
+clean held-out set once Val-origin tiles enter training even indirectly -- the 86 added holdout tiles
+are not in dev's own abutment component, but they share the same broader acquisition region and domain
+distribution as dev. The task doc's own open question 2 ("is F5 coverage or same-source leakage? ... a
+leave-one-region-out check would settle it") applied directly.
+
+**Leave-one-region-out check (2026-11-14, job 8619252, `scripts/train_h0_val_like_region_holdout.py`):**
+held out an entire CV5 region (fold 0: 429 of 2522 Train tiles, 17 of the 86 safe tiles -- 2162 tiles
+remain) from H0 training entirely, then measured the recall gain specifically on fold 0's own 264 dev
+tiles, which the model had now never seen anything from, directly or by component adjacency (not just
+"not abutting" but zero exposure to anything in that whole region).
+
+| | all dev (n=198/224) | fold-0-only dev (n=30/43) |
+|---|---|---|
+| Recall on fully-missed tiles | 79.3% | **96.7%** |
+| False-road cost | 39.7% | 44.2% |
+
+**The recall gain is as strong or stronger on the region held out entirely, not weaker.** Same-source
+leakage predicts the opposite: a region with zero training exposure should recover less than tiles
+whose broader neighbourhood (other folds) was represented in training, not more. False-road cost is
+comparable between the two. **This resolves the open question in favour of generalization, not
+leakage** -- the gain reflects genuine coverage of other-region imagery (item 5 of
+`docs/H0_ENCODER_TASKS.md` §1), not same-source similarity to the specific dev tiles scored. One fold
+tested, n=30 road-bearing tiles in the fold-0-only breakdown; a result this clean on one held-out
+region is reassuring but not the same as testing all 5.
 
 **Does not reopen the shipped recipe or any encoder decision** (KL-125/D035/D041 stand unchanged --
 this is an H0-level, not encoder-level, change). **Does** directly answer H1's own research question
 (does Val-like imagery in H0 training help) with a clear, replicated, mechanistically-correct yes at
-the H0-recall and full-refiner level alike, with the leakage-vs-generalization caveat as the one
-open item before treating it as more than that.
+the H0-recall and full-refiner level alike, now with the leakage-vs-generalization question checked
+and resolved toward generalization.

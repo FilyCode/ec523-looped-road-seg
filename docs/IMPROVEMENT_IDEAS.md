@@ -119,10 +119,13 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   vs the standing DINOv2 main run's 0.4986 (**+0.0198, 3/3 seeds, own spread 0.0036**) -- larger than the
   DINOv3-L/16 encoder swap (+0.0099, D041), with plain `refiner_v1` (no RGB readout, no enrichment).
   Mean score (~51.79) rivals the team's current best recipe `w4_rgb_enrich_color` (~51.68) despite none
-  of its architecture additions. **Caveat, unresolved:** dev may no longer be a clean generalization test
-  -- the 86 added holdout tiles share dev's broader acquisition region even though not its abutment
-  component; same-source leakage vs. true generalization is not yet distinguished (task doc's own open
-  question 2). Does not reopen any encoder decision (H0-level change, not encoder-level).
+  of its architecture additions. **Leave-one-region-out check (2026-11-14, job 8619252):** held out an
+  entire CV5 region (fold 0, 429 Train + 17 of the 86 safe tiles excluded) from H0 training entirely,
+  then measured recall specifically on that region's own 264 dev tiles. Recall there was **96.7%**
+  (vs 79.3% over all dev), false-road cost comparable (44.2% vs 39.7%) -- the gain is as strong or
+  stronger on the region with zero training exposure, the opposite of what same-source leakage predicts.
+  **Resolves the open question toward generalization, not leakage** (one fold tested, n=30). Does not
+  reopen any encoder decision (H0-level change, not encoder-level).
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 
