@@ -113,9 +113,16 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   IoU 0.127 on those recovered tiles, up from 0). Metric (c): of the 224 dev non-road tiles the production
   head correctly leaves empty, 81 (36%) now draw some false road. A real recall gain with a real but
   smaller false-positive cost, from a +3.4% training-data change. Since dev is no longer a clean Train-only
-  holdout here, the D036 K0-dev-A bar does not apply (dev_A 0.4873 is descriptive only). Not yet measured:
-  whether this recall gain survives the refiner retrain (the D038 lesson: new head's OOF first guesses for
-  training, same new head as the test-time baseline) or washes out the way D038's clDice-mix result did.
+  holdout here, the D036 K0-dev-A bar does not apply (dev_A 0.4873 is descriptive only).
+  **D038-lesson-clean refiner retrain (D042, 2026-11-13):** OOF fold heads (`val_like_fold0/1`) and a
+  bundled baseline (`scripts/train_h0_val_like_fold.py`), reference refiner at 3 seeds. A(4) mean 0.5184
+  vs the standing DINOv2 main run's 0.4986 (**+0.0198, 3/3 seeds, own spread 0.0036**) -- larger than the
+  DINOv3-L/16 encoder swap (+0.0099, D041), with plain `refiner_v1` (no RGB readout, no enrichment).
+  Mean score (~51.79) rivals the team's current best recipe `w4_rgb_enrich_color` (~51.68) despite none
+  of its architecture additions. **Caveat, unresolved:** dev may no longer be a clean generalization test
+  -- the 86 added holdout tiles share dev's broader acquisition region even though not its abutment
+  component; same-source leakage vs. true generalization is not yet distinguished (task doc's own open
+  question 2). Does not reopen any encoder decision (H0-level change, not encoder-level).
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 

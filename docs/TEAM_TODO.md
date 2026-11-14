@@ -85,9 +85,13 @@ and its runs into its own plan section.
   (the other 1349 sit in the 76 mixed dev-holdout components, KL-118); trained H0 on Train + those 86.
   Recall on the 198 fully-missed dev road tiles: 78.3% now get some road (mean IoU 0.127, up from 0).
   False-road cost: 81 of 224 correctly-empty dev tiles (36%) now draw some false road. Real gain, real
-  cost, from a +3.4% training-data change. Not yet done: the D038-lesson-clean refiner retrain (new head's
-  OOF first guesses for training, same new head as the test-time baseline) to see if the recall gain
-  survives the loop or washes out.
+  cost, from a +3.4% training-data change.
+  **D038-lesson-clean refiner retrain done (D042, 2026-11-13, jobs 8615066-68 train / 8615523-25 eval):**
+  mean A(4) 0.5184 vs standing DINOv2 main 0.4986 (**+0.0198, 3/3 seeds, own spread 0.0036**) -- bigger
+  than the DINOv3-L encoder result (+0.0099), with plain `refiner_v1` (no RGB/enrichment). Score (~51.79)
+  rivals `w4_rgb_enrich_color` (~51.68) with none of its additions. **Open caveat:** same-source leakage
+  vs. true generalization not yet distinguished (a leave-one-region-out check would settle it). Full
+  writeup: `DECISIONS.md` D042.
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).

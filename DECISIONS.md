@@ -1147,3 +1147,67 @@ same non-reopening logic applies here, now with a full-length, 3-seed-replicated
 5-epoch shard number. **This does not clear D035's switch-rule conditions (2)/(3)**: staff Q3 (DINOv3
 licence, multi-layer features) is still unasked, and the Meta "other" licence for the web weights
 still needs disclosure before any shipping decision. KL-125 is updated with this evidence, not closed.
+
+## D042 — H1 step B: Val-like imagery in H0, full D038-lesson-clean refiner retrain (2026-11-13)
+
+`docs/H0_ENCODER_TASKS.md` §2 ranked H1 (put Val-like imagery into H0 training) first among Rocio's H0
+tasks: on dev, the Train-only shipped head draws no road at all on 198/202 road-bearing tiles, and the
+refiner does not recover them (road IoU ~0.005 in every arm tried). H1 step A (job 8606240, no new
+training: reused existing CV5 fold-head K0 masks) confirmed the premise -- rural empty-K0 share drops
+from 43.3% (Train-only) to 6.9%/5.0%/2.0% (dev/holdout/train) once the head sees other-region imagery.
+Step B "count first" (job's own script, `scripts/count_val_components_without_dev.py`) found only 86
+of 557 holdout tiles sit in abutment components with no dev tile (KL-118: the other 1349 mix dev and
+holdout and must stay excluded) -- a +3.4% addition to Train's 2522 tiles, much smaller than "Val-like
+imagery" suggests.
+
+Trained H0 on Train+86 (`scripts/train_h0_val_like.py`, job 8608232): of the 198 fully-missed dev road
+tiles, 78.3% now get some road (mean IoU 0.127, up from 0); of the 224 correctly-empty dev tiles, 81
+(36%) now draw some false road -- a real recall gain, real but smaller cost.
+
+**The D038 lesson, applied this time instead of ignored:** D038 (KL-132) showed that training the
+refiner on a better fold-head's OOF first guess while still evaluating K0 against the old production
+head gives a meaningless, misleadingly negative result (train/eval y0 mismatch). This entry does it
+correctly: `scripts/train_h0_val_like_fold.py` trains OOF fold heads (`val_like_fold0/1`, id64 scheme,
+on Train+86, new tags via `ae.h0_file` -- never overwriting production `fold0`/`fold1`/`mix`, D036) and
+bundles the already-trained full head with the unchanged DINOv2 encoder into its own baseline file
+(`dinov2.save_baseline`, new path, never `ae.BASELINE_FILE`). `scripts/make_refiner_v1_val_like_config.py`
+sets `configs/refiner_v1.json`'s `fold_heads` to the new prefix (mirrors D038's own
+`make_w3_gridd4_mixh0_config.py`) -- `train_refiner.py` already reads an arbitrary `fold_heads` prefix,
+so the refiner trainer itself needed no code change. The reference refiner (unmodified architecture,
+30 epochs, 3 seeds) trained on this config and was evaluated with `--baseline` pointing at the new
+bundled file, so training and test-time y0 come from the same head this time.
+
+**Measured 2026-11-13 (jobs 8615066-68 train, 8615523-25 eval; `$TEAM/runs/refiner_v1_val_like_s1{1,2,3}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | A(4) vs main (0.4986) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4873 | 0.5221 | 0.5229 | 0.5208 | 0.5161 | 0.5131 | +0.0222 |
+| s12 | 0.4873 | 0.5209 | 0.5194 | 0.5172 | 0.5128 | 0.5082 | +0.0186 |
+| s13 | 0.4873 | 0.5186 | 0.5173 | 0.5173 | 0.5147 | 0.5122 | +0.0187 |
+| **mean** | 0.4873 | 0.5205 | 0.5199 | **0.5184** | 0.5145 | 0.5112 | **+0.0198** |
+
+Own spread (max − min of A(4)): **0.0036**, every seed's delta far exceeding it -- **positive on 3 of 3
+seeds**, same sign-consistency-plus-own-spread standard D035/D041 applied at the encoder level, now
+applied here. A(0) = 0.4873 exactly matches the H0-only measurement in all three seeds: no D038-style
+mismatch this time.
+
+**This gain (+0.0198 mean at K4) is larger than the DINOv3-L/16 encoder swap's (+0.0099, D041), and the
+architecture here is plain `refiner_v1` -- no RGB readout, no colour enrichment, no feature-grid flips.**
+Mean score (~51.79) is comparable to or slightly above the team's current best recipe
+`w4_rgb_enrich_color`'s historical dev scores (51.693/51.611/51.724, mean ~51.68), despite having none
+of that recipe's architecture additions. The H0-level fix, on its own, moved K4 quality about as much as
+the team's entire wave-4 architecture program.
+
+**Caveat, stated plainly, not yet resolved:** per the task doc's own "do not retry / risks" note, dev is
+no longer a clean held-out set once Val-origin tiles enter training even indirectly -- the 86 added
+holdout tiles are not in dev's own abutment component, but they share the same broader acquisition
+region and domain distribution as dev. **This result may be partly same-source distributional
+similarity rather than pure generalization to a new, unseen region.** Nothing here distinguishes the
+two. The task doc's own open question 2 ("is F5 coverage or same-source leakage?") applies directly and
+is still open; a leave-one-region-out check would settle it and has not been run.
+
+**Does not reopen the shipped recipe or any encoder decision** (KL-125/D035/D041 stand unchanged --
+this is an H0-level, not encoder-level, change). **Does** directly answer H1's own research question
+(does Val-like imagery in H0 training help) with a clear, replicated, mechanistically-correct yes at
+the H0-recall and full-refiner level alike, with the leakage-vs-generalization caveat as the one
+open item before treating it as more than that.
