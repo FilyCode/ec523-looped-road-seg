@@ -1,0 +1,35 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_w2h0
+#$ -l h_rt=04:00:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -pe omp 8
+#$ -l mem_per_core=8G
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root):  qsub -v VARIANT=base scripts/qsub/w2_h0.qsub
+# W2: a better first-guess head H0 (spec W2, rule pinned in D036). One variant, seeds 11/12/13, on the
+# real cached Train (~2522 tiles) + dev (~1112 tiles) feature cache -- the encoder question is closed
+# (D035), so this reads the existing DINOv2 cache, no on-the-fly encoding.
+# D036 measures VARIANT=base FIRST: its own 3-seed spread is the noise threshold every other variant has
+# to beat, so run it before mix, bighead, gridflip or oversample and read its spread out of the summary.
+# Full Train+dev features in host RAM as fp16 is about 22-26 GB (768 ch, 64x64 grid, ~3634 tiles total)
+# plus labels (~3.6 GB uint8) -- hence 8 cores x 8G. Idempotent: an existing result is skipped.
+set -euo pipefail
+: "${VARIANT:?set VARIANT=base|mix|bighead|gridflip|oversample with qsub -v VARIANT=...}"
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-09_rrquiroz_w2_h0
+mkdir -p "$OUT"
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname) variant=$VARIANT"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
+for seed in 11 12 13; do
+  dest="$OUT/w2_${VARIANT}_s${seed}.json"
+  if [ -s "$dest" ]; then echo "--- $VARIANT s$seed: exists, skipping"; continue; fi
+  echo "--- $VARIANT s$seed"
+  $PY scripts/train_h0_w2.py --variant "$VARIANT" --seed "$seed" --out "$dest"
+done
+echo "=== finished: $(date -Is)"

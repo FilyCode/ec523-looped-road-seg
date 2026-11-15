@@ -72,11 +72,60 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
 - Planned for the final training (owner 2026-11-06; was an idea 2026-11-02): hard-example replay: a quarter of each batch drawn from the tiles with the highest training loss in the previous epoch, aimed at rural tiles with an empty first guess (the 30 worst dev tiles are all rural, A_K4 = 0; KL-018). Risks: tiles with missing labels get replayed too; overfitting to a few tiles. Shuffling is already on (DataLoader shuffle per epoch); replay of the model's own states is already in the recipe (progress, y0_noise).
 
 **E. First guess H0 and encoder**
-- Tested: clDice-mix H0: K0 0.4798 vs 0.4646.
-- Planned (T7, W2): H0 with d4 augmentation, clDice mix, slightly bigger head, optional FroFA feature jitter,
-  after the region folds.
-- Tested (T8, Rocio, 2026-11-08, D035): encoder A/B on a ~900-tile shard, 3 seeds: DINOv2 last layer 0.4517,
-  last-4-layers 0.4558 (+0.0041, under the bar), DINOv3-B/16 @1024 0.4438 (worse on 3/3 seeds). No switch.
+- Tested (T7, W2, D036, 2026-11-09, Rocio's track): H0 with d4 grid-flip augmentation, clDice mix, a bigger
+  head (3 conv, 256 ch), and KL-018 band-weighted oversampling, each against a freshly 3-seeded baseline
+  (0.4666 mean, 0.0112 spread, bar 0.4778; closes KL-003/anomaly A6 for H0). clDice-mix **passes**
+  (0.4800 mean, spread 0.0005, +0.0133, 3/3 seeds) -- the one-seed 0.4798 number was not a fluke. Bigger
+  head (+0.0019), grid-flip (+0.0037, positive on 3/3 seeds but inside base's own noise) and oversampling
+  (−0.0007, flat) all miss the bar. Optional FroFA feature jitter not run. **Reference refiner on the
+  clDice-mix H0, 3 seeds (D038, 2026-11-10): worse, not removable** (50.851 mean vs the w3_gridd4 pool's
+  51.272, -0.4212, confidently negative, all 3 seeds) -- a K0 win on its own first guess does not survive
+  into the full loop here, and the drop is larger than P3's "washes out" pattern predicts. Suspected cause
+  (KL-132, unconfirmed): eval's K0 baseline is fixed at quality 0.4646 for every run, but the mix fold
+  heads that built training's y0 score oof_A ~0.58 -- the refiner trained against a better first guess
+  than it is ever given at test, a mismatch this run did not control for. clDice-mix H0 does not ship as
+  is; whether it would help with a matched eval-time head is open (KL-132).
+- Tested (T8, W3, D035, 2026-11-08/09, Rocio's track): encoder A/B on a ~900-tile shard. DINOv2 last-4-layers
+  +0.0041 (fails, 2/3 seeds) and DINOv3-B/16 at 1024 px −0.0079 (fails, 0/3 seeds) both miss the bar; the
+  optional DINOv3-L/16 at 1024 px (web weights) +0.0163 **passes**, 3/3 seeds. This wave ships DINOv2 anyway
+  (KL-125: logistics, not merit). Staff Q3 (DINOv3 licence, multi-layer features) is live for DINOv3-L.
+- Tested (T8, D041, 2026-11-12, Rocio's track): full-length re-run of the DINOv3-L/16 result above (not just
+  the shard screen) -- H0 dev_A 0.4883 (+0.0237 vs the standing 0.4646); reference refiner at 3 seeds, mean
+  A(4) 0.5085 vs the standing 0.4986 (+0.0099, own spread 0.0037, 3/3 seeds positive). Confirms the shard-level
+  direction at both stages; still ships DINOv2 this wave (KL-125 unchanged) and still needs staff Q3/licence.
+- Tested (H1 step A / job J1, 2026-11-13, Rocio's track, `docs/H0_ENCODER_TASKS.md` §2): per-tile empty-K0
+  breakdown by tile origin (train/dev/holdout) across all 5 CV5 fold heads, reusing the `pred_k0` masks
+  already on disk from `cv5_w4_rgb_enrich_color_r{0..4}` (K0 is head-only, so no new GPU inference was
+  needed). Fold 0 reproduces the expected 2/39 dev / 4/21 holdout / 1/107 train rural-road-empty counts
+  exactly. Pooled over all 5 folds, rural road-bearing empty-K0 share: dev 6.9% (30/436), holdout 5.0%
+  (12/242), train 2.0% (18/880) -- confirms the hypothesis behind H1 (dev-rural empties drop from the
+  Train-only shipped head's 43.3%, KL-018, to single digits once the head sees other-region/Val-like
+  imagery in training) before committing to any new training. Script `scripts/h0_recall_by_origin.py`;
+  artifact `$TEAM/probes/rrquiroz_h0_recall/h0_cv5_empty_by_origin.json` (job 8606240). Next: H1 step B
+  (train H0 on Train + Val tiles whose abutment components contain no dev tile, then the D038-lesson-clean
+  refiner retrain).
+- Tested (H1 step B "count first" + H0 train, 2026-11-13, Rocio's track, `docs/H0_ENCODER_TASKS.md` §2):
+  only 86 of 557 holdout tiles are in abutment components with no dev tile (`scripts/
+  count_val_components_without_dev.py`; the other 1349 of 1669 Val tiles sit in the 76 mixed dev-holdout
+  components, KL-118, and must stay out of training). Trained H0 on Train + those 86 tiles (+3.4%,
+  `scripts/train_h0_val_like.py`, job 8608232, not saved as `ae.BASELINE_FILE`, D036). Metric (a): of the
+  198 dev road tiles the production head misses entirely, **78.3% now get some road predicted** (mean road
+  IoU 0.127 on those recovered tiles, up from 0). Metric (c): of the 224 dev non-road tiles the production
+  head correctly leaves empty, 81 (36%) now draw some false road. A real recall gain with a real but
+  smaller false-positive cost, from a +3.4% training-data change. Since dev is no longer a clean Train-only
+  holdout here, the D036 K0-dev-A bar does not apply (dev_A 0.4873 is descriptive only).
+  **D038-lesson-clean refiner retrain (D042, 2026-11-13):** OOF fold heads (`val_like_fold0/1`) and a
+  bundled baseline (`scripts/train_h0_val_like_fold.py`), reference refiner at 3 seeds. A(4) mean 0.5184
+  vs the standing DINOv2 main run's 0.4986 (**+0.0198, 3/3 seeds, own spread 0.0036**) -- larger than the
+  DINOv3-L/16 encoder swap (+0.0099, D041), with plain `refiner_v1` (no RGB readout, no enrichment).
+  Mean score (~51.79) rivals the team's current best recipe `w4_rgb_enrich_color` (~51.68) despite none
+  of its architecture additions. **Leave-one-region-out check (2026-11-14, job 8619252):** held out an
+  entire CV5 region (fold 0, 429 Train + 17 of the 86 safe tiles excluded) from H0 training entirely,
+  then measured recall specifically on that region's own 264 dev tiles. Recall there was **96.7%**
+  (vs 79.3% over all dev), false-road cost comparable (44.2% vs 39.7%) -- the gain is as strong or
+  stronger on the region with zero training exposure, the opposite of what same-source leakage predicts.
+  **Resolves the open question toward generalization, not leakage** (one fold tested, n=30). Does not
+  reopen any encoder decision (H0-level change, not encoder-level).
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 

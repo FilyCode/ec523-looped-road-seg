@@ -9,8 +9,11 @@ from PIL import Image
 from predict import predict_tensor  # staff
 from safetensors.torch import save_file
 from submission.refiner import LoopRefiner
+from submission.v2 import RGBFeatures, V2Refiner
 
 from scripts import step_diagnostics as sd  # noqa: E402  (tests/conftest.py puts REPO on sys.path)
+
+_SMALL_V2 = {"d": 48, "depth": 1, "heads": 6, "window": 8, "n_global": 4}
 
 N = 32
 
@@ -447,3 +450,87 @@ def test_gt_injection_run_plumbing(dev_world):
     assert set(res["A_uninjected"]) == {"1", "2", "4"}
     with pytest.raises(ValueError, match="holdout"):
         sd.run_gt_injection(run, manifest.with_name("holdout.json"), [1], [1.0], [1], None, "cpu")
+
+
+# ---- KL-136: rgb_readout wasn't wired into perturb/trainfit/gt_injection's feature loaders -------
+
+def test_rgb_wrap_loader_is_identity_when_rgb_readout_is_off(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "run.json").write_text(json.dumps({"config": {"variant": "looped"}}))
+    sentinel = lambda p, d: "sentinel"  # noqa: E731
+    assert sd._rgb_wrap_loader(run, sentinel) is sentinel
+
+
+def test_rgb_wrap_loader_wraps_in_rgbfeatures_when_rgb_readout_is_on(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "run.json").write_text(json.dumps({"config": {"variant": "v2", "v2": {"rgb_readout": True}}}))
+    wrapped = sd._rgb_wrap_loader(run, lambda p, d: DemoBaseline().eval())
+    out = wrapped(tmp_path / "unused", "cpu")
+    assert isinstance(out, RGBFeatures)
+    assert out.feature_channels == DemoBaseline().eval().feature_channels
+
+
+def test_gt_injection_succeeds_on_an_rgb_readout_run(tmp_path):
+    """Regression: gt_injection used to crash on any v2.rgb_readout run with a channel-count mismatch
+    (model.initialize expects RGBFeatures-wrapped features), because its loader -- like run_perturb's and
+    run_trainfit's dev-split loader -- never applied the same wrap scripts/run_eval.py does."""
+    lab = _band_label()
+    _save(tmp_path / "img.png", np.zeros((N, N, 3), np.uint8))
+    _save(tmp_path / "lab.png", lab)
+    rows = [{"id": "rural/1", "domain": "rural", "condition": "ordinary", "image": "img.png",
+             "label": "lab.png"}]
+    (tmp_path / "dev.json").write_text(json.dumps(rows))
+    run = tmp_path / "run"
+    run.mkdir()
+    torch.manual_seed(0)
+    model = V2Refiner(DemoBaseline().eval().feature_channels, **_SMALL_V2, rgb_readout=True).eval()
+    save_file({k: v.contiguous() for k, v in model.state_dict().items()},
+              str(run / "refiner_ema.safetensors"))
+    (run / "run.json").write_text(json.dumps(
+        {"config": {"variant": "v2", "model": _SMALL_V2, "v2": {"rgb_readout": True}}}))
+    res = sd.run_gt_injection(run, tmp_path / "dev.json", [1], [1.0], [1, 4], None, "cpu",
+                              baseline_file=tmp_path / "unused", loader=lambda p, d: DemoBaseline().eval())
+    assert set(res["A_uninjected"]) == {"1", "4"}
+
+
+def test_trainfit_train_split_concatenates_rgb_for_an_rgb_readout_run(tmp_path):
+    """Regression (KL-136, train-split half): oof_y0 (H0's fold heads) must see the plain 768-ish encoder
+    features -- rgb_readout is a refiner-only option (roadseg/v2.py) -- but the refiner's own step must see
+    the RGB-concatenated tensor, same contract as the dev-split fix, different code path: cached Train
+    features have no raw-image re-encoding step for _rgb_wrap_loader to wrap, so TileSet.rgb supplies the
+    raw tile instead and run_trainfit concatenates it itself before (and only before) the refiner call."""
+    from roadseg import data, train
+
+    lab = _band_label()
+
+    class FakeRGBTileSet:
+        def __init__(self, tiles, *a, **k):
+            self._tiles = tiles
+            self.rgb = False
+
+        def __getitem__(self, i):
+            f = torch.zeros(5, 2, 2)
+            fold = data.fold_of(self._tiles[i])
+            if self.rgb:
+                return f, torch.from_numpy(lab), fold, torch.rand(3, 32, 32)
+            return f, torch.from_numpy(lab), fold
+
+    torch.manual_seed(0)
+    model = V2Refiner(5, **_SMALL_V2, rgb_readout=True).eval()
+    run = tmp_path / "run"
+    run.mkdir()
+    save_file({k: v.contiguous() for k, v in model.state_dict().items()},
+              str(run / "refiner_ema.safetensors"))
+    (run / "run.json").write_text(json.dumps(
+        {"config": {"variant": "v2", "model": _SMALL_V2, "v2": {"rgb_readout": True}}}))
+    img = tmp_path / "unused.png"
+    tiles = [data.Tile("train", "rural", "0.png", img, img, "", ""),
+             data.Tile("train", "urban", "64.png", img, img, "", "")]
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(train, "TileSet", FakeRGBTileSet)
+        res = sd.run_trainfit(run, "train", None, [1], "cpu", tiles=tiles, key="k",
+                              fold_heads=_fake_heads())
+    assert set(res["A"]["overall"]) == {"0", "1"}

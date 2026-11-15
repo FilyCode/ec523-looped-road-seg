@@ -138,6 +138,39 @@ def test_gate_update_rule():
     assert torch.allclose(z1, z + g * (c - z), atol=1e-6)
 
 
+def test_delta_gate_update_rule():
+    torch.manual_seed(0)
+    m = build_v2(C, {}, {"delta_gate": True}).eval()
+    assert torch.all(m.edit_gate.bias == 5) and torch.all(m.edit_gate.weight == 0)
+    f, y0 = _inputs()
+    with torch.no_grad():
+        z = m.initialize(f, y0)
+        _, y1 = m.step(f, z, y0)
+        yt = m.ytok(m.unshuffle(torch.tanh(y0 / 4)).flatten(2).transpose(1, 2))
+        x = z + torch.nn.functional.pad(m._context(f) + yt, (0, 0, 0, 4))
+        c = m.core(x, 16, (4, 4))
+        delta = m._decode(c[:, :16], 4, 4)
+        gate = torch.sigmoid(m.shuffle(m.edit_gate(c[:, :16]).transpose(1, 2).reshape(c.shape[0], -1, 4, 4)))
+        expected = y0 + 4 * torch.tanh(gate * delta / 4)
+    assert torch.allclose(y1, expected, atol=1e-6)
+
+
+def test_delta_gate_near_identity_at_init():
+    """Weight 0 / bias 5 (sigmoid ~ 0.993): an untrained model is close to the ungated update, not
+    suppressed to ~0 by an unlucky gate init (ReZero-style gates default the other way for a reason)."""
+    torch.manual_seed(0)
+    base = V2Refiner(C).eval()
+    _liven(base)
+    m = build_v2(C, {}, {"delta_gate": True}).eval()
+    missing, unexpected = m.load_state_dict(base.state_dict(), strict=False)
+    assert missing and not unexpected
+    f, y0 = _inputs()
+    with torch.no_grad():
+        for (_, ya), (_, yb) in zip(_run(m, f, y0, 3), _run(base, f, y0, 3), strict=True):
+            assert torch.allclose(ya, yb, atol=5e-2)
+            assert not torch.equal(ya, yb)  # liveness: the gate still does something, just not much
+
+
 IDENTITY_CASES = [{"smooth": True}, {"local": "dw7"}, {"local": "strip"}, {"placebo_param": True}]
 
 

@@ -21,8 +21,8 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from roadseg import active_encoder as ae  # noqa: E402
 from roadseg import cache, data, paths, signals  # noqa: E402
+from roadseg.encoder_select import active_encoder as ae  # noqa: E402
 from roadseg.train import AUG_VARIANTS  # noqa: E402
 
 

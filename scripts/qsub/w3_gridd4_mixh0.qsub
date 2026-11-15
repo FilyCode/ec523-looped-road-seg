@@ -1,0 +1,64 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_mixh0ref
+#$ -l h_rt=08:00:00
+#$ -pe omp 3
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# D038: one reference refiner (w3_gridd4 recipe, configs/w3_gridd4_mixh0.json) trained on the clDice-mix
+# fold heads instead of today's bce fold0/fold1 -- same train/eval steps as scripts/qsub/screen_run.qsub's
+# eval_ckpt, but without screen.py's manifest machinery (this arm is not in scripts/screen.py's registry,
+# D038: no edit to that shared file). Idempotent per seed: a run.json with metrics, or an existing
+# report.json, is skipped. The active_encoder.BASELINE_FILE default is unchanged -- only training's y0
+# source differs (scripts/train_h0_mixfold.py's mix_fold0/mix_fold1), not eval's K0 baseline.
+# usage (from the repo root): qsub scripts/qsub/w3_gridd4_mixh0.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+CFG=configs/w3_gridd4_mixh0.json
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "MIXH0REF_FAIL tracked files modified in $(pwd); run from a clean pinned worktree" >&2; exit 2
+fi
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) host=$(hostname)"
+
+echo "--- mix fold heads (scripts/train_h0_mixfold.py)"
+$PY scripts/train_h0_mixfold.py
+
+for seed in 11 12 13; do
+  RUN="v2s_w3_gridd4_mixh0_s${seed}"
+  RUN_DIR="$TEAM/runs/$RUN"
+  echo "--- $RUN"
+  HAS_METRICS=$($PY -c "
+import json, pathlib
+p = pathlib.Path('$RUN_DIR/run.json')
+print('yes' if p.exists() and 'metrics' in json.loads(p.read_text()) else 'no')
+" 2>/dev/null || echo no)
+  if [ "$HAS_METRICS" = yes ]; then
+    echo "train: skip ($RUN_DIR/run.json has metrics)"
+  elif [ -f "$RUN_DIR/resume.pt" ]; then
+    echo "train: resume"
+    $PY scripts/train_refiner.py --config "$CFG" --name "$RUN" --seed "$seed" --resume
+  else
+    echo "train: fresh"
+    $PY scripts/train_refiner.py --config "$CFG" --name "$RUN" --seed "$seed"
+  fi
+  [ -s "$RUN_DIR/refiner_ema.safetensors" ] || { echo "MIXH0REF_FAIL $RUN: no refiner_ema.safetensors" >&2; exit 3; }
+
+  if [ -s "$RUN_DIR/eval_dev/report.json" ]; then
+    echo "eval: skip ($RUN_DIR/eval_dev/report.json exists)"
+  else
+    $PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" \
+      --manifest splits/manifests/dev.json --out "$RUN_DIR/eval_dev" --device cuda \
+      --ks 0,1,2,4,8 --stress-ks 4 --variant v2 --train-run "$RUN_DIR/run.json" --keep-probs ""
+  fi
+  [ -s "$RUN_DIR/eval_dev/report.json" ] || { echo "MIXH0REF_FAIL $RUN: no eval_dev/report.json" >&2; exit 4; }
+  SCORE=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$RUN_DIR/eval_dev/report.json")
+  echo "MIXH0REF_DONE seed=$seed run=$RUN score=$SCORE"
+done
+echo "=== finished: $(date -Is)"

@@ -1,0 +1,23 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_h0_val_like_fold
+#$ -l h_rt=02:00:00
+#$ -pe omp 3
+#$ -l mem_per_core=8G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# H1 step B, D038-lesson-clean prerequisites: OOF fold heads + bundled baseline, then the refiner config.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/h0_val_like_rrquiroz
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+$PY scripts/train_h0_val_like_fold.py \
+  --full-head "$OUT/head_val_like.safetensors" \
+  --out-baseline "$OUT/baseline_val_like.safetensors"
+$PY scripts/make_refiner_v1_val_like_config.py --out configs/refiner_v1_val_like.json

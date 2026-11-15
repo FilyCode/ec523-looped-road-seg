@@ -61,7 +61,8 @@ def parse_term(text):
     return (1 if text[0] == "+" else -1), Path(d), int(k)
 
 
-def contrast(terms, manifest, metric="quality", n_boot=2000, seed=7, name=None, allow_mixed_ablation=False):
+def contrast(terms, manifest, metric="quality", n_boot=2000, seed=7, name=None, allow_mixed_ablation=False,
+             pairs_file=None):
     """terms: list of (sign, eval_dir, k). Returns the output dict (see module docstring)."""
     if metric not in METRICS:
         raise ValueError(f"metric {metric!r} not in {METRICS}")
@@ -97,7 +98,13 @@ def contrast(terms, manifest, metric="quality", n_boot=2000, seed=7, name=None, 
             return None
         return float(sum(s * v for s, v in zip(signs, vals, strict=True)))
 
-    r = bootstrap_stat(counts, stat, n_boot, seed, idx=draw_indices(n, n_boot, seed))
+    blocks = None
+    if pairs_file:   # KL-004/KL-080: resample whole abutment components, not tiles
+        blocks = pb.blocks_of([r_["id"] for r_ in rows], pb.load_pairs(pairs_file))
+        idx = pb.block_draw_indices(blocks, n_boot, seed)
+    else:
+        idx = draw_indices(n, n_boot, seed)
+    r = bootstrap_stat(counts, stat, n_boot, seed, idx=idx)
     ci = None if r["lo"] is None else [r["lo"], r["hi"]]
     significant = None if ci is None else bool(ci[0] > 0 or ci[1] < 0)
     return {**git_state(), "name": name, "metric": metric,
@@ -107,7 +114,11 @@ def contrast(terms, manifest, metric="quality", n_boot=2000, seed=7, name=None, 
                       for i, ((s, d, k), ab) in enumerate(zip(terms, ablations, strict=True))],
             "point": r["point"], "mean": r["mean"], "ci95": ci, "significant": significant,
             "n_undefined": r["n_undefined"], "n_tiles": n, "n_boot": n_boot, "seed": seed,
-            "manifest": str(manifest), "limitation": LIMITATION}
+            "resample_unit": "abutment_component" if blocks else "tile",
+            "pairs_file": str(pairs_file) if pairs_file else None,
+            "n_blocks": len(blocks) if blocks else None,
+            "manifest": str(manifest),
+            "limitation": pb.BLOCK_LIMITATION if blocks else LIMITATION}
 
 
 def main(argv=None):
@@ -121,6 +132,8 @@ def main(argv=None):
     p.add_argument("--n-boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--allow-mixed-ablation", action="store_true")
+    p.add_argument("--blocks", type=Path, default=None,
+                   help="abutment pairs JSON: resample whole components, not tiles (KL-004/KL-080)")
     argv = list(sys.argv[1:] if argv is None else argv)
     # argparse reads a value starting with '-' (a -DIR:K term) as a flag; bind it as --term=VALUE
     bound, it = [], iter(argv)
@@ -128,14 +141,16 @@ def main(argv=None):
         bound.append(f"--term={next(it, '')}" if t == "--term" else t)
     argv = bound
     a = p.parse_args(argv)
-    res = contrast(a.term, a.manifest, a.metric, a.n_boot, a.seed, a.name, a.allow_mixed_ablation)
+    res = contrast(a.term, a.manifest, a.metric, a.n_boot, a.seed, a.name, a.allow_mixed_ablation,
+                   a.blocks)
     write_json(a.out, res)
     ci = res["ci95"]
     pt = "None" if res["point"] is None else "%.4f" % res["point"]
     undef = f"CI95 undefined ({res['n_undefined']} undefined draws)"
     ci_txt = "CI95 [%.4f, %.4f]" % tuple(ci) if ci else undef
-    print(f"{a.name or 'contrast'} [{a.metric}] point {pt}", ci_txt)
-    print("note:", LIMITATION)
+    unit = res["resample_unit"] + (f" ({res['n_blocks']} blocks)" if res["n_blocks"] else "")
+    print(f"{a.name or 'contrast'} [{a.metric}] point {pt}", ci_txt, f" resample unit: {unit}")
+    print("note:", res["limitation"])
     return res
 
 

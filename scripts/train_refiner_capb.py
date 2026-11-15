@@ -24,8 +24,11 @@ def main():
     p.add_argument("--max-steps", type=int, default=0)
     p.add_argument("--overfit", type=int, default=0)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--seed", type=int, default=None, help="override the config seed (KL-003: 11,12,13)")
     a = p.parse_args()
     cfg = json.loads(Path(a.config).read_text())
+    if a.seed is not None:
+        cfg = {**cfg, "seed": a.seed}  # before the staff-seed check; reaches TileSet, fit and run.json
     paths.assert_not_staff_seed(cfg["seed"])
     if a.overfit:
         cfg = {**cfg, "stress_fraction": 0.0}

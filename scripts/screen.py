@@ -30,7 +30,7 @@ Subcommands:
                                              s11 score >= mean(base s11-s13 score) - margin(); a missing
                                              report (or a null score) is the state `missing`, never
                                              promoted or dropped
-  list-arms [--wave 1|2|3|4] [--exclude a,b]     print the arm names of a wave (default 1), space-separated
+  list-arms [--wave 1|2|3|4|5] [--exclude a,b]   print the arm names of a wave (default 1), space-separated
   smoke-prep --out DIR [--arms a,b]          write <arm>_probe.json (p_k6 = 1, largest progress draw) and the
                                              4-tile dev manifest smoke_dev4.json
   smoke-check RUN_DIR PROBE_DIR ARM          print SMOKE_OK / SMOKE_FAIL <arm> with peak CUDA GiB
@@ -41,7 +41,9 @@ docs/history/plans/2026-10-28-wave2-loo.md): WAVE2 = kitchen with one change eac
 by name (--arms, or list-arms --wave 2) and are never in a default (all-arms) selection. Wave 3 (plan
 docs/history/plans/2026-10-28-wave3.md, D021): WAVE3 = W3_REF's overrides with one change each (--wave 3;
 promote --wave 3 thresholds on W3_REF); the reference arm itself is made with its own wave. Wave 4: WAVE4 =
-W4_REF (w3_gridd4) with one change each (--wave 4), plus two placebos for the pooled controls.
+W4_REF (w3_gridd4) with one change each (--wave 4), plus two placebos for the pooled controls. W-loop
+("wave 5", Rocio's own track, D037): WAVE5 = W5_REF (w4_rgb) with one change each (--wave 5), 10-epoch short
+screen only so far; promote() does not support wave 5 (D026 verdicts have always been read by hand).
 """
 import argparse
 import copy
@@ -378,6 +380,43 @@ def build_wave4(ref):
 
 
 WAVE4, KINDS4 = build_wave4(W4_REF)
+# W-loop (Rocio's own track, D037): does an extra loop step improve quality at all (A4-A1 CIs include 0 on
+# every main seed, docs/RESULTS_TABLES.md §5b)? W5_REF is the reference recipe (D031), not W4_REF: wave 4's
+# w4s_* short controls predate the RGB base, so a 10-epoch RGB-base control is new here.
+W5_REF = "w4_rgb"
+
+
+def build_wave5(ref):
+    """(arms, kinds) of W-loop for reference arm `ref` (a wave-4 arm): each arm is that recipe with one
+    change, 10-epoch short screen (D026 rule) against the new RGB-base short controls below."""
+    one = lambda change: _merge(WAVE4[ref], change)  # noqa: E731
+    short = lambda change: one({**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
+    arms = {
+        "w5s_ref": ("short_control", short({})),
+        "w5s_placebo_draw": ("short_control", short({"placebo_draw": True})),
+        "w5s_placebo_param": ("short_control", short({"v2": {"placebo_param": True}})),
+        # #2: per-pixel sigmoid gate on the bounded logit update (roadseg/v2.py V2Options.delta_gate);
+        # zero-init weight / +5 bias, so it starts within 1% of the ungated update
+        # (test_delta_gate_near_identity_at_init). Targets the P3 perfect-y0 decay to ~0.70 by K4.
+        "w5s_deltagate": ("short_addition", short({"v2": {"delta_gate": True}})),
+        # #4: equal-weighted random K in {1..8} (roadseg/train.py pick_weights; config key already existed).
+        # Near-duplicate of the dropped "randk" arm (kmax 6, on the pre-RGB, pre-gridd4 base; failed hard at
+        # s11 alone, -0.555, docs/SCREEN_RESULTS.md) -- rerun here on today's base, 3 seeds, framed against
+        # that prior result, not as if it were untested. GPU note: K=8 draws roughly double the K=4 unrolled
+        # activation memory on top of the RGB readout's own ~30 GiB (KL-116); probe_config/smoke_check before
+        # a full submission, grad_accum=2 if the smoke OOMs.
+        # grad_accum 2: the worst-case K=8 draw measured 39.3 GiB peak at grad_accum 1 (smoke 8541124),
+        # over the 32 GiB training target; same gradient, lower peak memory (w3_big's precedent)
+        "w5s_randk8": ("short_addition", short({"random_k": {"kmax": 8}, "p_k6": 0.0, "grad_accum": 2})),
+        # #5: clDice (loss_weights[2]) zeroed for steps before index 2 of 4 (roadseg/train.py
+        # cldice_from_step, new). Distinct from the already-tested, failed global-weight sweeps (cldice03,
+        # w3_cldice07, nocldice): those changed clDice's weight at every step including the first; this
+        # changes which steps get it at all.
+        "w5s_cldice2": ("short_addition", short({"cldice_from_step": 2})),
+    }
+    return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
+
+
 # Wave 5 empty tiles (owner 2026-11-11; investigator findings w5p-empty-tiles): tiles without GT road must
 # stay empty across the loop. Reference = the current recipe w4_rgb_enrich_color (a wave-4 arm), so every arm
 # is WAVE4[W5E_REF] (rgb_readout, colour enrichment with d4 False, grid flips d4) plus one change, at
@@ -478,9 +517,10 @@ def build_wave5e(ref):
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
 
+WAVE5, KINDS5 = build_wave5(W5_REF)
 WAVE5E, KINDS5E = build_wave5e(W5E_REF)
-ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4, **WAVE5E}
-ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4, **KINDS5E}
+ALL_ARMS = {**ARMS, **WAVE2, **WAVE3, **WAVE4, **WAVE5, **WAVE5E}
+ALL_KINDS = {**KINDS, **KINDS2, **KINDS3, **KINDS4, **KINDS5, **KINDS5E}
 # T10 cross-validation (plan 2026-11-02-wave4, owner 2026-11-04): each candidate is trained once per scored
 # fold (cv_round k: every labelled tile outside fold k, seed CV_SEED in every round), scored on fold k with
 # the baseline encoder + head x{k}; round "final" trains on all labelled tiles and is never evaluated here.
@@ -721,8 +761,15 @@ def promote(runs, arms=None, seed=11, wave=1):
 
 
 def probe_config(arm):
-    """I7 peak-memory probe: the arm config with p_k6 = 1 and, with progress, the largest draw [0, m]."""
+    """I7 peak-memory probe: the arm config with p_k6 = 1 and, with progress, the largest draw [0, m].
+    With random_k, p_k6 has no effect (pick_weights returns before reading it), so the worst case is forced
+    instead: random_k is dropped and step_weights becomes kmax equal weights, the same unroll length as the
+    largest possible draw."""
     cfg = make_config(arm)
+    if cfg.get("random_k") is not None:
+        kmax = int(cfg["random_k"]["kmax"])
+        cfg = {k: v for k, v in cfg.items() if k != "random_k"}
+        cfg["step_weights"] = cfg["step_weights_k6"] = [1.0 / kmax] * kmax
     cfg["p_k6"] = 1.0
     if cfg.get("progress") is not None:
         cfg["progress"] = {**cfg["progress"], "force": [0, int(cfg["progress"].get("m", 6))]}
@@ -928,7 +975,7 @@ def _list(text):
 
 def _wave_arms(wave):
     """The arm names of a wave (None = the default wave-1 selection)."""
-    return {1: None, 2: list(WAVE2), 3: list(WAVE3), 4: list(WAVE4)}[wave]
+    return {1: None, 2: list(WAVE2), 3: list(WAVE3), 4: list(WAVE4), 5: list(WAVE5)}[wave]
 
 
 def _arms_arg(text):
@@ -944,13 +991,13 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("make-configs")
     c.add_argument("--out", type=Path, default=SCREEN / "cfg")
-    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4, 5), default=1)
     c.add_argument("--arms", type=_arms_arg, default=None, help="these arms instead of --wave's")
     c = sub.add_parser("manifest")
     c.add_argument("--seeds", required=True)
     c.add_argument("--tag", required=True)
     c.add_argument("--arms", type=_arms_arg, default=None)
-    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4, 5), default=1)
     c.add_argument("--exclude", default="")
     c.add_argument("--cfg", type=Path, default=SCREEN / "cfg")
     c.add_argument("--out-dir", type=Path, default=SCREEN)
@@ -981,7 +1028,7 @@ def main(argv=None):
     c.add_argument("--wave", type=int, choices=(1, 3), default=1)
     c.add_argument("--names", action="store_true", help="print only the promoted arms, comma-separated")
     c = sub.add_parser("list-arms")
-    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4), default=1)
+    c.add_argument("--wave", type=int, choices=(1, 2, 3, 4, 5), default=1)
     c.add_argument("--arms", type=_arms_arg, default=None)
     c.add_argument("--exclude", default="")
     c = sub.add_parser("smoke-prep")
