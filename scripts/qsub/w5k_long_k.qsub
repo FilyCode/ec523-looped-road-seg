@@ -1,0 +1,23 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N w5k_long_k
+#$ -l h_rt=04:00:00
+#$ -pe omp 6
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Evaluate one v2 checkpoint at K = 0..16 on the dev manifest (scripts/eval_long_k.py; staff predict.py stops at K 8).
+# usage: qsub -v RUN=<run dir with eval_dev/report.json, variant v2>[,KS=0:1:2:...:16][,OUT=<new dir>] scripts/qsub/w5k_long_k.qsub
+# Writes <RUN>/eval_dev_longk/report.json (A, IoU, clDice, BIoU, holes <= 16 px per K); aborts with no output if A at
+# K 0,1,2,4,8 differs from <RUN>/eval_dev/report.json by more than 1e-6.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${RUN:?set RUN}"
+EXTRA=()
+[ -n "${KS:-}" ] && EXTRA+=(--ks "$(echo "$KS" | tr : ,)")
+[ -n "${OUT:-}" ] && EXTRA+=(--out "$OUT")
+$PY scripts/eval_long_k.py --run "$RUN" --device cuda --workers 5 ${EXTRA[@]+"${EXTRA[@]}"}

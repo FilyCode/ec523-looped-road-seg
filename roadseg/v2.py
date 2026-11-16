@@ -18,6 +18,11 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
 - local: "none" | "dw7" | "strip": pre-attention depthwise mixing of grid tokens, zero-init output.
 - axial: one block (`axial_block`) uses row then column attention over full grid lines instead of windows.
 - cap: y <- y + cap * tanh(delta / cap).
+- damp: gamma in (0, 1], default 1.0 = off. y <- y + gamma^t * cap * tanh(delta / cap), t = steps taken (the
+  step counter of `LoopState`; a non-default damp makes z a LoopState, like step_count, and needs no
+  step_count embedding). Steps t >= T together move a logit by at most cap * gamma^T / (1 - gamma), so
+  extra steps (K > 4) stop adding pinhole lattice; the same factor shrinks the late correcting power.
+  gamma^t multiplies the whole bounded update (outside the tanh), not delta inside it.
 - placebo_param: one unused zero parameter; draws one random number first, so the init stream shifts.
 - rgb_readout: the full-res RGB guides the logit update (`RGBGuide`, cli/submission/v2.py); features must be
   `with_rgb(f, rgb)` (encoder C + 3 stride^2 channels) and z becomes a `LoopState` (tokens, guide, t).
@@ -68,6 +73,7 @@ class V2Options:
     rgb_readout: bool = False
     step_count: bool = False
     rgb_detail: dict | None = None
+    damp: float = 1.0
 
     def __post_init__(self):
         for k, allowed in _CHOICES.items():
@@ -83,6 +89,11 @@ class V2Options:
         if isinstance(self.cap, bool) or not isinstance(self.cap, (int, float)) or not self.cap > 0:
             raise ValueError(f"V2Options.cap must be a positive number, got {self.cap!r}")
         object.__setattr__(self, "cap", float(self.cap))
+        if (isinstance(self.damp, bool) or not isinstance(self.damp, (int, float))
+                or not 0 < self.damp <= 1):
+            raise ValueError(f"V2Options.damp (step-size ratio gamma per step) must be a number in (0, 1], "
+                             f"got {self.damp!r}")
+        object.__setattr__(self, "damp", float(self.damp))
         if self.rgb_detail is not None:
             detail_spec(self.rgb_detail)
             if not self.rgb_readout:
@@ -99,6 +110,14 @@ class V2Options:
     @property
     def block_default(self):
         return self.ffn == "mlp" and self.local == "none" and not self.axial
+
+
+def bounded_update(previous_logits, delta, cap, damp, t):
+    """y_prev + damp^t * cap * tanh(delta / cap); damp == 1 is exactly y_prev + cap * tanh(delta / cap)."""
+    step = cap * torch.tanh(delta / cap)
+    if damp != 1.0:
+        step = step * damp ** t
+    return previous_logits + step
 
 
 class V2Block(_SubmissionBlock):
@@ -230,6 +249,11 @@ class V2Refiner(LoopExtras, LoopRefiner):
             self.smooth = zero_conv(opts.smooth_k)
         self._init_extras(feature_channels, opts.rgb_readout, opts.step_count, opts.rgb_detail)
 
+    @property
+    def structured(self):
+        """z is a LoopState (it carries t) with rgb_readout, step_count or a damped step size."""
+        return super().structured or self.opts.damp != 1.0
+
     def _decode(self, c, h, w):
         if isinstance(self.readout, nn.Linear):
             return self.shuffle(self.readout(c).transpose(1, 2).reshape(c.shape[0], -1, h, w))
@@ -264,8 +288,7 @@ class V2Refiner(LoopExtras, LoopRefiner):
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
         delta = self._rgb_update(delta, guide, c[:, :n], (h, w))
-        cap = self.opts.cap
-        y = previous_logits + cap * torch.tanh(delta / cap)
+        y = bounded_update(previous_logits, delta, self.opts.cap, self.opts.damp, t)
         return self._close(z, guide, t), y
 
 
