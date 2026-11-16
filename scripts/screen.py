@@ -412,6 +412,14 @@ W5S_DISTILL = {"lam": 0.5, "steps": [1, 2], "tau": 1.0}
 # term is gated by the update delta and the core output c (cli/submission/v2.py RGBDetail).
 W5R_DETAIL = {"width": 16, "res": 2, "dilations": [2, 4, 8]}
 W5R_DETAIL_SMALL = {**W5R_DETAIL, "width": 8}
+# wave 5k loop shaping (owner 2026-11-16, after the professor asked that quality rise with K; findings
+# looped-k-curve-investigator items 1-2; the w5e controls; roadseg/train.py progress_loss window, unroll_loss
+# late_fixed_point). Long progress: depth n + k up to 16 (n detached, k <= 4 with gradient, loss on the last
+# step), alpha kept at the recipe's 0.5. Late fixed point: after n ~ U{0..11} detached steps the GT is fed as
+# the answer and lam * the probability change of one more step is penalised (losses.settle_loss); effective
+# weight lam * (1 - alpha) = 0.5 under the recipe's progress term.
+W5K_PROG16 = {"m": 16, "window": 4}
+W5K_LATE_FP = {"lam": 1.0, "nmax": 11}
 
 
 def build_wave5e(ref):
@@ -476,6 +484,19 @@ def build_wave5e(ref):
         "w5r_detail": ("short_addition", short({"v2": {"rgb_detail": W5R_DETAIL}})),
         # size variant: half the guide width (8 channels), same field
         "w5r_detail_small": ("short_addition", short({"v2": {"rgb_detail": W5R_DETAIL_SMALL}})),
+        # Loop arms (D039, both bars: they change how the steps are trained, so A4-A1 per seed is judged too;
+        # the K-curve to K=16 is the point, judged on A8-A4 and beyond): progress supervises depths up to 16
+        # through a 4-step window instead of up to 6 (w5k_prog16); a late-state GT-fed step must leave the
+        # answer unchanged (w5k_latefp); both (w5k_prog16_latefp)
+        "w5k_prog16": ("short_addition", short({"progress": W5K_PROG16})),
+        "w5k_latefp": ("short_addition", short({"late_fixed_point": W5K_LATE_FP})),
+        "w5k_prog16_latefp": ("short_addition", short({"progress": W5K_PROG16,
+                                                       "late_fixed_point": W5K_LATE_FP})),
+        # Loop arms (D039, both bars; they change every step's update, so A4-A1 per seed is judged too):
+        # damped step size y <- y + 0.9^t * 4 tanh(delta / 4) (roadseg/v2.py damp; z becomes a LoopState),
+        # and the RAFT-style convex upsampling readout on the current recipe (findings item 5, KL-094 lattice)
+        "w5k_damp": ("short_addition", short({"v2": {"damp": 0.9}})),
+        "w5k_convex": ("short_addition", short({"v2": {"readout": "convex"}})),
         # Full-length (the recipe's 30 epochs) confirmation runs, owner 2026-11-12, compared with the existing
         # 30-epoch reference runs v2s_w4_rgb_enrich_color_s1{1,2,3}. Loop arms (D039, both bars): the two that
         # passed the short screen and their combination
@@ -736,11 +757,13 @@ def promote(runs, arms=None, seed=11, wave=1):
 
 
 def probe_config(arm):
-    """I7 peak-memory probe: the arm config with p_k6 = 1 and, with progress, the largest draw [0, m]."""
+    """I7 peak-memory probe: the arm config with p_k6 = 1 and, with progress, the largest draw [0, m] (with a
+    progress window, [0, min(m, window)]: at most `window` steps carry gradient)."""
     cfg = make_config(arm)
     cfg["p_k6"] = 1.0
     if cfg.get("progress") is not None:
-        cfg["progress"] = {**cfg["progress"], "force": [0, int(cfg["progress"].get("m", 6))]}
+        m, win = int(cfg["progress"].get("m", 6)), cfg["progress"].get("window")
+        cfg["progress"] = {**cfg["progress"], "force": [0, m if win is None else min(m, int(win))]}
     train.check_signals(cfg)
     return cfg
 

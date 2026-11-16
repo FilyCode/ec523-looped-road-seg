@@ -142,3 +142,13 @@ def stay_put_loss(y, y0, gt, valid, floor=-4.0):
     v = (valid & empty).float()
     rise = F.relu(y.float() - torch.clamp(y0.detach().float(), min=floor))
     return ((rise * v).flatten(1).sum(1) / v.flatten(1).sum(1).clamp(min=1)).sum() / y.shape[0]
+
+
+def settle_loss(y, y_in, valid):
+    """Change of the answer one step makes, in probability: mean over valid pixels of
+    (sigmoid(y) - sigmoid(y_in))^2, y_in detached. Zero iff the step leaves every valid pixel's probability
+    unchanged; at most 1 per pixel. A move from a confident answer towards the other side costs nearly its
+    full square (logit 4 -> -4: 0.93), more confidence on the same side nearly nothing (4 -> 8: 3e-4)."""
+    v = valid.float()
+    d = torch.sigmoid(y.float()) - torch.sigmoid(y_in.detach().float())
+    return (d * d * v).sum() / v.sum().clamp(min=1)
