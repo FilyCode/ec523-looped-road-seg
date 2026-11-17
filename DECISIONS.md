@@ -1229,3 +1229,50 @@ this is an H0-level, not encoder-level, change). **Does** directly answer H1's o
 (does Val-like imagery in H0 training help) with a clear, replicated, mechanistically-correct yes at
 the H0-recall and full-refiner level alike, now with the leakage-vs-generalization question checked
 and resolved toward generalization.
+
+## D043 — H2: colour-jitter H0 augmentation, negative on the D036 bar (2026-11-14)
+
+`docs/H0_ENCODER_TASKS.md` H2 (rank 2): test the same suspected dev-rural colour-cast cause H1 (D042)
+partly fixed, but without touching any Val label -- shift Train images toward Val's measured blue-red
+statistic, re-encode, train H0 on originals + the shifted copy. Independently re-measured the cited
+external statistic first (`scripts/measure_bluered_shift.py`, job 8672942: Train-rural-road mean
+blue-red 0.0106, dev 0.0436, dev share above 0.04 is 49.5% -- reproduces the external report almost
+exactly), then calibrated the shift delta (0.03) against the measured gap rather than the external
+report's unexplained "+0.17" figure. `roadseg/enrich.py:blue_red_shift` + `COLOUR_VARIANTS`,
+`scripts/build_cache.py --variant aug_bluered` (Train-only, isolated cache key, same guarantee
+`AUG_VARIANTS` already gives), `scripts/train_h0_colour.py` (3 seeds, D036-compliant: never writes
+`ae.BASELINE_FILE`/`ae.h0_file("fold0"/"fold1"/"mix")`).
+
+Unlike H1 step B, this head is genuinely Train-only (no real Val pixels, only a synthetic colour-shifted
+copy of Train's own images), so the D036 bar (K0 dev A mean over 3 seeds > 0.4778) directly applies and
+dev stays a clean held-out set throughout -- the comparison to H1 is apples-to-apples on method, not
+just outcome.
+
+**Measured 2026-11-14 (job 8687469, prediction `experiments/H2_colour_jitter_h0.md` registered first,
+D009):**
+
+| | dev_A_mean | dev_A_mean_rural | recall on 198 missed | false-road cost (/224) |
+|---|---:|---:|---:|---:|
+| H2 (this entry) | 0.4666 | 0.3647 | 22.6% | 34.0 (15.2%) |
+| H1 (D042, for comparison) | n/a (not Train-only) | n/a | 78.3% | 81 (36%) |
+
+**Does not clear the D036 bar** (0.4666 vs 0.4778). A real but modest recall gain (22.6%, vs H1's
+78.3%) at a modest false-road cost (15.2%, vs H1's 36%) -- direction and rough magnitude matched the
+registered prediction (which predicted a smaller, more uncertain effect than H1, and did not expect the
+bar to clear). Two secondary numbers missed their predicted ranges on the pessimistic side (rural
+dev_A 0.3647 just under the predicted [0.37, 0.41]; false-road cost 34 tiles above the predicted
+[10, 25]) -- the recall-to-cost trade here (roughly 1.5:1) is less favourable than H1's (roughly 2.2:1).
+
+**Why this result is informative despite not clearing the bar:** it isolates how much of H1's gain the
+colour statistic alone explains. H1 added real Val-origin tiles (texture, content, acquisition
+conditions, and colour, all at once) and got a 78.3% recall gain that survived a full refiner retrain
+with region-held-out validation (+0.0198 mean A(4), D042). H2 isolates just the colour statistic and
+recovers only 22.6% -- confirming colour is a real but minor contributor, consistent with H1's own
+step-A finding that "the Train-like colour tercile still misses 20.5% of road, about 10x the Train OOF
+rate" even with real tiles present. Most of H1's gain is not explained by colour alone.
+
+**Not pursuing further:** a second, larger-delta colour copy (the task doc's "1 to 2 copies") given the
+wave-4 "extra copies per tile gave no gain for the refiner" precedent and this result's already-weak
+showing -- a stronger shift risks moving further from Train's real distribution without a correspondingly
+larger gain. **Does not reopen** the shipped recipe or any encoder decision (H0-level, Train-only
+change, no Val labels touched).

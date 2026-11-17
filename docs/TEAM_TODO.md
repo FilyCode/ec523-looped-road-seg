@@ -95,6 +95,10 @@ and its runs into its own plan section.
   comparable -- the gain holds as strong or stronger with zero training exposure to the region, the
   opposite of what leakage predicts. **Resolved toward generalization, not leakage.** Full writeup:
   `DECISIONS.md` D042.
+  **H2 colour-jitter H0 done (D043, 2026-11-14, job 8687469):** Train-only colour-shifted copy (not real
+  Val tiles), so the D036 bar applies -- dev_A_mean 0.4666, does **not** clear 0.4778. Recall 22.6% / 
+  false-road cost 15.2% (vs H1's 78.3% / 36%): a real but much smaller effect, confirming colour alone
+  explains only a minor part of H1's gain. Not pursuing further. Full writeup: `DECISIONS.md` D043.
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).
