@@ -510,6 +510,9 @@ def build_wave5e(ref):
         # Not a loop arm by construction, but it passed both D039 bars in the short screen (owner 2026-11-13):
         # ASAM at full length; about 1.9x step time
         "w5f_asam": ("addition", full({"sam": W5S_ASAM})),
+        # Loop arm (D039): the long progress loss passed the short screen (professor 2026-11-16: quality must
+        # rise with K); full-length confirmation
+        "w5f_prog16": ("addition", full({"progress": W5K_PROG16})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

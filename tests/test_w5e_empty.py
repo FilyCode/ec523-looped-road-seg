@@ -281,6 +281,7 @@ ARMS = {
     "w5f_negtopk03": ("addition", {"neg_topk", "epochs"}),
     "w5f_stay_k8": ("addition", {"stay_w", "random_k", "p_k6", "grad_accum", "epochs"}),
     "w5f_asam": ("addition", {"sam", "epochs"}),
+    "w5f_prog16": ("addition", {"progress", "epochs"}),
 }
 
 
