@@ -24,6 +24,7 @@ from roadseg.losses import (
     distill_loss,
     masked_bce,
     neg_topk_loss,
+    settle_loss,
     stay_put_loss,
     step_loss,
     targets,
@@ -68,6 +69,8 @@ CONFIG_KEYS = frozenset({
     # wave 5 SAM / self-distillation (each absent = the behaviour before, bit for bit)
     "sam",  # {"rho", optional "adaptive"}: sharpness-aware step in fit (sam_backward; ASAM when adaptive)
     "self_distill",  # {"lam", optional "steps", "tau"}: lam * distill_loss(y_i, y_last) for 1-based steps i
+    # wave 5k loop shaping (absent = the behaviour before, bit for bit; progress "window" is a sub-key)
+    "late_fixed_point",  # {"lam", "nmax"}: lam * settle_loss of one GT-fed step after n <= nmax detached ones
 })
 # Feature-cache variant -> signals.dihedral id (image transformed before encoding; labels the same way).
 AUG_VARIANTS = {"aug_hflip": 1, "aug_vflip": 2, "aug_rot90": 3, "aug_rot180": 4, "aug_rot270": 5}
@@ -85,7 +88,7 @@ def _kwargs_of(fn):
 SIGNAL_SUBKEYS = {
     "y0_noise": _kwargs_of(signals.corrupt_y0), "answer_subset": _kwargs_of(signals.answer_subset) - {"gt"},
     "feat_mask": _kwargs_of(signals.mask_tokens), "random_k": frozenset({"kmax"}),
-    "progress": frozenset({"m", "alpha", "force"}), "grid_flip": frozenset({"p", "group"}),
+    "progress": frozenset({"m", "alpha", "force", "window"}), "grid_flip": frozenset({"p", "group"}),
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
     "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
@@ -93,12 +96,14 @@ SIGNAL_SUBKEYS = {
     "empty_sampler": frozenset({"share"}),
     "blank": frozenset({"mode", "p", "types", "cell"}),
     "sam": frozenset({"rho", "adaptive"}), "self_distill": frozenset({"lam", "steps", "tau"}),
+    "late_fixed_point": frozenset({"lam", "nmax"}),
 }
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
                     "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
-                    "blank": {"mode", "p", "types", "cell"}, "sam": {"rho"}, "self_distill": {"lam"}}
+                    "blank": {"mode", "p", "types", "cell"}, "sam": {"rho"}, "self_distill": {"lam"},
+                    "late_fixed_point": {"lam", "nmax"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
 # on the fly: always refused. grid_flip is refused unless enrich d4 is False or "mirrors" (enrich then applies
 # no d4 rotation, and grid_flip acts on the encoded features inside forward_backward).
@@ -157,6 +162,18 @@ def check_signals(config):
                 or any(isinstance(s, bool) or not isinstance(s, int) or s < 1 for s in steps)):
             raise ValueError(f"config self_distill needs lam >= 0, tau > 0 and steps a non-empty list of "
                              f"1-based step numbers (ints >= 1), got {sd!r}")
+    win = (config.get("progress") or {}).get("window")
+    if win is not None and (isinstance(win, bool) or not isinstance(win, int) or win < 1):
+        raise ValueError(f"config progress window (most steps with gradient per progress draw) must be an "
+                         f"int >= 1 or absent, got {win!r}")
+    lfp = config.get("late_fixed_point")
+    if lfp is not None:
+        if isinstance(lfp["lam"], bool) or not isinstance(lfp["lam"], (int, float)) or not lfp["lam"] >= 0:
+            raise ValueError(f"config late_fixed_point lam (weight of the settle loss) must be a number "
+                             f">= 0, got {lfp['lam']!r}")
+        if isinstance(lfp["nmax"], bool) or not isinstance(lfp["nmax"], int) or lfp["nmax"] < 0:
+            raise ValueError(f"config late_fixed_point nmax (most detached steps before the GT-fed step) "
+                             f"must be an int >= 0, got {lfp['nmax']!r}")
     if not config.get("stay_w", 0) >= 0:
         raise ValueError(f"config stay_w (stay-put anchor weight) must be >= 0, got {config['stay_w']!r}")
     if not isinstance(config.get("cldice_per_image", False), bool):
@@ -176,7 +193,10 @@ def check_signals(config):
     if config.get("flip_cache") is not None and config.get("rot_cache") is not None:
         raise ValueError("config flip_cache and rot_cache are mutually exclusive: TileSet draws one cached "
                          "variant per sample from a single probability")
-    structured = [k for k in ("rgb_readout", "step_count") if (config.get("v2") or {}).get(k)]
+    v2o = config.get("v2") or {}
+    structured = [k for k in ("rgb_readout", "step_count") if v2o.get(k)]
+    if v2o.get("damp", 1.0) != 1.0:  # damp 1.0 is off; any other value makes z a LoopState (roadseg/v2.py)
+        structured.append("damp")
     if structured and config.get("state_noise") is not None:
         raise ValueError(f"config v2 {structured} cannot be combined with state_noise: it noises z as a "
                          "token tensor, these options make z a LoopState")
@@ -458,6 +478,13 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     times w_i (part "self_distill"); scaled by 1 - alpha under progress; not in L_prog or the fixed-point
     step.
 
+    Late fixed point (wave 5k): config["late_fixed_point"] = {"lam", "nmax"} draws n ~ U{0..nmax} from sig_gen
+    (after the unroll's draws), runs n steps from initialize(f, y0) without gradient (fed as the unroll is,
+    by `feedback`; no state_noise), then one step with gradient from that state fed the ground truth
+    g = 4 * (2 * gt - 1) as the answer, and adds lam * losses.settle_loss(y_out, g, valid) (part
+    "late_fixed_point"): zero when the step leaves the correct answer unchanged. Not times any w_i; scaled
+    by 1 - alpha under progress, like fixed_point_w (which is the same probe at n = 0 with step_loss to GT).
+
     With progress on, total = (1 - alpha) * L_unroll + alpha * L_prog, where L_unroll includes the edge,
     skel-recall and fixed-point terms (so they are scaled by 1 - alpha) and L_prog is step_loss only
     (no edge / skel-recall term; controller ruling, Task 3 fix round 1). fit does not use this combined
@@ -468,9 +495,10 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     detach_y, subset = bool(cfg.get("detach_y", False)), cfg.get("answer_subset")
     prog = cfg.get("progress")
     noise, resid = cfg.get("state_noise"), cfg.get("resid_focus")
-    if (subset is not None or prog is not None or noise is not None) and sig_gen is None:
-        raise ValueError("answer_subset / progress / state_noise draw from sig_gen; unroll_loss got "
-                         "sig_gen=None")
+    late = cfg.get("late_fixed_point")
+    if (subset is not None or prog is not None or noise is not None or late is not None) and sig_gen is None:
+        raise ValueError("answer_subset / progress / state_noise / late_fixed_point draw from sig_gen; "
+                         "unroll_loss got sig_gen=None")
     if prog is not None:  # unroll terms go to a local dict, scaled by (1 - alpha) at the end
         outer, parts = parts, ({} if parts is not None else None)
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
@@ -549,10 +577,21 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         fp = fp_w * step_loss(y_fp, gt, valid, iters, loss_w, **cl_kw)
         _add(parts, "fixed_point", fp)
         total = total + fp
+    if late is not None:
+        n = int(torch.randint(0, int(late["nmax"]) + 1, (1,), generator=sig_gen))
+        with torch.set_grad_enabled(torch.is_grad_enabled() and n == 0):  # n = 0: initialize keeps its graph
+            state_n, y_n = model.initialize(f, y0), y0
+            for _ in range(n):
+                state_n, y_n = model.step(f, state_n, y0 if feedback == "initial" else y_n)
+        g = 4 * (2 * gt - 1)
+        _, y_late = model.step(f, state_n, g)
+        lf = float(late["lam"]) * settle_loss(y_late, g, valid)
+        _add(parts, "late_fixed_point", lf)
+        total = total + lf
     if prog is not None:
         alpha = float(prog.get("alpha", 0.5))
         lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback,
-                           prog.get("force"), noise, **cl_kw)
+                           prog.get("force"), noise, window=prog.get("window"), **cl_kw)
         _merge(outer, parts, 1 - alpha)
         _add(outer, "progress", alpha * lp)
         total = (1 - alpha) * total + alpha * lp
@@ -571,21 +610,25 @@ def _add(parts, name, value):
 
 
 def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None,
-                  state_noise=None, cldice_per_image=False, label_smoothing=0.0):
+                  state_noise=None, cldice_per_image=False, label_smoothing=0.0, window=None):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
-    from initialize, then k ~ U{1..m-n} steps with gradient; step_loss on the last step only.
-    force = [n, k] skips the draw (smoke runs force the largest graph, [0, m]). state_noise = {"p", "sigma"}
-    noises the initial state from `gen` (after the n, k draws). cldice_per_image, label_smoothing: step_loss's
-    options."""
+    from initialize, then k ~ U{1..min(m - n, window)} steps with gradient; step_loss on the last step only.
+    window None (config progress without "window") = no cap, the draw before the window option; a window >= m
+    makes the same draws. With a window, m can be large (long progress, wave 5k: m 16, window 4) while the
+    graph holds at most `window` steps: truncated backprop through the last steps of a depth up to m.
+    force = [n, k] skips the draw (smoke runs force the largest graph, [0, min(m, window)]). state_noise =
+    {"p", "sigma"} noises the initial state from `gen` (after the n, k draws). cldice_per_image,
+    label_smoothing: step_loss's options."""
+    cap = m if window is None else min(m, int(window))
     if force is not None:
         if (not isinstance(force, (list, tuple)) or len(force) != 2
-                or not (0 <= int(force[0]) < m and 1 <= int(force[1]) <= m - int(force[0]))):
-            raise ValueError(f"progress force must be [n, k] with 0 <= n < m={m}, 1 <= k <= m - n; "
-                             f"got {force!r}")
+                or not (0 <= int(force[0]) < m and 1 <= int(force[1]) <= min(m - int(force[0]), cap))):
+            raise ValueError(f"progress force must be [n, k] with 0 <= n < m={m}, 1 <= k <= m - n and "
+                             f"k <= window={window}; got {force!r}")
         n, k = int(force[0]), int(force[1])
     else:
         n = int(torch.randint(0, m, (1,), generator=gen))
-        k = int(torch.randint(1, m - n + 1, (1,), generator=gen))
+        k = int(torch.randint(1, min(m - n, cap) + 1, (1,), generator=gen))
     with torch.set_grad_enabled(torch.is_grad_enabled() and n == 0):
         state, y = model.initialize(f, y0), y0
         if state_noise is not None:
@@ -673,7 +716,7 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
             lp = progress_loss(model, f[sl], y0[sl], gt[sl], valid[sl], iters, loss_w, int(prog.get("m", 6)),
                                sig_gen, feedback, prog.get("force"), config.get("state_noise"),
                                bool(config.get("cldice_per_image", False)),
-                               float(config.get("label_smoothing", 0.0))) * (alpha / ga)
+                               float(config.get("label_smoothing", 0.0)), prog.get("window")) * (alpha / ga)
             lp.backward()
             _add(parts, "progress", lp)
             total = total + lp.detach()
