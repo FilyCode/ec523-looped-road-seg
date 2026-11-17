@@ -69,7 +69,7 @@ and its runs into its own plan section.
 - [x] **Philipp (12-13 Nov):** wave-5 screens. At 30 epochs vs the reference (51.676, 3 seeds): per-image clDice
   -0.30 and Lovasz-last -0.32 (loop gain up, score down), both together -0.25 (loop gain about 1.5x); stay-put with K up
   to 8 +0.13 (every seed better, not confirmed); hard-pixel penalty -0.03; ASAM +0.07 (1.9x training cost, no loop
-  gain). RGB detail module -1.24 at 10 epochs (KL-136). Stop rule: epoch 33 of 60 (D040).
+  gain). RGB detail module -1.24 at 10 epochs (KL-138). Stop rule: epoch 33 of 60 (D040).
 - [ ] **Philipp (16-17 Nov), professor's request "quality should rise with K":** K 0-16 curves with
   `scripts/eval_long_k.py` (report guard: A at K 0/1/2/4/8 must match eval_dev). Current recipe peaks at K3-4 (0.521)
   and falls to 0.494 at K16 while pinholes grow. Loop-shaping screen (10 epochs): the long progress loss (up to 16
@@ -78,10 +78,35 @@ and its runs into its own plan section.
   (51.854; seeds -0.16 / +0.32 / +0.37), loop gain +0.0032 over the reference, K8-K4 -0.0001 vs -0.0078.
   Owner 17 Nov: adopt it, and check on the final schedule (60 epochs, stop 33) alone and with stay-put (jobs 8711057,
   8711058). Sources: `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
-- [ ] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
+- [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
   first guess misses all road on 202 dev road tiles and the refiner does not recover them (road IoU about 0.005 in every arm).
+  **J1 done (2026-11-13, job 8606240):** reused the K0 masks already on disk from `cv5_w4_rgb_enrich_color_r{0..4}`
+  (no new GPU inference -- K0 is head-only). Fold 0 reproduces the expected 2/39 dev / 4/21 holdout / 1/107 train
+  rural-road-empty counts exactly. Pooled over all 5 folds, rural road-bearing empty-K0 share: dev 6.9% (30/436),
+  holdout 5.0% (12/242), train 2.0% (18/880) -- confirms H1's premise (dev-rural empties drop from the Train-only
+  head's 43.3%, KL-018, to single digits once the head sees other-region imagery) before any new training.
+  Script `scripts/h0_recall_by_origin.py`, artifact `$TEAM/probes/rrquiroz_h0_recall/h0_cv5_empty_by_origin.json`.
+  **H1 step B done through the H0 train (2026-11-13, jobs via `scripts/count_val_components_without_dev.py`
+  and `scripts/train_h0_val_like.py`, job 8608232):** only 86 of 557 holdout tiles are dev-component-free
+  (the other 1349 sit in the 76 mixed dev-holdout components, KL-118); trained H0 on Train + those 86.
+  Recall on the 198 fully-missed dev road tiles: 78.3% now get some road (mean IoU 0.127, up from 0).
+  False-road cost: 81 of 224 correctly-empty dev tiles (36%) now draw some false road. Real gain, real
+  cost, from a +3.4% training-data change.
+  **D038-lesson-clean refiner retrain done (D042, 2026-11-13, jobs 8615066-68 train / 8615523-25 eval):**
+  mean A(4) 0.5184 vs standing DINOv2 main 0.4986 (**+0.0198, 3/3 seeds, own spread 0.0036**) -- bigger
+  than the DINOv3-L encoder result (+0.0099), with plain `refiner_v1` (no RGB/enrichment). Score (~51.79)
+  rivals `w4_rgb_enrich_color` (~51.68) with none of its additions.
+  **Leave-one-region-out check done (2026-11-14, job 8619252):** held out CV5 fold 0 entirely from H0
+  training; recall on that region's own dev tiles was 96.7% (vs 79.3% over all dev), false-road cost
+  comparable -- the gain holds as strong or stronger with zero training exposure to the region, the
+  opposite of what leakage predicts. **Resolved toward generalization, not leakage.** Full writeup:
+  `DECISIONS.md` D042.
+  **H2 colour-jitter H0 done (D043, 2026-11-14, job 8687469):** Train-only colour-shifted copy (not real
+  Val tiles), so the D036 bar applies -- dev_A_mean 0.4666, does **not** clear 0.4778. Recall 22.6% / 
+  false-road cost 15.2% (vs H1's 78.3% / 36%): a real but much smaller effect, confirming colour alone
+  explains only a minor part of H1's gain. Not pursuing further. Full writeup: `DECISIONS.md` D043.
 - [ ] **Rocio (owner decision 13 Nov): all-data first-guess head for the final model (KL-135).** The shipped H0 is
   Train-only (`baseline_h0_v1`) and no script trains one on all labelled tiles. Build an all-data H0 (same head), check it
   against the Train-only head on held-out folds, and ship the refiner with the head it is tested with (D038 lesson).
@@ -105,7 +130,7 @@ and its runs into its own plan section.
 - [ ] Spatial-block bootstrap on the surviving contrasts (KL-004; Rocio's cluster bootstrap, PR #23).
 - [ ] Clean env rebuild and re-freeze (`DECISIONS.md` D005; owner and date open, `PROJECT_STATE.md` O4).
 
-## 3. Final package (before Dec 14), carried from the archived hypotheses plan
+## 6. Final package (before Dec 14), carried from the archived hypotheses plan
 
 - [ ] Fresh offline run of the exact staff command with the same weights at all K.
 - [ ] Run manifest linking every reported number to seed, checkpoint and job; parameter table; method diagram.
@@ -114,3 +139,4 @@ and its runs into its own plan section.
 - [ ] Final model: recipe and stop rule from wave 5, trained on all labelled data (arm pattern
   `w4_rgb_enrich_color_e60s33`, `scripts/qsub/train_refiner.qsub`), one holdout comparison vs the midway model (D003/D034).
 - [ ] Rocio decides on `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
+- [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`.

@@ -1,0 +1,22 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_h0_recall
+#$ -l h_rt=00:30:00
+#$ -pe omp 1
+#$ -l mem_per_core=8G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# H1 step A (docs/H0_ENCODER_TASKS.md §2, job J1): CPU-only, reads pred_k0 masks already on disk from an
+# existing CV refiner run -- no GPU inference needed (K0 depends only on the frozen encoder + fold head).
+set -euo pipefail
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/probes/rrquiroz_h0_recall
+mkdir -p "$OUT"
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+$PY scripts/h0_recall_by_origin.py \
+  --cv-dir-template "$TEAM/runs/cv5_w4_rgb_enrich_color_r{k}" \
+  --out "$OUT/h0_cv5_empty_by_origin.json"

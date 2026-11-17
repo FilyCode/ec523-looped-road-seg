@@ -36,6 +36,7 @@ CONFIG_KEYS = frozenset({
     # v1
     "seed", "ema_decay", "lr", "weight_decay", "batch_size", "epochs", "warmup_steps", "grad_clip",
     "cldice_iters", "loss_weights", "step_weights", "step_weights_k6", "p_k6", "feedback", "stress_fraction",
+    "cldice_from_step",  # int, absent/0 = v1 (clDice weighted at every step); clDice zeroed for step i < this
     # v2 screen training signals (each defaults to v1 behaviour)
     "y0_noise", "answer_subset", "detach_y", "random_k", "progress", "fixed_point_w", "edge_w",
     "skel_recall_w", "grid_flip", "feat_mask", "placebo_draw", "grad_accum",
@@ -183,6 +184,9 @@ def check_signals(config):
                          f"[0, 1] or absent, got {pwr!r}")
     if (config.get("aux") or {}).get("dir_w", 0) < 0:
         raise ValueError(f"config aux dir_w must be >= 0, got {config['aux']['dir_w']!r}")
+    cfs = config.get("cldice_from_step", 0)
+    if isinstance(cfs, bool) or not isinstance(cfs, int) or cfs < 0:
+        raise ValueError(f"config cldice_from_step must be a non-negative int, got {cfs!r}")
     group = (config.get("grid_flip") or {}).get("group", "flip")
     if group not in GRID_GROUPS:
         raise ValueError(f"config grid_flip group must be one of {sorted(GRID_GROUPS)}, got {group!r}")
@@ -445,6 +449,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     state and w_t * aux_loss is added (part "aux"), like the edge term (so it is scaled by 1 - alpha
     under progress; not in L_prog or the fixed-point step).
 
+    config["cldice_from_step"] = n (int, default 0): step i's clDice weight (loss_w[2]) is zeroed for i < n,
+    so early steps are scored on BCE + Lovasz only and clDice rewards connectivity only from step n on
+    (targets the P3 decay: today clDice penalises a later step's imperfect topology the same as a first
+    guess's, which never rewards a step specifically for improving connectivity over the step before it).
+
     Empty-tile terms (wave 5), each at every weighted step i times w_i, like the edge term (so scaled by
     1 - alpha under progress; not in L_prog or the fixed-point step): config["neg_topk"] = {"lam", optional
     "frac" (default 0.001)} adds lam * losses.neg_topk_loss(y_i) (part "neg_topk"); config["stay_w"] adds
@@ -456,9 +465,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     L_prog and in the fixed-point step (not in the resid_focus / aux BCE). config["lovasz_last"] = True sets
     the Lovasz weight to 0 on every weighted step but the last one (the last index with a nonzero weight: K-1
     of a K-step weights list, also under random_k and the K=6 draw); L_prog and the fixed-point step are one
-    last step each and keep the full loss. config["logit_ceiling"] = {"lam", "c"} adds lam *
-    losses.ceiling_loss(y_i, c) at every weighted step but the last, times w_i like the edge term (part
-    "ceiling"; scaled by 1 - alpha under progress; not in L_prog or the fixed-point step).
+    last step each and keep the full loss. `cldice_from_step` and `lovasz_last` compose: the former zeroes
+    loss_w[2] for i < n, the latter then additionally zeroes loss_w[1] for every step but the last.
+    config["logit_ceiling"] = {"lam", "c"} adds lam * losses.ceiling_loss(y_i, c) at every weighted step but
+    the last, times w_i like the edge term (part "ceiling"; scaled by 1 - alpha under progress; not in
+    L_prog or the fixed-point step).
 
     Self-distillation (wave 5): config["self_distill"] = {"lam", optional "steps" (1-based, default [1, 2]),
     "tau" (default 1)} adds lam * losses.distill_loss(y_i, y_last, tau) for each listed step i before the last
@@ -491,6 +502,7 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     if prog is not None:  # unroll terms go to a local dict, scaled by (1 - alpha) at the end
         outer, parts = parts, ({} if parts is not None else None)
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
+    cldice_from = int(cfg.get("cldice_from_step", 0))
     aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
     neg, stay_w = cfg.get("neg_topk"), float(cfg.get("stay_w", 0))
     cl_kw = {"cldice_per_image": True} if cfg.get("cldice_per_image", False) else {}
@@ -519,7 +531,9 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         if students and i == last:
             y_last = y
         if w:
-            lw = (loss_w[0], 0.0, loss_w[2]) if lovasz_last and i != last else loss_w
+            lw = loss_w if i >= cldice_from else (loss_w[0], loss_w[1], 0.0)
+            if lovasz_last and i != last:
+                lw = (lw[0], 0.0, lw[2])
             term = step_loss(y, gt, valid, iters, lw, **cl_kw)
             _add(parts, "step", w * term)
             if edge_w:

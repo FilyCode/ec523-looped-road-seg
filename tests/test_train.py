@@ -275,9 +275,10 @@ V1 = {"seed": 11, "step_weights": [0.2, 0.2, 0.1, 0.5], "step_weights_k6": [0.2,
 # Every new key at a value that switches it on (p = 1 where the arm uses 0.5, so a single batch shows it).
 ON = {"y0_noise": {"p": 1.0}, "answer_subset": {"pmax": 1.0}, "detach_y": True, "random_k": {"kmax": 6},
       "progress": {"m": 6, "alpha": 0.5}, "fixed_point_w": 0.2, "edge_w": 10.0, "skel_recall_w": 0.5,
-      "grid_flip": {"p": 1.0}, "feat_mask": {"p": 1.0}, "placebo_draw": True, "grad_accum": 2}
+      "grid_flip": {"p": 1.0}, "feat_mask": {"p": 1.0}, "placebo_draw": True, "grad_accum": 2,
+      "cldice_from_step": 1}
 DEFAULTS = {"detach_y": False, "fixed_point_w": 0, "edge_w": 0, "skel_recall_w": 0, "placebo_draw": False,
-            "grad_accum": 1}
+            "grad_accum": 1, "cldice_from_step": 0}
 
 
 def v1_config():
@@ -464,6 +465,37 @@ def test_edge_w_changes_loss_and_logs_share(tmp_path):
 def test_skel_recall_w_changes_loss():
     base, got = _changes("skel_recall_w")
     assert got[0] > base[0]
+
+
+def test_cldice_from_step_changes_loss():
+    base, got = _changes("cldice_from_step")
+    assert got[0] != base[0]
+
+
+def test_cldice_from_step_zeroes_early_steps():
+    """clDice (loss_w[2]) is zeroed for step i < cldice_from_step; unaffected from that step on."""
+    from roadseg.losses import step_loss, targets
+    torch.manual_seed(0)
+    f, lab, _ = batch()
+    model = build_refiner(8).train()
+    model.readout.weight.data.normal_(0, 0.05)
+    gt, valid = targets(lab)
+    y0 = torch.randn(2, 1, 64, 64)
+    weights, loss_w = [0.25, 0.25, 0.25, 0.25], (1.0, 1.0, 0.5)
+    with torch.no_grad():
+        state, y, want = model.initialize(f, y0), y0, 0.0
+        for i, w in enumerate(weights):
+            state, y = model.step(f, state, y)
+            lw = loss_w if i >= 2 else (loss_w[0], loss_w[1], 0.0)
+            want = want + w * step_loss(y, gt, valid, 3, lw)
+        got = train.unroll_loss(model, f, y0, gt, valid, weights, 3, loss_w, config={"cldice_from_step": 2})
+    assert torch.allclose(got, want)
+
+
+@pytest.mark.parametrize("bad", [-1, 1.5, True])
+def test_cldice_from_step_rejects_bad_values(bad):
+    with pytest.raises(ValueError, match="cldice_from_step"):
+        train.check_signals({"cldice_from_step": bad})
 
 
 def test_grid_flip_changes_loss():

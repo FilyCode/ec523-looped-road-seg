@@ -712,6 +712,326 @@ unasked, and it no longer gates anything for this wave. KL-125 moves from "not t
 As a side effect this closes KL-003/anomaly A6 for H0 at this setting: the H0 seed spread, never previously
 measured, is 0.0120 at 5 epochs on the shard.
 
+**E-v3L measured 2026-11-09 (job 8531344; arm added after the above, D009 prediction registered in `f0538f8`
+before this job ran): the optional arm passes.**
+
+| arm | s11 | s12 | s13 | mean | own spread | vs E-ctl | verdict |
+|---|---|---|---|---|---|---|---|
+| E-v3L (DINOv3-L/16 @1024, web weights) | 0.4800 | 0.4658 | 0.4580 | 0.4679 | 0.0221 | +0.0163 | **passes** |
+
+Paired per seed against E-ctl: +0.0216 / +0.0156 / +0.0116 — positive on 3 of 3, the same consistency pattern
+that made E-v3's failure convincing now runs the other way. Mean (0.4679) clears the 0.4637 bar even though
+E-v3L's own spread (0.0221) is nearly double E-ctl's, same shape as E-ml's higher spread but with the sign
+that matters going the right way here.
+
+**The registered prediction was wrong, stated plainly:** predicted −0.005 (range −0.015 to +0.010, "does not
+clear the bar"); measured +0.0163, outside the range and the wrong sign. I expected the same-family DINOv3
+pattern (E-v3's loss) to repeat at the larger size; a bigger frozen feature space evidently gave the 5-epoch
+head more to work with rather than more to misfit.
+
+**Condition (1) of the switch rule is met for the first time.** Conditions (2)/(3) are no longer moot for
+E-v3L specifically: staff Q3 (DINOv3 licence, multi-layer features) is live for this arm, and its licence
+(Meta's own "other", same as E-v3) needs disclosure if ever shipped. This does **not** reopen the wave's own
+recipe decision — the owner's choice to stay on DINOv2 this wave (KL-125, wave4.md T8 row) was made for
+timeline/logistics reasons (a switch means a new cache, screen and CV) independent of any arm's score, and
+stands regardless of this result. What changes is the honest status of the underlying question: the encoder
+was not merely "tested and found wanting" — one tested arm clears the pinned bar, and the project is choosing
+not to act on it this wave for reasons unrelated to its merit. KL-125 is updated accordingly, not re-closed.
+
+## D036 — W2 better-H0 decision rule, pinned before the run (2026-11-09)
+
+The encoder question (W3) is closed (D035); W2 ("a better H0", `IMPROVEMENT_IDEAS.md` theme E, still
+"Planned") is encoder-independent and is Rocio's own track, same as W3. Spec options: clDice-mix loss
+(already implemented, `loss="mix"` in `roadseg/train_h0.py:fit`, one-seed number 0.4798 on record but never
+given a seed spread — KL-003/anomaly A6), a bigger head (new, `H0HeadBig`), d4 grid-flip augmentation (the
+refiner's proven wave-3 lever, never wired into H0 training — `train_h0.fit`'s own comment says flipping the
+cached token grid doesn't flip each patch's content, which is exactly the claim this experiment tests rather
+than assumes), and the 2026-11-03 meeting's oversampling idea (KL-018: miss rate is 69.6% below 2,000 road
+px down to 1.3% above 120k, and the meeting notes state this can only move the number by changing what H0
+learns, not the refiner).
+
+Rule, modeled on D035: the baseline ("full" H0, today's shipped recipe -- bce loss, `H0Head`, no
+augmentation, uniform sampling) is measured first, 3 seeds (11/12/13), on the full cached Train set, scored
+K0 on the full dev split (not a shard -- the encoder is fixed, so there is no reason to subsample). Its own
+spread (max - min) is the noise floor, exactly as E-ctl's was for D035; this also finally measures a seed
+spread for H0 at all (KL-003). A variant (mix, bighead, gridflip, oversample) is a candidate for the H0
+recipe only if its 3-seed mean beats the baseline's 3-seed mean by more than the baseline's own spread.
+Variants are tested one change at a time against the shared baseline, not combined up front (same
+discipline as D018/D021): a win is combined with other wins only after each is confirmed alone.
+
+Every variant head is experiment-only, written under `$TEAM/runs/analysis_2026-11-09_rrquiroz_w2_h0/`, never
+to `active_encoder.h0_file(...)` or `active_encoder.BASELINE_FILE` -- those are read by the real refiner
+training and by every teammate's running job; nothing here may overwrite them.
+
+Alternatives considered: reusing the D021 pooled-control rule (rejected, same reason as D035 -- no pooled
+controls exist for a full H0 run, and building placebo arms to pool costs more than the comparison); a fixed
+absolute bar like D026's (rejected -- H0's own noise at full length is unmeasured until the baseline's 3
+seeds run, same as D035's reasoning). Revisit: the baseline's spread turns out near 0 (then an absolute
+floor is needed, as D035 already flagged for its own case).
+
+Predictions (K0 dev A, each variant vs the baseline's 3-seed mean), written before any job:
+
+| Variant | Predicted Δ vs baseline | Range | Verdict predicted | Rationale |
+|---|---|---|---|---|
+| mix (clDice-mix loss) | +0.010 | +0.000 to +0.020 | clears the bar | the one-seed number already on record (0.4798 vs 0.4646, +0.0152) came from a single seed with no spread; predicting a smaller but still positive gap allows for regression to the mean once 3 seeds are measured |
+| bighead (3 conv, 256 ch) | +0.000 | −0.010 to +0.010 | does not clear the bar | theme E's own prior note (web F1.4/B3) says simple heads generalise better on small data and capacity is not the lever; this is exactly that claim tested on H0 instead of the refiner |
+| gridflip (d4, feature grid) | −0.005 | −0.020 to +0.010 | does not clear the bar | the refiner's win from the same transform (w3_gridd4) refines an already-roughly-correct y0, while H0 has to produce correct patch-level content from the raw token; the comment in the code is a real concern, not a stale one, so I expect it to cost more than it helps here even though I can't rule out a surprise (E-v3L just was one) |
+| oversample (KL-018 band weights) | +0.005 | −0.005 to +0.020 | clears the bar | it directly targets the documented floor (low-road tiles miss far more often) and the meeting notes already argue this is the one lever that can move KL-018 by changing what H0 learns, not a guess |
+
+**Measured 2026-11-09 (jobs 8537404 base, 8538518 mix, 8538519 bighead, 8538520 gridflip, 8538521
+oversample; artifacts `$TEAM/runs/analysis_2026-11-09_rrquiroz_w2_h0/`): one variant passes.**
+
+| variant | s11 | s12 | s13 | mean | own spread | vs base | verdict |
+|---|---|---|---|---|---|---|---|
+| base (today's recipe) | 0.4633 | 0.4739 | 0.4627 | 0.4666 | 0.0112 | - | control |
+| mix (clDice-mix loss) | 0.4798 | 0.4798 | 0.4803 | 0.4800 | 0.0005 | +0.0133 | **passes** |
+| bighead (3 conv, 256 ch) | 0.4671 | 0.4710 | 0.4675 | 0.4685 | 0.0039 | +0.0019 | fails |
+| gridflip (d4, feature grid) | 0.4682 | 0.4762 | 0.4666 | 0.4703 | 0.0096 | +0.0037 | fails |
+| oversample (KL-018 band weights) | 0.4627 | 0.4692 | 0.4658 | 0.4659 | 0.0065 | -0.0007 | fails |
+
+Base's spread is 0.0112, so the bar is 0.4778. **mix is the only variant that clears it**, and clears it on
+every seed paired against base (+0.0165 / +0.0059 / +0.0176, 3/3 positive) with by far the tightest spread
+of any arm here (0.0005) -- the one-seed number already on record (0.4798) was not a fluke; three seeds land
+within 0.0005 of each other. This also finally gives clDice-mix, and the baseline, a seed spread at all
+(KL-003/anomaly A6).
+
+**Predictions, both halves, stated plainly:**
+- mix: predicted +0.010 (range 0.000 to +0.020, "clears the bar"). Measured +0.0133, inside the range,
+ verdict correct.
+- bighead: predicted +0.000 (range −0.010 to +0.010, "does not clear the bar"). Measured +0.0019, inside
+ the range, verdict correct -- theme E's "simple heads generalise better, capacity is not the lever" held
+ for H0 too.
+- gridflip: predicted −0.005 (range −0.020 to +0.010, "does not clear the bar"). Measured +0.0037: inside
+ the range but the wrong sign from what I expected, and positive on 3/3 paired seeds -- a small, consistent,
+ real gain that still does not clear base's own noise. Verdict correct; my worry about patch-level content
+ not surviving a flip was not borne out as a net negative, just not enough to win against base's spread.
+- oversample: predicted +0.005 (range −0.005 to +0.020, "clears the bar"). Measured −0.0007, inside the
+ range but the verdict is **wrong** -- essentially flat, not a win. KL-018's documented floor (low-road
+ tiles miss far more often) did not translate into a better head once overrepresented, at least at this
+ band-weighting and this training length; the meeting notes' argument that oversampling is "the one lever
+ that can move it" is not supported by this measurement.
+
+**Next step per spec:** W2 says "then one reference refiner on it, 3 seeds" for the surviving variant --
+clDice-mix H0 as the training first guess for a full refiner run. Not done here; this entry only measures
+the H0 head itself.
+
+## D037 — W-loop decision rule, pinned before any run (2026-11-09)
+
+The project's central question (handout/project_a.tex) is whether extra loop steps repair mistakes. Right
+now they measurably don't: A4 − A1 (quality at K=4 minus K=1, same training run) is ≈0 or slightly negative
+on all 3 main seeds, with bootstrap 95% CIs including 0 on every seed (`docs/RESULTS_TABLES.md` §5b;
+`docs/REPORT_FACTS.md` forbids quoting A4−A1 as a real looping gain for exactly this reason). A separate
+diagnostic (P3) shows a *perfect* y0 fed into the loop decays to ~0.70 quality by K4: the loop is net
+overwriting a good answer, not just failing to add value.
+
+This is Rocio's own track (same standing as W3/encoder and W2/better-H0, owner 2026-11-06), independent of
+the CV critical path (T10). Three candidates, cheapest and most diagnostic first, each a genuinely different
+mechanism from anything already tested or dropped (D023's iterative-gain tasks, the existing `gate` state
+option, the global clDice-weight sweeps cldice03/w3_cldice07/nocldice, the dropped `randk` screen arm):
+
+1. **delta_gate** (`roadseg/v2.py` `V2Options.delta_gate`): a per-pixel sigmoid gate multiplies the bounded
+   logit update itself (not the state, unlike the existing `gate` option), so keeping the previous answer is
+   the default and changing it must be learned. Targets the P3 decay directly.
+2. **random_k** kmax 8 (`roadseg/train.py` `pick_weights`, mechanism already existed): equal-weighted random
+   K in {1..8} per batch, so steps 1-8 must all stay individually correct rather than being tuned for one
+   fixed training depth. Note: this is a near-duplicate of the dropped `randk` arm (kmax 6), which failed
+   hard and alone at s11 (-0.555, `docs/SCREEN_RESULTS.md`) on the pre-RGB, pre-gridd4 base, never run past
+   one seed. Rerun here on today's base (w4_rgb, D031), 3 seeds, framed against that prior result.
+3. **cldice_from_step = 2** (`roadseg/train.py`, new config key): clDice (loss_weights[2]) is zeroed for
+   steps 0-1 of the 4-step unroll, so only steps 2-3 are scored on connectivity. Distinct from the
+   already-tested global clDice-weight sweeps, which changed the weight at every step including the first.
+
+Rule, modeled on D035/D036 and D026 (the wave-4 10-epoch short-screen protocol): each candidate runs 10
+epochs, 3 seeds (11/12/13), on today's base (w4_rgb) with one change, against new RGB-base short controls
+w5s_ref + w5s_placebo_draw + w5s_placebo_param (none existed before this entry: wave 4's w4s_* short
+controls predate the RGB base). A candidate passes the short screen if its 3-seed mean is at least the
+3-seed control mean − 0.25 and no seed is below control − 0.50 (the D018/D021/D026 removable bar). A pass
+is re-judged at full length (30 epochs, D021 pooled-control rule) before being called confirmed; only a
+full-length confirmation would be proposed for the final recipe (T10 CV), not a short-screen pass alone.
+
+Why this shape, not a bespoke one: D026's protocol is already the project's standard answer to "is this
+candidate worth running at full length," and reusing it (rather than inventing a fourth variant) keeps this
+track's verdicts comparable to every other wave-4/5 arm.
+
+**GPU memory, measured (job 8541124, `w5_option_smoke.qsub`):** `w5s_deltagate` and `w5s_cldice2` both peak
+at ~30 GiB, the RGB base's own known footprint (KL-116). `w5s_randk8` at `grad_accum: 1` (the worst-case
+forced K=8 unroll, `screen.py probe_config`) peaked at **39.3 GiB**, over the 32 GiB training target --
+applied the fallback this entry documented in advance: `grad_accum: 2` (same gradient, lower peak memory).
+
+Alternatives considered: building full-length pooled controls directly (rejected — same reasoning as
+D035/D036, this is an exploratory track and D026's cheap-first discipline exists precisely to avoid
+spending ~1.8 GPU-h per seed on candidates that are not worse); combining all three changes up front
+(rejected — same D018/D021 discipline of testing one change at a time before any combination).
+
+Predictions (3-seed mean of the aggregate `score` field at K4, dev -- the ~0-100 scale `cli/score.py:combine`
+reports, `score = 100 x (0.2.A1 + 0.2.A2 + 0.4.A4 + 0.2.A_stress4)`, the SAME scale as D021's C = 51.272 and
+the same scale the "- 0.25" / "- 0.50" margins below are calibrated to -- NOT the 0-1 per-K `quality` field
+that P3 and the gt_injection diagnostic use. The two are easy to conflate since both get called "A" in prose;
+stated explicitly here because a 0.25 shift means something very different on each scale), each candidate vs
+the w5s_ref/placebo pooled short-control mean, written before any w5s_* job runs:
+
+**Pooled 10-epoch short-control stats (computed from the 9 existing runs, `v2s_w5s_{ref,placebo_draw,
+placebo_param}_s1{1,2,3}/eval_dev/report.json`, trained and evaluated before this amendment):**
+C_10ep = 50.6399, sd = 0.161, n = 9 (scores 50.744/50.938/50.363, 50.518/50.648/50.545, 50.715/50.617/50.670).
+
+| Candidate | Predicted Δ vs short controls | Range | Verdict predicted | Rationale |
+|---|---|---|---|---|
+| w5s_deltagate | +0.10 | −0.05 to +0.30 | clears the removable bar | zero-init weight / bias +5 keeps the untrained model within ~1% of today's update (`test_delta_gate_near_identity_at_init`), so this mostly changes what gradient reaches `delta_gate` vs `_decode`/smooth/rgb_update, not a capacity jump; expect a small, uncertain effect at only 10 epochs, more likely positive than not since it directly targets the one named failure mode (P3 decay) but with no precedent on this codebase at all |
+| w5s_randk8 | −0.30 | −1.0 to +0.10 | does not clear the removable bar | the closest prior evidence (`randk`, kmax 6) failed hard and alone (−0.555) on a weaker base; nothing about moving to kmax 8 on a stronger base changes the mechanism that plausibly hurt it (every step must now generalize to being "the last step" at unpredictable depths, diluting the gradient signal any one step gets); I expect it to fail again, possibly less badly on today's stronger base, hence the asymmetric range rather than predicting an equally bad score |
+| w5s_cldice2 | +0.05 | −0.10 to +0.20 | does not clear the removable bar | it only reweights which steps get an already-tested loss term, on 10 epochs (a third of training) where steps 2-3 of 4 see noticeably less effective training signal from the start; I expect too little signal at this length to show a clean win, but I can't rule out a surprise (E-v3L already was one in this project) |
+
+Why predict at all for a screen this short: D009 gates evaluation on a written prediction, not on
+confidence that it is right.
+
+**A second, separate prediction for delta_gate specifically, on P3 (the gt_injection decay, 0-1 `quality`
+scale) -- the aggregate-score prediction above cannot tell you whether delta_gate's actual mechanism (keep
+the previous answer by default, change must be learned) worked, since the aggregate score mixes P3-type
+tiles with everything else and 10 epochs is short enough that a real mechanism fix could still be lost in
+the noise of the former. Phrased as a difference so it does not depend on a baseline number that does not
+exist yet (no P3/gt_injection run has ever used the w4_rgb base or the 10-epoch short-control checkpoints --
+the existing 0.70/0.635 numbers are from an older pre-RGB base, `gt_injection_v2s_{k_nogate,k_noedge}_s11.json`):**
+
+w5s_deltagate's K4 quality under `gt_injection --inject-at 1 --lambdas 1.0` (ground truth injected at step 1,
+scored at K4) minus the matching 10-epoch short-control checkpoints' own K4 value under the same injection:
+predicted **+0.08**, range **−0.05 to +0.25**, verdict "a detectable effect on the targeted mechanism, even
+if the aggregate score above does not clear the removable bar." Rationale: delta_gate's default is to keep
+the previous answer, so a perfect y0 should be *actively protected* rather than merely not actively
+corrupted -- if the gate learns anything at all in 10 epochs, P3-type tiles are the ones it has the most
+direct, unambiguous signal to learn from (the injected y is already correct, so "keep it" is always the
+right move at every subsequent step), which is a much easier credit-assignment problem than the general
+K4 score. Wide range because there is no precedent for this exact probe on this mechanism.
+
+A4−A1 computed on Train (not just dev) and the per-step `correct_to_wrong`/`wrong_to_correct` transition
+counts are read as **diagnostic context, not predictions**: they explain why the loop is flat today, so
+the P3 and aggregate-score results above can be read correctly, but neither is itself a pass/fail test.
+Measured on: the existing `w4_rgb_s11` checkpoint (context only -- it is a 30-epoch run, not comparable
+epoch-for-epoch to a 10-epoch candidate) and on the w5s_ref/placebo 10-epoch control checkpoints (the
+actual matching comparison for w5s_deltagate, once trained). The feedback-ablation diagnostic (feed y0
+every step) is **not** run fresh here: control 2c (`refiner_v1_nofb_s11`) already exists as a properly
+*trained* no-feedback run (an eval-only `--ablation no-mask-feedback` flag on an existing checkpoint is
+explicitly confounded per DECISIONS.md's own 2c entry -- a model trained with feedback, evaluated off its
+training path); 2c's existing, older-base result is cited as directional context, and a clean retrain on
+the current base is deferred unless w5s_deltagate's result is ambiguous enough to need it.
+
+**Diagnostics measured 2026-11-11/12 (job 8586115, after fixing KL-136; artifacts
+`$TEAM/runs/analysis_2026-11-11_rrquiroz_w5_diagnostics/`): a real correction, and a real nuance.**
+
+A4-A1 confirms the correction a teammate raised: on `w4_rgb_s11` (30 epochs, today's actual base), A4-A1
+is clearly positive on both dev (+0.0157/+0.0118/+0.0101 raw, seeds 11/12/13, `eval_dev/report.json`) and
+Train (+0.0175, `trainfit`) -- a different scale entirely from the pre-RGB "main" arm this track's own
+motivating paragraph cites (≈0, CIs including 0, `RESULTS_TABLES.md` §5b). **The loop does measurably
+repair mistakes on the current base; it did not on the old one.** That motivating paragraph is accurate
+for "main," not for `w4_rgb`, and is left as written above only as the historical reason this track exists,
+not as a live claim about today's base.
+
+But the SAME correction does not show up yet at the 10-epoch screening length: the 9 `w5s_*` 10-epoch
+controls' own A4-A1 on Train is 0.0002/0.0014/-0.0028/0.0009/0.0014/-0.0013/0.0018/0.0014/-0.0012 --
+pooled mean 0.0002, indistinguishable from the old pre-RGB pattern. **The RGB-driven loop improvement
+has not emerged yet at 10 epochs; it is there by 30.** This is good news for the short-screen methodology,
+not bad: D037's premise (the loop doesn't yet repair mistakes, at this training length) still holds for
+the thing actually being screened, so a 10-epoch candidate that accelerates this emergence is still a
+real, detectable effect to look for -- it is not chasing a problem RGB has already solved.
+
+P3 (gt_injection, ground truth at step 1, scored at K4) complicates a simple "RGB fixed it" story: `w4_rgb_s11`
+scores **0.6618** -- lower than the historical pre-RGB number (~0.70, `REPORT_FACTS.md` §8e) -- while the
+10-epoch controls score higher still, 0.6975-0.7382 (pooled mean **0.7193**, sd 0.0136, n=9). The likely
+reading: a less-trained model is closer to identity and so preserves an already-correct answer better by
+default, which is a training-length artifact, not evidence that less training is "better at the loop."
+RGB readout, fully trained, does not fix (and may very slightly worsen) the specific failure P3 probes --
+overwriting an already-perfect answer -- even though it clearly helps the loop's performance on its own,
+realistic, imperfect first guess (A4-A1 above). These are different failure modes and need not move together.
+
+**This pins the P3 comparison baseline for w5s_deltagate**, per D037's prediction phrasing (a difference
+against "the matching 10-epoch control checkpoints' own K4 value, under the same injection"): the 10-epoch
+pooled P3 mean is **0.7193** (sd 0.0136, n=9). w5s_deltagate's own P3 is judged against this number, not
+against `w4_rgb_s11`'s 0.6618 (context only, wrong epoch count) or the historical ~0.70 (wrong base entirely).
+
+Per-step transition counts (`transitions`, all 10 checkpoints): every checkpoint, `w4_rgb` and all 9
+10-epoch controls alike, has `correct_to_wrong > wrong_to_correct` on the 4->8 step (net regression from
+K4 to K8), consistent with the project's existing K8-below-K4 pattern elsewhere; 0->1, 1->2 and 2->4 are
+net improving for every checkpoint. Read as background texture, not a new finding on its own.
+
+## D038 — one reference refiner on clDice-mix H0, pinned before the run (2026-11-09)
+
+D036 found clDice-mix is the only W2 H0 variant that clears its bar (+0.0133 K0 dev A, tight spread).
+Per the spec's own W2 text, the next step is "one reference refiner on it, 3 seeds": retrain the
+reference arm (`w3_gridd4` = k_final + random d4 grid flips, the wave-4 gridd4-base arm) with its
+training first guess (`oof_y0`) coming from two new clDice-mix fold heads instead of today's bce
+`fold0`/`fold1`, to see whether the better K0 first guess survives into a better K4 score or decays
+(P3: a perfect y0 fed into the loop decays to ~0.70 by K4 -- the loop is a net overwriter, not just
+inert).
+
+**This changes only the frozen input the refiner trains against** -- the refiner's own recipe, loss,
+architecture and augmentation are bit-for-bit `w3_gridd4`, unchanged. D021's "an arm is judged only
+against its own base's pool" rule exists to null recipe-level noise a *recipe* change introduces
+(RGB readout, enrichment each got their own fresh placebo pair); nothing about the trained recipe
+differs here, so (the owner's call) this is compared directly against the **existing, standing
+gridd4-base pooled controls** already used for every other gridd4-based arm (w4_window4 included):
+C = 51.272, sd = 0.116, n = 9 (`w3_gridd4` s11-13 + `w4_placebo_draw` + `w4_placebo_param`,
+`docs/superpowers/plans/2026-11-02-wave4.md` Results) -- not a freshly-built pool.
+
+Rule, the standing D021 rule applied to this pool exactly as it is applied to every other gridd4-based
+arm: CONFIRMED if every seed beats C, mean − C > 0.25, and mean − C > 2·SE where
+SE = sqrt(sd_C²/9 + sd_arm²/3); REMOVABLE if mean ≥ C − 0.25 and no seed < C − 0.50; otherwise worse.
+
+Mechanics: two new fold heads (`scripts/train_h0_mixfold.py`), same id64 two-fold split and seeds
+(2, 3) as today's production `fold0`/`fold1`, same `loss="mix"` recipe D036 already confirmed, saved
+under a new tag `mix_fold{k}` (`ae.h0_file("mix_fold0")`/`ae.h0_file("mix_fold1")`) -- new files,
+never overwriting the production `fold0`/`fold1`/`mix` tags every other running job's `oof_y0` or H0'
+depends on. The training config (`scripts/make_w3_gridd4_mixh0_config.py` -> `configs/w3_gridd4_mixh0.json`)
+is `scripts.screen.make_config("w3_gridd4")` with only `fold_heads`/`name` overridden -- never an edit
+to `configs/refiner_v1.json` or `scripts/screen.py`'s arm registry. Eval is the standard
+`scripts/run_eval.py` path against the unchanged `active_encoder.BASELINE_FILE` (only training's y0
+source differs, not eval's K0 baseline).
+
+Alternatives considered: building 2 fresh placebo arms for a from-scratch pooled control (rejected,
+owner's call -- no recipe-level noise source exists here to null out, and the existing gridd4-base
+pool is the literal standard every other gridd4-based arm is judged against); editing
+`configs/refiner_v1.json` directly or adding this as a new `scripts/screen.py` arm-registry entry
+(rejected -- both are shared files the whole team's running jobs read; a standalone generated config
+avoids any risk of a bad edit to either). Revisit: if a later reviewer argues this is itself a recipe
+change (not just a y0 change) and should get its own pool, same rule D021 already states.
+
+**Prediction, written before any training job:** K4 dev quality vs the pool mean C = 51.272:
++0.05, range −0.20 to +0.30, verdict "removable, not confirmed" (every seed likely above C but inside
+the 0.25 margin). Rationale: D036's K0 gain (+0.0133 on a 0-1 quality scale, roughly the same units as
+the staff score's K0 component) is real and tight, but P3 already shows the loop overwrites a good y0
+substantially by K4 (perfect y0 -> ~0.70 quality, well below a perfect 1.0), so most of a K0-only gain
+is expected to wash out over 4 unrolled steps; I don't expect a clean miss either; a confirmed win here
+would be a genuine surprise on the scale of E-v3L.
+
+**Measured 2026-11-10 (job 8543447; mix fold heads oof_A 0.5738/0.5846; artifacts
+`$TEAM/runs/v2s_w3_gridd4_mixh0_s1{1,2,3}/`): worse, not removable.**
+
+| seed | K0 | K1 | K2 | K4 | K8 | stress K4 | score |
+|---|---|---|---|---|---|---|---|
+| s11 | 0.4646 | 0.5032 | 0.5112 | 0.5120 | 0.5084 | 0.5039 | 50.847 |
+| s12 | 0.4646 | 0.5031 | 0.5107 | 0.5133 | 0.5065 | 0.5055 | 50.921 |
+| s13 | 0.4646 | 0.5031 | 0.5103 | 0.5111 | 0.5090 | 0.5034 | 50.784 |
+
+Mean 50.851, every seed below C (51.272): mean − C = −0.4212, about 3.8× the 2·SE margin (0.1107) in the
+negative direction -- confidently worse, not a noise-level miss. By the standing rule this is neither
+CONFIRMED nor REMOVABLE (mean is below C − 0.25 = 51.022): **worse.** Paired directly against the
+original w3_gridd4 seeds (51.356/51.378/51.104) the drop is −0.51/−0.46/−0.32 -- consistent across all
+three, not one bad seed.
+
+**The registered prediction was wrong, stated plainly:** predicted +0.05 (range −0.20 to +0.30,
+"removable, not confirmed"); measured −0.4212, outside the range on the worse side, and the verdict is
+"worse" not "removable." P3 (the loop overwrites a good y0) predicts washout toward neutral, not a net
+loss below the standing baseline -- this result needed a different explanation.
+
+**Most likely mechanism, stated as a hypothesis, not yet confirmed:** eval's K0 is always scored against
+the unchanged `active_encoder.BASELINE_FILE` (quality 0.4646, identical across all three seeds above,
+by construction -- it is the same frozen head for every run), but the mix fold heads that generated the
+*training* y0 score oof_A 0.5738/0.5846 -- a training first guess roughly 0.12-0.14 quality points
+better than what the refiner is ever actually given at test time. This is a train/eval y0 **mismatch**,
+not merely "a good y0 decays" (P3): the refiner may have learned a correction behavior calibrated to a
+stronger, more-confident starting point than eval ever supplies, which could plausibly make it handle
+the weaker real y0 worse than a refiner trained on a y0 of matching quality would. This does not by
+itself separate "clDice-mix H0 is bad for the refiner" from "this particular wiring creates a mismatch
+nobody controlled for" -- confirming it needs a controlled follow-up, logged as KL-132.
+
+
 ## D039 — Loop arms are judged on the total score AND on the per-seed loop gain A4 − A1 (2026-11-11)
 
 (D036-D038 are taken on Rocio's branch `feat/refiner-rrquiroz`, not yet merged; this entry uses D039 so the
@@ -776,3 +1096,183 @@ ESL 7.10); the paired variant uses the per-fold differences, which removes the f
 folds share. The report states the variant.
 **Revisit**: if the final recipe changes (a wave-5 arm is adopted), re-run the CV stop-epoch selection for it; if
 dev seeds 12/13 of a 60-epoch run peak more than 5 epochs away from 33.
+
+## D041 — DINOv3-L/16 full-length H0 + refiner + K-curve, pinned before the run (2026-11-12)
+
+KL-125's own "Fix trigger" column named the next step after D035's 5-epoch H0 shard screen: "Re-run
+at full length first (a 5-epoch shard screen, same caveat as the other arms)." This entry pins and
+reports that re-run, isolated from the shipped recipe via `roadseg/encoder_select.py` +
+`roadseg/encoders/side_v3l.py` (commit 8b733c0): a `ROADSEG_ENCODER_MODULE` env var redirects
+`active_encoder` for an opted-in job only, identity-equal to `roadseg.active_encoder` when unset, so
+no other job or test is affected. The DINOv3-L/16 feature cache lives at
+`$TEAM/features/dinov3_l16_1024-02b19d2521fc/` (job 8591948, 53 GB), keyed separately from the DINOv2
+cache by `roadseg/cache.py:path_for`'s encoder+weights-hash naming -- structurally unable to collide.
+
+Two stages, each pre-registered in `experiments/T8_v3l_refiner.md` before its own dev evaluation
+(D009): Stage 1, full-Train H0 (`scripts/train_h0.py --fold-scheme id64`) scored on real dev; Stage 2,
+the reference refiner (`configs/refiner_v1.json`, unmodified) trained and K-swept on the same cache,
+at the project's standard 3 seeds (D014).
+
+**Why this shape:** D035 already established the sign-consistency-plus-own-spread standard for
+judging whether an encoder arm's effect is real (3/3 seeds, effect bigger than the arm's own spread).
+This entry applies that same standard one level up -- at full-Train H0 and at the full-refiner K4
+level -- rather than trusting the 5-epoch shard number, which is exactly the gap KL-125 flagged.
+**Alternatives considered:** skip the full retrain and ship a decision off the shard screen alone --
+rejected, that is precisely the caveat KL-125 named. **Revisit:** if a later staff answer to Q3 changes
+what's eligible to ship, this entry's measurements (not its non-decision about shipping) are the ones
+to re-read.
+
+**Measured 2026-11-12 (jobs 8591948 cache, 8593120 H0, 8595624/8598467/8598468 refiner train,
+8597983/8598705/8598707 refiner eval; artifacts under `$TEAM/runs/{h0_v1,refiner_v1_v3l_s1{1,2,3}}`):**
+
+| stage | quantity | DINOv2 (standing) | DINOv3-L/16 (measured) | delta |
+|---|---|---:|---:|---:|
+| H0 | dev_A (full head) | 0.4646 | 0.4883 | +0.0237 |
+| Refiner | A(4), mean of 3 seeds | 0.4986 | 0.5085 | +0.0099 |
+
+Refiner A(4) per seed: s11 0.5068 (+0.0082), s12 0.5081 (+0.0095), s13 0.5105 (+0.0119); own spread
+0.0037, every delta exceeding it. **Positive on 3 of 3 seeds at both stages.** Both predictions
+(`experiments/T8_v3l_refiner.md`) landed inside their registered ranges.
+
+**The H0-level gain does not pass through linearly to K4** (+0.0237 at H0 vs +0.0099 at K4, a ratio of
+about 0.42), consistent with `REPORT_FACTS.md` §8f's P3 probe (an injected near-perfect y0 decays
+toward the refiner's own equilibrium under iteration) and with the cross-experiment observation that
+most refiner variants on record converge to a K4 quality in the 0.49-0.52 band regardless of
+architecture or input changes. This run's own K4 values (0.5068-0.5105) sit at the upper edge of that
+band rather than clearly outside it.
+
+**This does not reopen the shipped recipe.** KL-125's reasoning for shipping DINOv2 this wave is
+logistics (a switch means a new cache, screen and CV), stated as independent of any arm's score -- the
+same non-reopening logic applies here, now with a full-length, 3-seed-replicated result instead of a
+5-epoch shard number. **This does not clear D035's switch-rule conditions (2)/(3)**: staff Q3 (DINOv3
+licence, multi-layer features) is still unasked, and the Meta "other" licence for the web weights
+still needs disclosure before any shipping decision. KL-125 is updated with this evidence, not closed.
+
+## D042 — H1 step B: Val-like imagery in H0, full D038-lesson-clean refiner retrain (2026-11-13)
+
+`docs/H0_ENCODER_TASKS.md` §2 ranked H1 (put Val-like imagery into H0 training) first among Rocio's H0
+tasks: on dev, the Train-only shipped head draws no road at all on 198/202 road-bearing tiles, and the
+refiner does not recover them (road IoU ~0.005 in every arm tried). H1 step A (job 8606240, no new
+training: reused existing CV5 fold-head K0 masks) confirmed the premise -- rural empty-K0 share drops
+from 43.3% (Train-only) to 6.9%/5.0%/2.0% (dev/holdout/train) once the head sees other-region imagery.
+Step B "count first" (job's own script, `scripts/count_val_components_without_dev.py`) found only 86
+of 557 holdout tiles sit in abutment components with no dev tile (KL-118: the other 1349 mix dev and
+holdout and must stay excluded) -- a +3.4% addition to Train's 2522 tiles, much smaller than "Val-like
+imagery" suggests.
+
+Trained H0 on Train+86 (`scripts/train_h0_val_like.py`, job 8608232): of the 198 fully-missed dev road
+tiles, 78.3% now get some road (mean IoU 0.127, up from 0); of the 224 correctly-empty dev tiles, 81
+(36%) now draw some false road -- a real recall gain, real but smaller cost.
+
+**The D038 lesson, applied this time instead of ignored:** D038 (KL-132) showed that training the
+refiner on a better fold-head's OOF first guess while still evaluating K0 against the old production
+head gives a meaningless, misleadingly negative result (train/eval y0 mismatch). This entry does it
+correctly: `scripts/train_h0_val_like_fold.py` trains OOF fold heads (`val_like_fold0/1`, id64 scheme,
+on Train+86, new tags via `ae.h0_file` -- never overwriting production `fold0`/`fold1`/`mix`, D036) and
+bundles the already-trained full head with the unchanged DINOv2 encoder into its own baseline file
+(`dinov2.save_baseline`, new path, never `ae.BASELINE_FILE`). `scripts/make_refiner_v1_val_like_config.py`
+sets `configs/refiner_v1.json`'s `fold_heads` to the new prefix (mirrors D038's own
+`make_w3_gridd4_mixh0_config.py`) -- `train_refiner.py` already reads an arbitrary `fold_heads` prefix,
+so the refiner trainer itself needed no code change. The reference refiner (unmodified architecture,
+30 epochs, 3 seeds) trained on this config and was evaluated with `--baseline` pointing at the new
+bundled file, so training and test-time y0 come from the same head this time.
+
+**Measured 2026-11-13 (jobs 8615066-68 train, 8615523-25 eval; `$TEAM/runs/refiner_v1_val_like_s1{1,2,3}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | A(4) vs main (0.4986) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4873 | 0.5221 | 0.5229 | 0.5208 | 0.5161 | 0.5131 | +0.0222 |
+| s12 | 0.4873 | 0.5209 | 0.5194 | 0.5172 | 0.5128 | 0.5082 | +0.0186 |
+| s13 | 0.4873 | 0.5186 | 0.5173 | 0.5173 | 0.5147 | 0.5122 | +0.0187 |
+| **mean** | 0.4873 | 0.5205 | 0.5199 | **0.5184** | 0.5145 | 0.5112 | **+0.0198** |
+
+Own spread (max − min of A(4)): **0.0036**, every seed's delta far exceeding it -- **positive on 3 of 3
+seeds**, same sign-consistency-plus-own-spread standard D035/D041 applied at the encoder level, now
+applied here. A(0) = 0.4873 exactly matches the H0-only measurement in all three seeds: no D038-style
+mismatch this time.
+
+**This gain (+0.0198 mean at K4) is larger than the DINOv3-L/16 encoder swap's (+0.0099, D041), and the
+architecture here is plain `refiner_v1` -- no RGB readout, no colour enrichment, no feature-grid flips.**
+Mean score (~51.79) is comparable to or slightly above the team's current best recipe
+`w4_rgb_enrich_color`'s historical dev scores (51.693/51.611/51.724, mean ~51.68), despite having none
+of that recipe's architecture additions. The H0-level fix, on its own, moved K4 quality about as much as
+the team's entire wave-4 architecture program.
+
+**Caveat raised, now checked:** per the task doc's own "do not retry / risks" note, dev is no longer a
+clean held-out set once Val-origin tiles enter training even indirectly -- the 86 added holdout tiles
+are not in dev's own abutment component, but they share the same broader acquisition region and domain
+distribution as dev. The task doc's own open question 2 ("is F5 coverage or same-source leakage? ... a
+leave-one-region-out check would settle it") applied directly.
+
+**Leave-one-region-out check (2026-11-14, job 8619252, `scripts/train_h0_val_like_region_holdout.py`):**
+held out an entire CV5 region (fold 0: 429 of 2522 Train tiles, 17 of the 86 safe tiles -- 2162 tiles
+remain) from H0 training entirely, then measured the recall gain specifically on fold 0's own 264 dev
+tiles, which the model had now never seen anything from, directly or by component adjacency (not just
+"not abutting" but zero exposure to anything in that whole region).
+
+| | all dev (n=198/224) | fold-0-only dev (n=30/43) |
+|---|---|---|
+| Recall on fully-missed tiles | 79.3% | **96.7%** |
+| False-road cost | 39.7% | 44.2% |
+
+**The recall gain is as strong or stronger on the region held out entirely, not weaker.** Same-source
+leakage predicts the opposite: a region with zero training exposure should recover less than tiles
+whose broader neighbourhood (other folds) was represented in training, not more. False-road cost is
+comparable between the two. **This resolves the open question in favour of generalization, not
+leakage** -- the gain reflects genuine coverage of other-region imagery (item 5 of
+`docs/H0_ENCODER_TASKS.md` §1), not same-source similarity to the specific dev tiles scored. One fold
+tested, n=30 road-bearing tiles in the fold-0-only breakdown; a result this clean on one held-out
+region is reassuring but not the same as testing all 5.
+
+**Does not reopen the shipped recipe or any encoder decision** (KL-125/D035/D041 stand unchanged --
+this is an H0-level, not encoder-level, change). **Does** directly answer H1's own research question
+(does Val-like imagery in H0 training help) with a clear, replicated, mechanistically-correct yes at
+the H0-recall and full-refiner level alike, now with the leakage-vs-generalization question checked
+and resolved toward generalization.
+
+## D043 — H2: colour-jitter H0 augmentation, negative on the D036 bar (2026-11-14)
+
+`docs/H0_ENCODER_TASKS.md` H2 (rank 2): test the same suspected dev-rural colour-cast cause H1 (D042)
+partly fixed, but without touching any Val label -- shift Train images toward Val's measured blue-red
+statistic, re-encode, train H0 on originals + the shifted copy. Independently re-measured the cited
+external statistic first (`scripts/measure_bluered_shift.py`, job 8672942: Train-rural-road mean
+blue-red 0.0106, dev 0.0436, dev share above 0.04 is 49.5% -- reproduces the external report almost
+exactly), then calibrated the shift delta (0.03) against the measured gap rather than the external
+report's unexplained "+0.17" figure. `roadseg/enrich.py:blue_red_shift` + `COLOUR_VARIANTS`,
+`scripts/build_cache.py --variant aug_bluered` (Train-only, isolated cache key, same guarantee
+`AUG_VARIANTS` already gives), `scripts/train_h0_colour.py` (3 seeds, D036-compliant: never writes
+`ae.BASELINE_FILE`/`ae.h0_file("fold0"/"fold1"/"mix")`).
+
+Unlike H1 step B, this head is genuinely Train-only (no real Val pixels, only a synthetic colour-shifted
+copy of Train's own images), so the D036 bar (K0 dev A mean over 3 seeds > 0.4778) directly applies and
+dev stays a clean held-out set throughout -- the comparison to H1 is apples-to-apples on method, not
+just outcome.
+
+**Measured 2026-11-14 (job 8687469, prediction `experiments/H2_colour_jitter_h0.md` registered first,
+D009):**
+
+| | dev_A_mean | dev_A_mean_rural | recall on 198 missed | false-road cost (/224) |
+|---|---:|---:|---:|---:|
+| H2 (this entry) | 0.4666 | 0.3647 | 22.6% | 34.0 (15.2%) |
+| H1 (D042, for comparison) | n/a (not Train-only) | n/a | 78.3% | 81 (36%) |
+
+**Does not clear the D036 bar** (0.4666 vs 0.4778). A real but modest recall gain (22.6%, vs H1's
+78.3%) at a modest false-road cost (15.2%, vs H1's 36%) -- direction and rough magnitude matched the
+registered prediction (which predicted a smaller, more uncertain effect than H1, and did not expect the
+bar to clear). Two secondary numbers missed their predicted ranges on the pessimistic side (rural
+dev_A 0.3647 just under the predicted [0.37, 0.41]; false-road cost 34 tiles above the predicted
+[10, 25]) -- the recall-to-cost trade here (roughly 1.5:1) is less favourable than H1's (roughly 2.2:1).
+
+**Why this result is informative despite not clearing the bar:** it isolates how much of H1's gain the
+colour statistic alone explains. H1 added real Val-origin tiles (texture, content, acquisition
+conditions, and colour, all at once) and got a 78.3% recall gain that survived a full refiner retrain
+with region-held-out validation (+0.0198 mean A(4), D042). H2 isolates just the colour statistic and
+recovers only 22.6% -- confirming colour is a real but minor contributor, consistent with H1's own
+step-A finding that "the Train-like colour tercile still misses 20.5% of road, about 10x the Train OOF
+rate" even with real tiles present. Most of H1's gain is not explained by colour alone.
+
+**Not pursuing further:** a second, larger-delta colour copy (the task doc's "1 to 2 copies") given the
+wave-4 "extra copies per tile gave no gain for the refiner" precedent and this result's already-weak
+showing -- a stronger shift risks moving further from Train's real distribution without a correspondingly
+larger gain. **Does not reopen** the shipped recipe or any encoder decision (H0-level, Train-only
+change, no Val labels touched).

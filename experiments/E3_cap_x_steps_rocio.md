@@ -308,3 +308,47 @@ The factorial 2×2 design is strictly seed-matched across all four cells at seed
 1. **Underestimating single-step capability at cap 16:** Control B achieved $0.4994$ in a single step, matching the main run's multi-step performance ($0.4988$ at $K=1$, $0.4986$ at $K=4$). Large logit reach in a single forward pass leaves negligible residual error for iterative steps to correct.
 2. **Multi-step training at cap 16 incurs test-time drift:** Rather than providing a +0.0065 gain, four steps on the new cell actually decreased quality relative to Control B's single step ($A(4,\text{this}) - A(1,\text{B}) = -0.0045$). Additional iterations dilute accuracy when the single step is already saturated.
 3. **Overestimating recurrent divergence:** While unregularized single-step models collapse when iterated (Control B plummets to 0.2712 at $K=2$), multi-step training effectively regularized the dynamics, preventing rapid divergence even at cap 16.
+---
+
+## Three-seed matched replication (2026-11-09, jobs 8530097 / 8536731)
+
+The result above rests on one training run per cell. KL-003 names this as E3's specific weakness, and the
+only robustness check then possible was substituting the *main* term, which already shrank the interaction
+2-4x. Controls A, B and cap16k4 were therefore trained at seeds 12 and 13 (6 runs, ~2 GPU-h, all from a
+clean tree at `5d7d55d`), so the interaction can be computed **matched**: every cell at its own seed,
+nothing substituted. Each is computed twice -- the plain tile bootstrap, and the KL-004 cluster bootstrap
+over abutment components.
+
+Artifacts: `$TEAM/runs/analysis_2026-11-09_rrquiroz_e3_seeds/e3_interaction_s1{1,2,3}_{tile,block}.json`.
+
+| seed | interaction | tile CI95 | excl. 0 | block CI95 | excl. 0 | widening |
+|---|---|---|---|---|---|---|
+| s11 | **−0.0079** | [−0.0126, −0.0034] | yes | [−0.0150, −0.0030] | yes | 1.31x |
+| s12 | **+0.0026** | [−0.0009, +0.0061] | no | [−0.0015, +0.0061] | no | 1.08x |
+| s13 | **−0.0044** | [−0.0083, −0.0006] | yes | [−0.0079, −0.0011] | yes | 0.88x |
+
+Negative on **2 of 3** seeds; the interval excludes zero on 2 of 3; mean **−0.0033**.
+
+### Verdict
+
+**The interaction does not meet the project's own 3/3 sign rule.** It reproduces at s11, is weaker at s13,
+and **reverses sign at s12**. The honest reading is that the cap x steps interaction measured here is a
+single-seed effect, not an established property of the architecture. The s11 figure of −0.0079 should not
+be quoted on its own.
+
+This is the strongest available form of the test: all four cells matched at their own seed, twelve clean
+training runs behind it instead of four. The design, the pre-registration and the arithmetic are unchanged
+and all hold; what fails is the generalisation across training runs, which is exactly what KL-003 warned
+about for this experiment.
+
+### What the cluster bootstrap did, and did not, do
+
+I expected KL-004 to widen these intervals the way it widened A(4)−A(0) (2.05-2.17x) and push s11 across
+zero. **It did not.** Widening is 1.31x / 1.08x / 0.88x -- at s13 the cluster interval is slightly
+*narrower*. The reason is structural and worth keeping: all four terms are drawn on the same tiles, so the
+spatially correlated component largely cancels in a difference-of-differences. Clustering bites hardest on
+a single pooled quantity and least on a contrast like this one.
+
+So the two threats to this result were independent, and only one of them landed. E3 is **more** robust to
+spatial correlation than expected, and still fails -- on seeds, not on resampling. Reporting both matters:
+"survives KL-004" is true and would be misleading on its own.

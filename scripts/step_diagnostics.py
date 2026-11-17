@@ -293,6 +293,23 @@ def _load_refiner(run_dir, feature_channels, device):
     return model.eval()
 
 
+def _rgb_wrap_loader(run_dir, loader):
+    """Wrap `loader` in cli/submission/v2.py:RGBFeatures when the run's config has v2.rgb_readout on, the
+    same wrap scripts/run_eval.py applies (its `rgb = bool(... .get("rgb_readout"))` / loader override).
+    perturb/trainfit/gt_injection predate rgb_readout and never grew this: a v2.rgb_readout run's refiner
+    expects features with the RGB tile concatenated on (RGBFeatures), but these loaders handed it the plain
+    encoder-only adapter output, which model.initialize rejects with a channel-count mismatch (KL-136)."""
+    config = read_json(Path(run_dir) / "run.json")["config"]
+    if not config.get("v2", {}).get("rgb_readout"):
+        return loader
+    from submission.v2 import RGBFeatures  # staff cli/ on sys.path via _bootstrap
+    inner = loader
+
+    def wrapped(path, device):
+        return RGBFeatures(inner(path, device))
+    return wrapped
+
+
 def _read_tile(row):
     with Image.open(row["image"]) as im:
         arr = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
@@ -304,10 +321,10 @@ def _read_tile(row):
 def run_perturb(run_dir, manifest, sigmas, draws, ks, limit, device, baseline_file=None, loader=None):
     import torch
 
-    from roadseg import active_encoder
+    from roadseg.encoder_select import active_encoder
     run_dir = Path(run_dir)
     rows = load_rows(manifest, limit)
-    loader = loader or active_encoder.load_baseline
+    loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
     baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)
     base = loader(baseline_file, device)
     model = _load_refiner(run_dir, base.feature_channels, device)
@@ -380,7 +397,8 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
     """
     import torch
 
-    from roadseg import active_encoder, data, train
+    from roadseg import data, train
+    from roadseg.encoder_select import active_encoder
     if split not in ("train", "dev"):
         raise ValueError(f"split must be train or dev, got {split!r}")
     run_dir, ks = Path(run_dir), sorted({0, *ks})
@@ -395,8 +413,8 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
     t0 = time.time()
     if split == "dev":
         rows = load_rows(manifest, limit)
-        base = (loader or active_encoder.load_baseline)(Path(baseline_file or active_encoder.BASELINE_FILE),
-                                                          device)
+        dev_loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
+        base = dev_loader(Path(baseline_file or active_encoder.BASELINE_FILE), device)
         model = _load_refiner(run_dir, base.feature_channels, device)
         n_tiles, source = len(rows), "full-Train H0 via the baseline adapter (active_encoder.load_baseline)"
         for row in rows:
@@ -423,16 +441,27 @@ def run_trainfit(run_dir, split, limit, ks, device, manifest=DEFAULT_MANIFEST, b
         from roadseg import paths
         ts = train.TileSet(tiles, key or active_encoder.cache_key(), paths.TEAM / "features",
                            stress_root=None, stress_fraction=0.0)
+        rgb_on = train.needs_rgb(read_json(run_dir / "run.json")["config"])
+        ts.rgb = rgb_on  # KL-136: an rgb_readout refiner needs the RGB tile too; H0 (oof_y0) never does
         n_tiles, source = len(tiles), "train.oof_y0: out-of-fold heads fold0/fold1 (gpu_checks._fold_heads)"
         model = None
         for i, t in enumerate(tiles):
-            f, labels, fold = ts[i][:3]
+            if rgb_on:
+                f, labels, fold, rgb = ts[i][:4]
+            else:
+                f, labels, fold = ts[i][:3]
             f = f[None].to(device).float()
             if model is None:
                 model = _load_refiner(run_dir, f.shape[1], device)
             with torch.inference_mode():
+                # H0's fold heads read the plain encoder features (f), never the RGB-concatenated ones
+                # -- rgb_readout is a refiner-only option (roadseg/v2.py), so y0 is computed before that.
                 y0 = train.oof_y0(fold_heads, f, torch.tensor([fold]), labels.shape[-2:])
-            score(model, f, y0, labels.numpy(), t.domain)
+            model_f = f
+            if rgb_on:
+                from submission.v2 import with_rgb  # staff cli/ on sys.path via _bootstrap
+                model_f = with_rgb(f, rgb[None].to(device).float())
+            score(model, model_f, y0, labels.numpy(), t.domain)
     total = {k: sum(pooled[d][k] for d in DOMAINS) for k in ks}
     A = {"overall": {str(k): _pooled_quality(total[k]) for k in ks},
          **{d: {str(k): _pooled_quality(pooled[d][k]) for k in ks} for d in DOMAINS}}
@@ -509,11 +538,12 @@ def run_gt_injection(run_dir, manifest, inject_ats, lambdas, ks, limit, device, 
     """
     import torch
 
-    from roadseg import active_encoder
+    from roadseg.encoder_select import active_encoder
     rows = load_rows(manifest, limit)
     ks = sorted(ks)
     baseline_file = Path(baseline_file or active_encoder.BASELINE_FILE)
-    base = (loader or active_encoder.load_baseline)(baseline_file, device)
+    loader = _rgb_wrap_loader(run_dir, loader or active_encoder.load_baseline)
+    base = loader(baseline_file, device)
     model = _load_refiner(run_dir, base.feature_channels, device)
     pooled, t0 = {}, time.time()
     for row in rows:

@@ -1,0 +1,41 @@
+{
+  "batch_size": 8,
+  "cldice_iters": 16,
+  "ema_decay": 0.999,
+  "epochs": 30,
+  "fold_heads": "val_like_fold",
+  "grad_clip": 1.0,
+  "loss_weights": [
+    1.0,
+    1.0,
+    0.5
+  ],
+  "lr": 0.0003,
+  "model": {
+    "d": 192,
+    "depth": 3,
+    "heads": 6,
+    "n_global": 4,
+    "window": 8
+  },
+  "name": "refiner_v1_val_like",
+  "p_k6": 0.1,
+  "seed": 11,
+  "step_weights": [
+    0.2,
+    0.2,
+    0.1,
+    0.5
+  ],
+  "step_weights_k6": [
+    0.2,
+    0.2,
+    0.1,
+    0.4,
+    0.05,
+    0.05
+  ],
+  "stress_fraction": 0.25,
+  "warmup_steps": 500,
+  "weight_decay": 0.05
+}

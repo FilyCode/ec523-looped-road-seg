@@ -1,0 +1,33 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_f3gate
+#$ -l h_rt=04:00:00
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -pe omp 4
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root): qsub scripts/qsub/f3_gate.qsub
+# E4 / KL-018's last open question, pre-registered in experiments/E4_f3_gate_test_rocio.md (D009).
+# Three arms at K=4 on dev tiles with GT road, nothing trained, only the y fed to step 1 substituted:
+#   A seeded-missed   empty first guess, real y0 + one seed disc on a GT road pixel
+#   B found-baseline  non-empty first guess, untouched -- the sanity arm; its outside-recall must agree
+#                     with the recorded dev K=4 skeleton recall (0.5462 over all tiles) once the missed
+#                     tiles' 13.2% skeleton share is removed: 0.5462 / 0.868 = 0.629. If it does not, the
+#                     harness is wrong and the pre-registration says nothing is reported.
+#   C blanked-found   non-empty first guess, y0 blanked to its own background + the same seed
+# L40S to match run_eval.qsub (bf16 autocast differs on other cards).
+set -euo pipefail
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+OUT=$TEAM/runs/analysis_2026-11-08_rrquiroz_e4_f3gate
+mkdir -p "$OUT"
+dirty=$(git status --porcelain --untracked-files=no | wc -l)
+echo "=== started: $(date -Is) git $(git rev-parse --short HEAD) dirty=$dirty host=$(hostname)"
+$PY scripts/f3_gate.py \
+  --run $TEAM/runs/refiner_v1_s11 \
+  --manifest splits/manifests/dev.json \
+  --radius 16 --k 4 --n-found 198 \
+  --out "$OUT/f3_gate_s11.json"
+echo "=== finished: $(date -Is)"

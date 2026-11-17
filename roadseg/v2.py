@@ -30,6 +30,10 @@ the same seed) the same initial weights as `LoopRefiner(c)`. Options (`V2Options
   wider-field, state-conditioned `RGBDetail` (cli/submission/v2.py; validated by its `detail_spec`).
 - step_count: z carries t (steps taken) and the global tokens get a learned, zero-init embedding of min(t, 8)
   before the core (`LoopExtras`, cli/submission/v2.py).
+- delta_gate: a per-pixel sigmoid(Linear(c)) gate multiplies the bounded logit update itself (not the
+  state): delta <- sigmoid(Linear(c)) * delta, applied after smooth/rgb_update, before cap/tanh. Bias +5 at
+  init (sigmoid(5) ~ 0.993), so an untrained model starts equal to the ungated update (already near-identity
+  via the readout's own near-zero init) rather than confounding a weak initial update with a suppressed one.
 
 The staff contract holds: every per-step layer used inside the loop that is not a readout or gate lives in
 `self.core`, which is called exactly once per step; no K, no randomness, a step index only with step_count.
@@ -54,7 +58,7 @@ _CHOICES = {"state": ("carry", "none"), "readout": ("linear", "icnr", "convex", 
             "ffn": ("mlp", "mixffn"), "local": ("none", "dw7", "strip"), "ytok": ("plain", "skel"),
             "smooth_k": (3, 5)}
 _SKEL_ITERS = 3  # pooled pixels: skeletonises strokes up to ~7 pooled (14 full-res) px wide
-_BOOLS = ("gate", "smooth", "axial", "placebo_param", "rgb_readout", "step_count")
+_BOOLS = ("gate", "smooth", "axial", "placebo_param", "rgb_readout", "step_count", "delta_gate")
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,7 @@ class V2Options:
     ytok: str = "plain"
     rgb_readout: bool = False
     step_count: bool = False
+    delta_gate: bool = False
     rgb_detail: dict | None = None
     damp: float = 1.0
 
@@ -242,6 +247,11 @@ class V2Refiner(LoopExtras, LoopRefiner):
         if opts.gate:
             self.gate = nn.Linear(d, d)
             nn.init.constant_(self.gate.bias, -2.0)
+        self.edit_gate = None
+        if opts.delta_gate:
+            self.edit_gate = nn.Linear(d, stride * stride)
+            nn.init.zeros_(self.edit_gate.weight)
+            nn.init.constant_(self.edit_gate.bias, 5.0)
         if opts.ytok == "skel":
             self.ytok = nn.Linear(2 * stride * stride, d)
         self.smooth = None
@@ -288,6 +298,9 @@ class V2Refiner(LoopExtras, LoopRefiner):
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
         delta = self._rgb_update(delta, guide, c[:, :n], (h, w))
+        if self.edit_gate is not None:
+            g = self.shuffle(self.edit_gate(c[:, :n]).transpose(1, 2).reshape(c.shape[0], -1, h, w))
+            delta = torch.sigmoid(g) * delta
         y = bounded_update(previous_logits, delta, self.opts.cap, self.opts.damp, t)
         return self._close(z, guide, t), y
 

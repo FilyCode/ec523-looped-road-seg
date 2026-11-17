@@ -107,6 +107,35 @@ def test_resume_with_different_fold_scheme_refused(tr, monkeypatch, tmp_path):
         _run(tr, monkeypatch, tmp_path, ["--resume"], prior_seed=11, cfg_extra={"fold_scheme": "region_v1"})
 
 
+# --- KL-003: seed override on the control-B trainer ------------------------------------------
+
+def test_capb_trainer_takes_a_seed_override_like_the_main_trainer(tmp_path, monkeypatch):
+    """E3's 2x2 needs controls B and cap16k4 at seeds 12/13; without --seed only the config seed (11)
+    can be trained, and the interaction rests on one run per cell (KL-003)."""
+    import argparse
+    import inspect
+
+    from scripts import train_refiner, train_refiner_capb
+    for mod in (train_refiner, train_refiner_capb):
+        src = inspect.getsource(mod.main)
+        assert '"--seed"' in src, mod.__name__
+        # the override must land before the staff-seed guard, or seed 523 could reach a run
+        assert src.index('cfg = {**cfg, "seed"') < src.index("assert_not_staff_seed"), mod.__name__
+    _ = argparse
+
+
+def test_capb_seed_override_cannot_smuggle_in_the_staff_seed():
+    """paths.assert_not_staff_seed must see the overridden value, not the config's."""
+    import inspect
+
+    from roadseg import paths
+    from scripts import train_refiner_capb
+    src = inspect.getsource(train_refiner_capb.main)
+    assert "assert_not_staff_seed(cfg[\"seed\"])" in src
+    with pytest.raises(ValueError):
+        paths.assert_not_staff_seed(523)
+
+
 @pytest.mark.parametrize("key,old,new",
                          [("stop_epoch", 45, 50), ("stop_epoch", None, 45), ("epochs", 60, 30)])
 def test_resume_with_a_different_schedule_or_stop_refused(tr, monkeypatch, tmp_path, key, old, new):

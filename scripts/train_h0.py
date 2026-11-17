@@ -13,8 +13,8 @@ import _bootstrap  # noqa: F401
 import torch
 from safetensors.torch import save_file
 
-from roadseg import active_encoder as ae
 from roadseg import cache, data, paths, runlog, train_h0
+from roadseg.encoder_select import active_encoder as ae
 
 
 def load(tiles, key):

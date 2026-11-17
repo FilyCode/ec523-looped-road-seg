@@ -559,3 +559,42 @@ def test_check_signals_rejects_bad_copy_lists(copies, match):
 def test_check_signals_accepts_copy_lists():
     train.check_signals({"enrich": COLOUR, "copies": {"n": 4, "geometry": ["grid_mirror", "rotate", "mirror"],
                                                       "colour": [True, False, True]}})
+
+
+# --- H2: blue_red_shift (cache-build-time colour variant, not part of the per-epoch enrich chain) ------
+
+def test_blue_red_shift_moves_net_channel_difference_by_delta():
+    rgb = torch.full((3, 2, 2), 0.3)
+    out = enrich.blue_red_shift(rgb, 0.1)
+    assert torch.allclose(out[2] - out[0], torch.full((2, 2), 0.1), atol=1e-6)
+    assert torch.allclose(out[1], rgb[1])  # green untouched
+
+
+def test_blue_red_shift_splits_symmetrically_around_identity():
+    rgb = torch.full((3, 2, 2), 0.3)
+    out = enrich.blue_red_shift(rgb, 0.1)
+    assert torch.allclose(out[2], rgb[2] + 0.05, atol=1e-6)
+    assert torch.allclose(out[0], rgb[0] - 0.05, atol=1e-6)
+
+
+def test_blue_red_shift_clamps_to_unit_range():
+    assert enrich.blue_red_shift(torch.zeros(3, 1, 1), 0.5)[0].item() == 0.0
+    assert enrich.blue_red_shift(torch.ones(3, 1, 1), 0.5)[2].item() == 1.0
+
+
+def test_blue_red_shift_works_on_a_batched_leading_dim():
+    rgb = torch.full((1, 3, 2, 2), 0.3)
+    out = enrich.blue_red_shift(rgb, 0.1)
+    assert torch.allclose(out[:, 2] - out[:, 0], torch.full((1, 2, 2), 0.1), atol=1e-6)
+
+
+def test_blue_red_shift_does_not_mutate_the_input():
+    rgb = torch.full((3, 2, 2), 0.3)
+    original = rgb.clone()
+    enrich.blue_red_shift(rgb, 0.1)
+    assert torch.equal(rgb, original)
+
+
+def test_colour_variants_has_aug_bluered():
+    assert "aug_bluered" in enrich.COLOUR_VARIANTS
+    assert 0 < enrich.COLOUR_VARIANTS["aug_bluered"] < 1
