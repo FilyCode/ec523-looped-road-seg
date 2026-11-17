@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Arm `cdrop` (training-only residual dropout in the core, roadseg/core_dropout.py): config, check, verdict.
+
+  config   the arm's training config = a control run's recorded config + "core_dropout": {"p": p} (+ the
+           given val_every / stop_epoch), minus the keys train_refiner adds to run.json itself. The arm then
+           differs from its control in exactly the keys this command sets.
+  check    the GPU pre-check (scripts/qsub/cdrop_check.qsub): one epoch each at p = 0 and p > 0 from the
+           arm's control config. Passes iff (1) both runs' configs equal the control's except for the keys
+           the check sets, so encoder and baseline file are the control's; (2) both runs drew the control's
+           K at every logged step (data order and schedule draws are seed-paired with the control); (3) the
+           p = 0 losses match the control's within TOL_SAME at every logged step (today's code and data
+           reproduce the control; GPU training is not bit-exact, Lovasz backward has no deterministic
+           kernel); (4) the p > 0 losses differ from the control's by more than TOL_DIFF at some step (the
+           hooks fired in training).
+  verdict  the pre-registered decision (experiments/cdrop_core_dropout_tblst800.md) from eval_dev/report.json
+           of the arm and reference seeds: s11 promotion gate, seed-paired d_s and the 3/3 rule, the
+           removable bar, loop gain G = A(4) - A(1) and A(8) - A(4) (report only), and the seed-11 dev curve
+           against a validated reference curve.
+Every command writes JSON (--out) and prints one summary line.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+
+SEEDS = (11, 12, 13)
+MARGIN = 0.25  # D018 promotion / removable margin in score points (scripts/screen.py margin())
+SEED_FLOOR = 0.50  # D021/D026 removable bar: no seed below the reference by more than this
+RUN_ONLY_KEYS = ("overfit", "max_steps", "encoder", "baseline_sha256")  # added by train_refiner to run.json
+TOL_SAME, TOL_DIFF = 1e-3, 1e-2  # relative loss difference: p = 0 within, p > 0 beyond (check)
+
+
+def _read(path):
+    return json.loads(Path(path).read_text())
+
+
+# ---------------------------------------------------------------- config
+
+def make_config(control_cfg, p, name, val_every=None, stop_epoch=None):
+    """The arm config: the control's config without RUN_ONLY_KEYS, with name, core_dropout p and the
+    optional val_every / stop_epoch. ValueError if the control already sets core_dropout."""
+    if "core_dropout" in control_cfg:
+        raise ValueError("the control config already sets core_dropout: start from a plain control run")
+    cfg = {k: v for k, v in control_cfg.items() if k not in RUN_ONLY_KEYS}
+    cfg.update({"name": name, "core_dropout": {"p": p}})
+    if val_every is not None:
+        cfg["val_every"] = val_every
+    if stop_epoch is not None:
+        cfg["stop_epoch"] = stop_epoch
+    return dict(sorted(cfg.items()))
+
+
+def config_diff(a, b):
+    """{key: (a value, b value)} for every key whose value differs (absent = None)."""
+    return {k: (a.get(k), b.get(k)) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)}
+
+
+# ---------------------------------------------------------------- check
+
+def _rel(a, b):
+    return abs(a - b) / max(abs(b), 1e-12)
+
+
+def compare_logs(run_log, control_log):
+    """Per logged step of `run_log`: (step, k equal, relative loss difference to the control). ValueError if
+    the control did not log one of those steps."""
+    ctl = {e["step"]: e for e in control_log}
+    missing = [e["step"] for e in run_log if e["step"] not in ctl]
+    if missing:
+        raise ValueError(f"control did not log steps {missing}")
+    return [(e["step"], e["k"] == ctl[e["step"]]["k"], _rel(e["loss"], ctl[e["step"]]["loss"]))
+            for e in run_log]
+
+
+def check(control_run, p0_run, pdrop_run, allowed_keys=("name", "core_dropout", "stop_epoch")):
+    """The four pre-check conditions (module docstring) on run directories; returns the result dict."""
+    ctl_cfg = _read(Path(control_run) / "run.json")["config"]
+    ctl_log = _read(Path(control_run) / "loss_log.json")
+    out, ok = {"control": str(control_run), "tol_same": TOL_SAME, "tol_diff": TOL_DIFF}, True
+    for label, run in (("p0", p0_run), ("pdrop", pdrop_run)):
+        rec = _read(Path(run) / "run.json")
+        diff = {k: v for k, v in config_diff(ctl_cfg, rec["config"]).items() if k not in allowed_keys}
+        rows = compare_logs(_read(Path(run) / "loss_log.json"), ctl_log)
+        k_ok = all(same_k for _, same_k, _ in rows)
+        max_rel = max(r for _, _, r in rows)
+        max_rel_after0 = max((r for s, _, r in rows if s > 0), default=0.0)
+        loss_ok = max_rel <= TOL_SAME if label == "p0" else max_rel_after0 > TOL_DIFF
+        out[label] = {"run": str(run), "core_dropout": rec["config"].get("core_dropout"),
+                      "unexpected_config_diff": diff, "steps": [s for s, _, _ in rows], "k_match": k_ok,
+                      "max_rel_loss_diff": max_rel, "max_rel_loss_diff_after_step0": max_rel_after0,
+                      "loss_ok": loss_ok, "gpu_hours": rec.get("gpu_hours"),
+                      "peak_cuda_gib": rec.get("peak_cuda_gib"), "git": rec["segments"][-1]}
+        ok = ok and not diff and k_ok and loss_ok and len(rows) >= 2
+    out["pass"] = ok
+    return out
+
+
+# ---------------------------------------------------------------- verdict
+
+def quality(report, k):
+    return float(report["ordinary"][str(k)]["overall"]["quality"])
+
+
+def seed_row(arm_report, ref_report):
+    """Seed-paired numbers of one seed: scores, d_s, A(K), loop gain G = A4 - A1 and A8 - A4."""
+    row = {"arm_score": float(arm_report["score"]), "ref_score": float(ref_report["score"])}
+    row["d_s"] = row["arm_score"] - row["ref_score"]
+    for who, rep in (("arm", arm_report), ("ref", ref_report)):
+        ks = sorted(int(k) for k in rep["ordinary"])
+        row[f"{who}_A"] = {k: quality(rep, k) for k in ks}
+        row[f"{who}_G"] = quality(rep, 4) - quality(rep, 1)
+        if 8 in ks:
+            row[f"{who}_A8_minus_A4"] = quality(rep, 8) - quality(rep, 4)
+    row["d_G"] = row["arm_G"] - row["ref_G"]
+    return row
+
+
+def decide(rows, ref_scores):
+    """rows {seed: seed_row}, ref_scores {seed: score} (all of SEEDS) -> the pinned decision."""
+    if set(ref_scores) != set(SEEDS):
+        raise ValueError(f"the reference needs scores for seeds {SEEDS}, got {sorted(ref_scores)}")
+    thr = sum(ref_scores.values()) / len(SEEDS) - MARGIN
+    out = {"promotion_threshold": thr}
+    if 11 in rows:
+        out["s11_promoted"] = rows[11]["arm_score"] >= thr
+    if set(rows) == set(SEEDS):
+        ds = [rows[s]["d_s"] for s in SEEDS]
+        mean = sum(ds) / len(ds)
+        out.update({"mean_d_s": mean, "seeds_d_s_positive": sum(d > 0 for d in ds),
+                    "seeds_G_above_ref": sum(rows[s]["d_G"] > 0 for s in SEEDS)})
+        if all(d > 0 for d in ds):
+            out["verdict"] = "not excluded"
+        elif mean >= -MARGIN and min(ds) >= -SEED_FLOOR:
+            out["verdict"] = "removable (not worse, no gain)"
+        else:
+            out["verdict"] = "fails"
+    else:
+        out["verdict"] = "incomplete"
+    return out
+
+
+def curve(arm_epoch_log, ref_epoch_log):
+    """Per common epoch: arm a_k4 - reference a_k4; plus each curve's best epoch and the arm's drop from its
+    best epoch to its last."""
+    ref = {e["epoch"]: e["a_k4"] for e in ref_epoch_log}
+    arm = {e["epoch"]: e["a_k4"] for e in arm_epoch_log}
+    def best(c):  # ties: the earlier epoch, as train.best_entry
+        return max(c, key=lambda e: (c[e], -e))
+    last = max(arm)
+    return {"diff_by_epoch": {e: arm[e] - ref[e] for e in sorted(set(arm) & set(ref))},
+            "arm_best_epoch": best(arm), "arm_best_a_k4": arm[best(arm)],
+            "ref_best_epoch": best(ref), "ref_best_a_k4": ref[best(ref)],
+            "arm_last_epoch": last, "arm_last_minus_best": arm[last] - arm[best(arm)]}
+
+
+def verdict(runs, arm, ref, curve_ref=None):
+    """runs: the runs directory; arm / ref: run-name patterns with {seed}; curve_ref: a validated run."""
+    runs = Path(runs)
+    report = lambda name: runs / name / "eval_dev" / "report.json"  # noqa: E731
+    ref_scores = {s: float(_read(report(ref.format(seed=s)))["score"]) for s in SEEDS}
+    rows, prov = {}, {}
+    for s in SEEDS:
+        if report(arm.format(seed=s)).exists():
+            rows[s] = seed_row(_read(report(arm.format(seed=s))), _read(report(ref.format(seed=s))))
+            rec = _read(runs / arm.format(seed=s) / "run.json")
+            prov[s] = {"segments": rec["segments"], "gpu_hours": rec.get("gpu_hours"),
+                       "peak_cuda_gib": rec.get("peak_cuda_gib"),
+                       "core_dropout": rec["config"].get("core_dropout"),
+                       "eval_gpu_hours": _read(report(arm.format(seed=s))).get("gpu_hours")}
+    out = {"arm": arm, "ref": ref, "ref_scores": ref_scores, "seeds": rows, "provenance": prov,
+           "decision": decide(rows, ref_scores)}
+    log = runs / arm.format(seed=11) / "epoch_log.json"
+    if curve_ref is not None and log.exists():
+        out["curve_s11"] = {"ref": curve_ref, **curve(_read(log), _read(runs / curve_ref / "epoch_log.json"))}
+    return out
+
+
+# ---------------------------------------------------------------- CLI
+
+def _finite(obj):
+    """JSON without NaN/inf (they are not JSON); int dict keys become strings as json does."""
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return None
+    if isinstance(obj, dict):
+        return {k: _finite(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_finite(v) for v in obj]
+    return obj
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("config")
+    c.add_argument("--from-run", required=True, help="control run directory (its run.json config)")
+    c.add_argument("--p", type=float, required=True)
+    c.add_argument("--name", required=True)
+    c.add_argument("--val-every", type=int)
+    c.add_argument("--stop-epoch", type=int)
+    k = sub.add_parser("check")
+    k.add_argument("--control", required=True)
+    k.add_argument("--p0", required=True)
+    k.add_argument("--pdrop", required=True)
+    v = sub.add_parser("verdict")
+    v.add_argument("--runs", required=True)
+    v.add_argument("--arm", required=True, help="run-name pattern with {seed}")
+    v.add_argument("--ref", required=True, help="run-name pattern with {seed}")
+    v.add_argument("--curve-ref", help="a run with epoch_log.json (val_every 1) to compare the s11 curve to")
+    for s in (c, k, v):
+        s.add_argument("--out", required=True)
+    a = p.parse_args(argv)
+    if a.cmd == "config":
+        control = _read(Path(a.from_run) / "run.json")["config"]
+        res = make_config(control, a.p, a.name, a.val_every, a.stop_epoch)
+        line = f"CDROP_CONFIG {a.out} p={a.p}"
+    elif a.cmd == "check":
+        res = check(a.control, a.p0, a.pdrop)
+        line = (f"CDROP_CHECK {'PASS' if res['pass'] else 'FAIL'} "
+                f"p0 max_rel={res['p0']['max_rel_loss_diff']:.2e} "
+                f"pdrop max_rel_after0={res['pdrop']['max_rel_loss_diff_after_step0']:.2e}")
+    else:
+        res = verdict(a.runs, a.arm, a.ref, a.curve_ref)
+        line = f"CDROP_VERDICT {json.dumps(_finite(res['decision']))}"
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(_finite(res), indent=1) + "\n")
+    print(line, flush=True)
+    return 0 if a.cmd != "check" or res["pass"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
