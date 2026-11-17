@@ -6,6 +6,8 @@ token grid and the matching S x S label crop; y0 from the out-of-fold heads (tra
 with step_weights_k6 (6 steps) and step_weights (4 steps) + backward. Reuses gpu_checks._memory_runner
 (deterministic algorithms off, as training). Peak = torch.cuda.max_memory_allocated; on CPU the peak is
 "not measured" (state no_cuda, peak_gib null), never 0.
+The model is K_FINAL (cli/submission/model.py), not RECIPE: the inputs are encoder features without
+the RGB tile the RECIPE's RGB readout reads, and z is assumed a tensor (KL-114, KL-131).
 Prints `MEMPROF size=<S> steps=<k> batch=<b> peak_gib=<x>` per row and `MEMPROF_DONE`.
 Writes $TEAM/runs/memory_profile/result.json. --cpu-smoke: tiny synthetic inputs, no $TEAM access.
 """
@@ -21,7 +23,7 @@ except ImportError:
     import _bootstrap  # noqa: F401
     import gpu_checks as gc
 import torch  # noqa: E402
-from submission.model import build_refiner  # noqa: E402
+from submission.model import K_FINAL, build_refiner  # noqa: E402  (K_FINAL: plain features, KL-114)
 
 from roadseg import active_encoder as ae  # noqa: E402
 from roadseg import data, paths, runlog, train  # noqa: E402
@@ -62,7 +64,7 @@ def _smoke_inputs():
     ts = gc._SmokeTiles(BATCH)
     torch.manual_seed(0)
     heads = [dinov2.H0Head(gc.SMOKE_C).eval().requires_grad_(False) for _ in range(2)]
-    model = build_refiner(gc.SMOKE_C).train()
+    model = build_refiner(gc.SMOKE_C, K_FINAL).train()
     sizes = (2 * PATCH, 4 * PATCH)       # 4x4 token grid / 64 px labels is the smoke "full tile"
     return (ts.f.float(), ts.lab, torch.arange(BATCH) % 2), heads, model, gc.SMOKE_CFG, sizes, "cpu"
 
@@ -79,7 +81,7 @@ def _gpu_inputs():
     lab = torch.stack([it[1] for it in items]).cuda()
     fold = torch.tensor([it[2] for it in items])
     torch.manual_seed(cfg["seed"])
-    model = build_refiner(ae.CHANNELS).cuda().train()
+    model = build_refiner(ae.CHANNELS, K_FINAL).cuda().train()
     return (f, lab, fold), gc._fold_heads("cuda"), model, cfg, SIZES, "cuda"
 
 

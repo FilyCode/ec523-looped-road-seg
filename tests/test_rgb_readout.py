@@ -14,7 +14,7 @@ from make_demo import generate  # staff
 from PIL import Image
 from predict import predict_tensor  # staff
 from safetensors.torch import load_file, save_file
-from submission.model import RECIPE, build_refiner
+from submission.model import K_FINAL, build_refiner
 from submission.v2 import LoopState, RGBFeatures, RGBGuide, V2Refiner, with_rgb
 from torch.nn import functional as F
 
@@ -28,7 +28,7 @@ GRIDD4_RUN = paths.TEAM / "runs" / "v2s_w3_gridd4_s11"
 SMALL = {"d": 48, "depth": 1, "heads": 6, "window": 8, "n_global": 4}
 
 
-def _pair(c, model=RECIPE["model"], v2=RECIPE["v2"], weights=None):
+def _pair(c, model=K_FINAL["model"], v2=K_FINAL["v2"], weights=None):
     """(option off, option on) built from the same seed; the on model gets the off model's weights."""
     torch.manual_seed(0)
     off = V2Refiner(c, **model, **v2).eval()
@@ -78,7 +78,7 @@ def test_untrained_rgb_readout_on_gridd4_weights_returns_its_logits():
     cfg = json.loads((GRIDD4_RUN / "run.json").read_text())["config"]
     off_cfg = {**cfg["v2"], "rgb_readout": False}
     build_v2(ae.CHANNELS, cfg["model"], off_cfg).load_state_dict(weights, strict=True)
-    build_refiner(ae.CHANNELS).load_state_dict(weights, strict=True)
+    build_refiner(ae.CHANNELS, K_FINAL).load_state_dict(weights, strict=True)
     off, on = _pair(ae.CHANNELS, weights=weights)
     _assert_untrained_equals_off(off, on, ae.CHANNELS)
 
@@ -144,8 +144,12 @@ def test_config_validation():
         V2Options(rgb_readout=1)
     m = V2Refiner(8, **SMALL, rgb_readout=True)
     f, rgb, y0 = _inputs(8)
+    with torch.no_grad():
+        m.rgb.mix.weight.normal_(0, 0.1)  # a trained (non-zero) RGB term: plain features are refused
     with pytest.raises(ValueError, match="rgb_readout needs features with 8 encoder"):
         m.initialize(f, y0)
+    with pytest.raises(ValueError, match="rgb_readout needs features with 8 encoder"):
+        m.initialize(torch.randn(1, 9, 6, 5), y0)  # neither plain nor plain + RGB
     with pytest.raises(ValueError, match="not an integer multiple"):
         with_rgb(f, rgb[..., :-3])
     with pytest.raises(TypeError, match="LoopState"):
@@ -153,6 +157,26 @@ def test_config_validation():
     cfg = {"v2": {"rgb_readout": True}, "state_noise": {"p": 0.5, "sigma": 0.5}}
     with pytest.raises(ValueError, match=r"\[.rgb_readout.\] cannot be combined with state_noise"):
         train.check_signals(cfg)
+
+
+@pytest.mark.parametrize("v2", [
+    {"rgb_readout": True}, {"rgb_readout": True, "rgb_detail": {"width": 8, "res": 2, "dilations": [2]}}])
+def test_zero_rgb_term_runs_on_plain_features_with_the_rgb_logits(v2):
+    """The staff demo runner (cli/tests, make_demo) gives build_refiner plain features: accepted while the RGB
+    term's last conv is zero, with exactly the logits of the same model fed the RGB tile."""
+    torch.manual_seed(0)
+    m = V2Refiner(8, **SMALL, **v2).eval()
+    last = m.rgb.mix if "rgb_detail" not in v2 else m.rgb.out
+    with torch.no_grad():
+        for p in m.parameters():
+            if p is not last.weight:
+                p.add_(torch.randn_like(p) * 0.05)  # stem, core, readout live; only the last conv is 0
+    f, rgb, y0 = _inputs(8)
+    zp, yp = _unroll(m, f, y0, 3)
+    zr, yr = _unroll(m, with_rgb(f, rgb), y0, 3)
+    assert zp.guide is None and zr.guide is not None, "plain features must carry no guide, RGB ones one"
+    assert torch.equal(yp, yr), "plain-feature logits differ from the RGB logits of the zero-RGB-term model"
+    assert not torch.equal(yp, y0), "the refiner left y0 unchanged: the comparison would be vacuous"
 
 
 # --- training path -----------------------------------------------------------------------------------------

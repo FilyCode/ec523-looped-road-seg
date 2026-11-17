@@ -19,7 +19,9 @@ stored once per unroll, not once per step; each step adds Conv3x3(g * delta) (no
 update delta: a learned RGB-guided, spatially varying 3x3 filter of delta (Deep Guided Filter: guidance
 learned). It is zero wherever delta is zero, so the RGB never writes logits on its own (no segmentation
 bypass), and an untrained option returns today's logits. RGB never becomes a token: the core does not see
-it.
+it. Plain encoder features (no RGBFeatures, e.g. the staff demo runner) are accepted only while the RGB term
+is identically zero (its last conv all zero, as untrained), where the logits equal those with any RGB; a
+trained model raises on them.
 
 RGB detail (option rgb_detail = {"width", "res", "dilations"}, wave 5 w5r; needs rgb_readout, whose RGB input
 and LoopState carry it reuses, and replaces its `RGBGuide` with `RGBDetail`): a wider-field, state-conditioned
@@ -258,13 +260,22 @@ class LoopExtras:
     def structured(self):
         return self.rgb is not None or self.step_embed is not None
 
+    def _rgb_in(self, features):
+        """True if features carry the RGB tile (RGBFeatures). False for plain encoder features, accepted only
+        while the RGB term is identically zero (its bias-free last conv is all zero, as untrained: the staff
+        demo runner), where the logits equal those with any RGB. ValueError otherwise."""
+        want = self.enc_channels + 3 * self.stride * self.stride
+        if features.shape[1] == want:
+            return True
+        last = self.rgb.mix if isinstance(self.rgb, RGBGuide) else self.rgb.out
+        if features.shape[1] == self.enc_channels and not last.weight.any():
+            return False
+        raise ValueError(f"rgb_readout needs features with {self.enc_channels} encoder + "
+                         f"{want - self.enc_channels} RGB channels (RGBFeatures), got {features.shape[1]} "
+                         "(plain encoder features only while the RGB term is zero, i.e. untrained)")
+
     def _context(self, features):
-        if self.rgb is not None:
-            want = self.enc_channels + 3 * self.stride * self.stride
-            if features.shape[1] != want:
-                raise ValueError(f"rgb_readout needs features with {self.enc_channels} encoder + "
-                                 f"{want - self.enc_channels} RGB channels (RGBFeatures), "
-                                 f"got {features.shape[1]}")
+        if self.rgb is not None and self._rgb_in(features):
             features = features[:, :self.enc_channels]
         return super()._context(features)
 
@@ -273,7 +284,7 @@ class LoopExtras:
         if not self.structured:
             return z
         guide = None
-        if self.rgb is not None:
+        if self.rgb is not None and self._rgb_in(features):
             guide = self.rgb.stem(self.shuffle(features[:, self.enc_channels:]))
         return LoopState(z, guide, 0)
 
@@ -296,8 +307,9 @@ class LoopExtras:
         return torch.cat([x[:, :n], x[:, n:] + self.step_embed[min(t, STEP_CAP)]], 1)
 
     def _rgb_update(self, delta, guide, c, hw):
-        """delta + the RGB term; c = the core output's grid tokens [B,N,d] (read by rgb_detail only)."""
-        if self.rgb is None:
+        """delta + the RGB term; c = the core output's grid tokens [B,N,d] (read by rgb_detail only). No guide
+        (plain features, see _rgb_in): the term is zero, so delta."""
+        if self.rgb is None or guide is None:
             return delta
         if isinstance(self.rgb, RGBDetail):
             return delta + self.rgb(delta, guide, grid(c, c.shape[1], hw))

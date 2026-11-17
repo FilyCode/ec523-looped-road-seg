@@ -6,7 +6,7 @@ import math
 
 import pytest
 import torch
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import losses, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -159,7 +159,7 @@ def _forward_backward(extra, empty_tiles=2, y0_stats=None, parts=None):
     """forward_backward on 4 tiles (the first 4 - empty_tiles with road), fixed model, heads, generators."""
     torch.manual_seed(0)
     heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
-    model = build_refiner(8).train()
+    model = build_refiner(8, K_FINAL).train()  # PINS measured on K_FINAL (RECIPE before 2026-11-17)
     model.readout.weight.data.normal_(0, 0.05)
     g = torch.Generator().manual_seed(7)
     lab = torch.ones(4, 64, 64, dtype=torch.uint8)
