@@ -10,8 +10,13 @@
            K at every logged step (data order and schedule draws are seed-paired with the control); (3) the
            p = 0 losses match the control's within TOL_SAME at every logged step (today's code and data
            reproduce the control; GPU training is not bit-exact, Lovasz backward has no deterministic
-           kernel); (4) the p > 0 losses differ from the control's by more than TOL_DIFF at some step (the
-           hooks fired in training).
+           kernel); (4) at some step after 0, the p > 0 losses differ from the control's by more than
+           NOISE_FACTOR times the p = 0 run's largest difference, floored at NOISE_FLOOR (the hooks changed
+           training beyond GPU run-to-run noise).
+           Condition (4) was a fixed 1e-2 until 2026-11-17, a number set before any data. The first check
+           (job 8710792) measured the noise at 2.7e-5 and the dropout run's difference at 8.4e-3 after one
+           epoch: the hooks clearly acted (about 300x the noise), but the fixed bar measured how far one
+           epoch drifts, not whether the hooks act. Changed after that check, approved by tblst800.
   verdict  the pre-registered decision (experiments/cdrop_core_dropout_tblst800.md) from eval_dev/report.json
            of the arm and reference seeds: s11 promotion gate, seed-paired d_s and the 3/3 rule, the
            removable bar, loop gain G = A(4) - A(1) and A(8) - A(4) (report only), and the seed-11 dev curve
@@ -27,7 +32,8 @@ SEEDS = (11, 12, 13)
 MARGIN = 0.25  # D018 promotion / removable margin in score points (scripts/screen.py margin())
 SEED_FLOOR = 0.50  # D021/D026 removable bar: no seed below the reference by more than this
 RUN_ONLY_KEYS = ("overfit", "max_steps", "encoder", "baseline_sha256")  # added by train_refiner to run.json
-TOL_SAME, TOL_DIFF = 1e-3, 1e-2  # relative loss difference: p = 0 within, p > 0 beyond (check)
+TOL_SAME = 1e-3  # check: largest relative loss difference allowed for the p = 0 run
+NOISE_FACTOR, NOISE_FLOOR = 10.0, 1e-5  # check: p > 0 must differ by more than 10x the p = 0 run's difference
 
 
 def _read(path):
@@ -76,15 +82,21 @@ def check(control_run, p0_run, pdrop_run, allowed_keys=("name", "core_dropout", 
     """The four pre-check conditions (module docstring) on run directories; returns the result dict."""
     ctl_cfg = _read(Path(control_run) / "run.json")["config"]
     ctl_log = _read(Path(control_run) / "loss_log.json")
-    out, ok = {"control": str(control_run), "tol_same": TOL_SAME, "tol_diff": TOL_DIFF}, True
-    for label, run in (("p0", p0_run), ("pdrop", pdrop_run)):
+    out = {"control": str(control_run), "tol_same": TOL_SAME, "noise_factor": NOISE_FACTOR,
+           "noise_floor": NOISE_FLOOR}
+    ok = True
+    for label, run in (("p0", p0_run), ("pdrop", pdrop_run)):  # p0 first: it sets tol_diff
         rec = _read(Path(run) / "run.json")
         diff = {k: v for k, v in config_diff(ctl_cfg, rec["config"]).items() if k not in allowed_keys}
         rows = compare_logs(_read(Path(run) / "loss_log.json"), ctl_log)
         k_ok = all(same_k for _, same_k, _ in rows)
         max_rel = max(r for _, _, r in rows)
         max_rel_after0 = max((r for s, _, r in rows if s > 0), default=0.0)
-        loss_ok = max_rel <= TOL_SAME if label == "p0" else max_rel_after0 > TOL_DIFF
+        if label == "p0":
+            loss_ok = max_rel <= TOL_SAME
+            out["tol_diff"] = NOISE_FACTOR * max(max_rel, NOISE_FLOOR)
+        else:
+            loss_ok = max_rel_after0 > out["tol_diff"]
         out[label] = {"run": str(run), "core_dropout": rec["config"].get("core_dropout"),
                       "unexpected_config_diff": diff, "steps": [s for s, _, _ in rows], "k_match": k_ok,
                       "max_rel_loss_diff": max_rel, "max_rel_loss_diff_after_step0": max_rel_after0,
@@ -217,7 +229,8 @@ def main(argv=None):
         res = check(a.control, a.p0, a.pdrop)
         line = (f"CDROP_CHECK {'PASS' if res['pass'] else 'FAIL'} "
                 f"p0 max_rel={res['p0']['max_rel_loss_diff']:.2e} "
-                f"pdrop max_rel_after0={res['pdrop']['max_rel_loss_diff_after_step0']:.2e}")
+                f"pdrop max_rel_after0={res['pdrop']['max_rel_loss_diff_after_step0']:.2e} "
+                f"(needs > {res['tol_diff']:.2e})")
     else:
         res = verdict(a.runs, a.arm, a.ref, a.curve_ref)
         line = f"CDROP_VERDICT {json.dumps(_finite(res['decision']))}"

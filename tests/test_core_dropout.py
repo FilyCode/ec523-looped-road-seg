@@ -220,7 +220,7 @@ CTL_LOG = [(0, 4, 2.0), (50, 4, 5.0), (100, 6, 2.5)]
 
 
 @pytest.mark.parametrize("case,ok", [("pass", True), ("k", False), ("p0_loss", False), ("no_effect", False),
-                                     ("cfg", False)])
+                                     ("weak", False), ("cfg", False)])
 def test_check_conditions(tmp_path, case, ok):
     base = {"seed": 11, "lr": 3e-4, "name": "ref"}
     ctl = _run_dir(tmp_path, "ctl", base, CTL_LOG)
@@ -232,11 +232,15 @@ def test_check_conditions(tmp_path, case, ok):
         p0_log[1] = (50, 4, 5.1)
     if case == "no_effect":
         pd_log = CTL_LOG
+    if case == "weak":  # differs, but by 5x the p = 0 run's noise (1e-5), under NOISE_FACTOR = 10
+        pd_log = [(s, k, x * (1 + 5e-5)) for s, k, x in CTL_LOG]
     p0_cfg = {**base, "name": "c0", "core_dropout": {"p": 0.0}, "stop_epoch": 1}
     pd_cfg = {**base, "name": "c1", "core_dropout": {"p": 0.1}, "stop_epoch": 1,
               **({"lr": 1e-3} if case == "cfg" else {})}
     res = cdrop.check(ctl, _run_dir(tmp_path, "p0", p0_cfg, p0_log), _run_dir(tmp_path, "pd", pd_cfg, pd_log))
     assert res["pass"] is ok
+    if case != "p0_loss":
+        assert res["tol_diff"] == pytest.approx(10 * 1e-5)  # NOISE_FACTOR x the p = 0 run's 1e-5
 
 
 def _report(score, q):

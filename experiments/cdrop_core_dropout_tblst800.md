@@ -45,8 +45,18 @@ over steps. The loop gain is reported but does not decide the verdict.
 One epoch at p = 0 and one at p = 0.1 from the control's config. Pass iff the configs differ from the control
 only in the keys the check sets; every logged step drew the control's K (the data order and the schedule draws are
 seed-paired); p = 0 losses match the control within 1e-3 relative at every logged step (today's code and data
-reproduce the control); p = 0.1 losses differ by more than 1e-2 at some step after 0 (the hooks fired).
+reproduce the control); p = 0.1 losses differ, at some step after 0, by more than 10 times the p = 0 run's
+largest difference (the hooks changed training beyond run-to-run noise).
 Training also waits for a green test suite (staff 27, pytest, ruff).
+
+**Change to the pre-check after its first run (2026-11-17, approved by tblst800).** The last condition was
+first a fixed 1e-2, a number chosen before any data. The first check (job 8710792,
+`$TEAM/runs/tblst800_cdrop_check_8710792/result.json`) passed the other three conditions and measured:
+p = 0 noise 2.7e-5, p = 0.1 difference 8.4e-3 after one epoch, growing with the steps. The hooks acted (all 9
+attached, about 300 times the noise), but 0.84% is less than 1%, so the check failed. A fixed bar tests how
+far one epoch drifts, not whether the hooks act. The condition is now relative to the measured noise, and the
+same two runs were re-scored (`result_rescored.json`, same folder). The pre-check gates training only; the
+prediction and the decision rule below are unchanged.
 
 ## Decision rule (pinned)
 
