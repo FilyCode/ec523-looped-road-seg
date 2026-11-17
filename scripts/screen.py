@@ -428,6 +428,7 @@ def build_wave5e(ref):
     share its controls."""
     short = lambda change: _merge(WAVE4[ref], {**change, "epochs": W4_SHORT_EPOCHS})  # noqa: E731
     full = lambda change: _merge(WAVE4[ref], change)  # noqa: E731
+    final = lambda change: _merge(WAVE4[ref], {**change, "epochs": 60, "stop_epoch": 33})  # noqa: E731
     y0n = WAVE4[ref]["y0_noise"]
     arms = {
         "w5e_ref": ("short_control", short({})),
@@ -513,6 +514,10 @@ def build_wave5e(ref):
         # Loop arm (D039): the long progress loss passed the short screen (professor 2026-11-16: quality must
         # rise with K); full-length confirmation
         "w5f_prog16": ("addition", full({"progress": W5K_PROG16})),
+        # Final-schedule check (owner 2026-11-17): 60-epoch cosine stopped at 33 (D040); long progress loss
+        # alone and with the stay-put penalty, vs the reference w4_rgb_enrich_color_e60s33
+        "w5g_prog16": ("addition", final({"progress": W5K_PROG16})),
+        "w5g_prog16_stay": ("addition", final({"progress": W5K_PROG16, **W5E_K8, "stay_w": 1.0})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

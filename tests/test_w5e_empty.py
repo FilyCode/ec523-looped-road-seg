@@ -282,6 +282,9 @@ ARMS = {
     "w5f_stay_k8": ("addition", {"stay_w", "random_k", "p_k6", "grad_accum", "epochs"}),
     "w5f_asam": ("addition", {"sam", "epochs"}),
     "w5f_prog16": ("addition", {"progress", "epochs"}),
+    "w5g_prog16": ("addition", {"progress", "epochs", "stop_epoch"}),
+    "w5g_prog16_stay": ("addition", {"progress", "epochs", "stop_epoch", "stay_w", "random_k", "p_k6",
+                                     "grad_accum"}),
 }
 
 
