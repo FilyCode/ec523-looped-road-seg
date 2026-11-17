@@ -66,6 +66,33 @@ a few minutes expected (same order as H1's ~7 min/seed on a larger 2608-2162-til
 
 ---
 
-## Result
+## Result (measured 2026-11-14, job 8687469, 2004s wall-clock)
 
-(Filled in after the qsub job runs — not edited into the prediction above.)
+| seed | dev_A | dev_A_rural | recall on 198 missed | false-road cost (/224) |
+|---|---:|---:|---:|---:|
+| 11 | 0.4697 | 0.3670 | 22.7% | 29 |
+| 12 | 0.4621 | 0.3622 | 19.7% | 36 |
+| 13 | 0.4681 | 0.3650 | 25.3% | 37 |
+| **mean** | **0.4666** | **0.3647** | **22.6%** | **34.0 (15.2%)** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| `dev_A_mean` | 0.465 [0.455, 0.480] | 0.4666 | Yes |
+| `dev_A_mean_rural` | 0.39 [0.37, 0.41] | 0.3647 | **No — just below range** |
+| recall on missed | 10–30% | 22.6% | Yes |
+| false-road cost | 10–25 tiles | 34.0 tiles | **No — above range** |
+
+**Does not clear the D036 bar** (0.4666 vs 0.4778; mean lands almost exactly on the D036 *control's*
+own mean, coincidentally). **Direction and rough magnitude of the prediction held**: a real but modest
+recall gain (22.6%, vs H1's 78.3%), a modest false-road cost (15.2% of correctly-empty tiles, vs H1's
+36%), and a dev score that does not clear the bar — confirming H2 is a meaningfully weaker lever than
+H1, as predicted, since it corrects only the one measured colour statistic rather than carrying every
+real difference between Train and Val imagery. Two secondary numbers missed their predicted ranges on
+the pessimistic side (rural dev_A slightly low, false-road cost somewhat high relative to the recall
+gained) — worth noting the recall-to-cost ratio here (22.6% recall for 15.2% cost) is less favourable
+than H1's (78.3% recall for 36% cost, a roughly 2.2:1 ratio vs H2's roughly 1.5:1).
+
+**Verdict: H2 does not pass on its own** (D036 bar), and does not downstream-justify a refiner retrain
+the way H1's H0-level result did. Confirms real Val-tile exposure (H1) is doing most of the work; the
+colour statistic alone is a real but minor contributor. Not pursuing a second, larger-delta colour copy
+given the wave-4 "extra copies didn't help" precedent and this result's already-weak showing.
