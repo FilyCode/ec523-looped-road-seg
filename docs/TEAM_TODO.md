@@ -66,10 +66,18 @@ and its runs into its own plan section.
 - [x] **Philipp (11 Nov):** window-4 re-test on the current recipe: 51.712 / 51.548 / 52.272 vs 51.693 / 51.611 /
   51.724 (seeds 11/12/13); the +0.17 mean comes from seed 13 alone, so noise; not adopted. Fold-0 per-tile check
   (KL-128) and dev-loss split (KL-129: the dev loss rise is Lovasz overconfidence, not worse masks) are in the register.
-- [ ] **Philipp (12 Nov):** wave-5 10-epoch screen done (42 runs, KL-133): per-image clDice and Lovasz-last pass the
-  loop rule D039; no empty-tile or blanking arm raised the score. Running at 30 epochs (job 8597820, `w5f_*`): per-image
-  clDice, Lovasz-last, both, and the empty-tile arms negtopk03 and stay_k8; SAM / ASAM / self-distillation 10-epoch
-  screen (job 8596169). Stop rule decided: epoch 33 of 60 (D040). PR #26.
+- [x] **Philipp (12-13 Nov):** wave-5 screens. At 30 epochs vs the reference (51.676, 3 seeds): per-image clDice
+  -0.30 and Lovasz-last -0.32 (loop gain up, score down), both together -0.25 (loop gain about 1.5x); stay-put with K up
+  to 8 +0.13 (every seed better, not confirmed); hard-pixel penalty -0.03; ASAM +0.07 (1.9x training cost, no loop
+  gain). RGB detail module -1.24 at 10 epochs (KL-136). Stop rule: epoch 33 of 60 (D040).
+- [ ] **Philipp (16-17 Nov), professor's request "quality should rise with K":** K 0-16 curves with
+  `scripts/eval_long_k.py` (report guard: A at K 0/1/2/4/8 must match eval_dev). Current recipe peaks at K3-4 (0.521)
+  and falls to 0.494 at K16 while pinholes grow. Loop-shaping screen (10 epochs): the long progress loss (up to 16
+  steps, gradients through the last 4) is best (+0.15, passes D039, K8-K4 drop cut 60%); late stability check,
+  shrinking step size and convex readout do not help. At 30 epochs the long progress loss scores +0.18
+  (51.854; seeds -0.16 / +0.32 / +0.37), loop gain +0.0032 over the reference, K8-K4 -0.0001 vs -0.0078.
+  Owner 17 Nov: adopt it, and check on the final schedule (60 epochs, stop 33) alone and with stay-put (jobs 8711057,
+  8711058). Sources: `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
 - [ ] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
