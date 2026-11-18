@@ -56,3 +56,33 @@ double-counting the gain, or a baseline/checkpoint mismatch) before taking at fa
 3 training jobs (`scripts/qsub/train_refiner.qsub`, same cost class as any `w4_rgb_enrich_color` run per
 D032/D033 precedent, ~2.2 GPU-h each) + 3 eval jobs (`scripts/qsub/run_eval.qsub`, light). No new cache
 build (enrichment re-encodes on the fly, D023; `val_like_fold` heads already exist on disk from D042).
+
+---
+
+## Result (measured 2026-11-18, jobs 8732819-21 train, 8749452-54 eval)
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4873 | 0.5268 | 0.5324 | 0.5326 | 0.5272 | 0.5221 | 53.102 |
+| 12 | 0.4873 | 0.5251 | 0.5340 | 0.5344 | 0.5301 | 0.5238 | 53.173 |
+| 13 | 0.4873 | 0.5250 | 0.5347 | 0.5367 | 0.5312 | 0.5253 | 53.299 |
+| **mean** | 0.4873 | 0.5256 | 0.5337 | **0.5346** | 0.5295 | 0.5237 | **53.191** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| K4 dev A mean | 0.527 [0.525, 0.530] | 0.5346 | **No -- above range** |
+| Score | ~52.7 [52.5, 53.0] | 53.191 | **No -- above range** |
+
+**Exceeds the prediction, on the optimistic side.** Per this file's own "what would count against this"
+paragraph, a score above 53.0 was flagged as needing a bug check before trusting it: verified each seed's
+`report.json` carries its own matching checkpoint and `run.json`, the shared `baseline_val_like.safetensors`
+path, `rgb_features: true`, and `v2_options` exactly matching the recipe -- no mismatch found. A(0) is
+bit-identical across all three seeds and matches D042's own A(0) exactly, confirming no train/eval y0
+mismatch. Own spread (score, max-min) is 0.197, dwarfed by the delta against both single-arm references
+(+1.515 vs the recipe alone, +1.40 vs D042 alone) -- positive and far outside noise on 3 of 3 seeds.
+
+**Verdict: the two mechanisms are closer to fully additive than "mostly additive."** RGB-readout and
+enrichment training improve how the refiner loop processes whatever first guess it is handed, independent
+of which head produced that guess, so a better H0 and a better refiner architecture compound rather than
+trade off or overlap. This is the best dev score on record for this project at the time of writing. Full
+writeup: `DECISIONS.md` D044.
