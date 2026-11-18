@@ -2,7 +2,8 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-17
-**Status:** Preregistration. Committed before any evaluation of the arm (D009); not yet evaluated
+**Status:** Seed 11 evaluated 2026-11-17: promoted. Seeds 12 and 13 not run; the arm is incomplete (see Result).
+The preregistration below was committed before any evaluation of the arm (D009)
 
 ## Question
 
@@ -111,4 +112,24 @@ Seeds 12/13 about 2.6 GPU-h each.
 
 ## Result
 
-Not yet evaluated.
+Seed 11 only. Sources, under `$TEAM/runs/analysis_tblst800_cdrop/`:
+`verdict_w4_rgb_enrich_color_cdrop10_after_s11_8712897.json` (written by the training job, commit 60de070) and
+`verdict_w4_rgb_enrich_color_cdrop10_after_s11_rerun_17144ec.json` (the same inputs re-read by commit 17144ec,
+which adds report-only breakdowns; every field of the first file is identical in it).
+
+- **Decision:** seed 11 promoted (score 51.657, bar 51.426, reference s11 51.693, d_s −0.036); verdict
+  "incomplete". Seeds 12 and 13 were not run: on 2026-11-18 tblst800 chose to test p = 0.3 next instead
+  (`experiments/cdrop30_core_dropout_tblst800.md`). The arm stays incomplete.
+- **Prediction, held:** score inside the range (51.657 vs 51.55 predicted, closer to zero); promotion; best dev
+  epoch later than 16 (20; reference 16); G within ±0.003 of the reference (d_G −0.0026); peak memory
+  30.72 GiB; 3.59 GPU-h training + 0.15 evaluation.
+- **Prediction, missed:** the dev curve was above the reference on epochs 2–6 and below on 7–10 (listed above
+  under "what would count against it"); epoch 30 − best a_k4 −0.0029 (predicted ≥ −0.002); A(8) − A(4)
+  not less negative than the reference (difference +0.0001; predicted ≥ +0.001); the last logged training
+  loss below the reference's (1.596 vs 1.623, `loss_log.json` of the arm and `v2s_w4_rgb_enrich_color_s11`).
+- **Report only (rerun file):** d_s by score component: A1 +0.018, A2 +0.045, A4 −0.069, stress A4 −0.030,
+  so the arm is better after 1–2 steps and worse at 4. Ordinary K4 quality against the reference: urban
+  −0.0007, rural −0.0045. Epoch-mean training loss above the reference curve on 20 of 22 common epochs.
+- One seed. The placebo arms' per-seed d_s on earlier bases spans about −0.6 to +0.3 (`docs/SCREEN_RESULTS.md`),
+  so d_s −0.036 cannot be told from zero, and the component and domain differences (0.001–0.005) are not
+  evidence by themselves; the p = 0.3 arm tests whether they grow with the dose.
