@@ -20,7 +20,10 @@
   verdict  the pre-registered decision (experiments/cdrop_core_dropout_tblst800.md) from eval_dev/report.json
            of the arm and reference seeds: s11 promotion gate, seed-paired d_s and the 3/3 rule, the
            removable bar, loop gain G = A(4) - A(1) and A(8) - A(4) (report only), and the seed-11 dev curve
-           against a validated reference curve.
+           against a validated reference curve. Report only, added 2026-11-18 after the p = 0.1 seed-11
+           result (for the p = 0.3 arm's prediction; the decision is unchanged): d_s split into the four
+           leaderboard components, arm - reference quality per domain and K, and the epoch-mean training loss
+           against the reference curve.
 Every command writes JSON (--out) and prints one summary line.
 """
 import argparse
@@ -34,6 +37,8 @@ SEED_FLOOR = 0.50  # D021/D026 removable bar: no seed below the reference by mor
 RUN_ONLY_KEYS = ("overfit", "max_steps", "encoder", "baseline_sha256")  # added by train_refiner to run.json
 TOL_SAME = 1e-3  # check: largest relative loss difference allowed for the p = 0 run
 NOISE_FACTOR, NOISE_FLOOR = 10.0, 1e-5  # check: p > 0 must differ by more than 10x the p = 0 run's difference
+SCORE_PARTS = (("A1", "ordinary", 1, 0.2), ("A2", "ordinary", 2, 0.2), ("A4", "ordinary", 4, 0.4),
+               ("stress_A4", "stress_by_k", 4, 0.2))  # the staff leaderboard_score (cli/metrics.py)
 
 
 def _read(path):
@@ -113,8 +118,31 @@ def quality(report, k):
     return float(report["ordinary"][str(k)]["overall"]["quality"])
 
 
+def score_parts(arm_report, ref_report):
+    """Report only: each leaderboard component's share of d_s, 100 * weight * (arm - ref quality); the four
+    sum to d_s. None if a report lacks a component."""
+    try:
+        return {name: 100 * w * (float(arm_report[cond][str(k)]["overall"]["quality"])
+                                 - float(ref_report[cond][str(k)]["overall"]["quality"]))
+                for name, cond, k, w in SCORE_PARTS}
+    except KeyError:
+        return None
+
+
+def domain_diffs(arm_report, ref_report):
+    """Report only: {domain: {K: arm - ref quality}} on the ordinary condition, where both reports have it."""
+    out = {}
+    for k in sorted(arm_report["ordinary"], key=int):
+        ref_dom = ref_report["ordinary"].get(k, {}).get("by_domain", {})
+        for dom, m in arm_report["ordinary"][k].get("by_domain", {}).items():
+            if dom in ref_dom:
+                out.setdefault(dom, {})[int(k)] = float(m["quality"]) - float(ref_dom[dom]["quality"])
+    return out
+
+
 def seed_row(arm_report, ref_report):
-    """Seed-paired numbers of one seed: scores, d_s, A(K), loop gain G = A4 - A1 and A8 - A4."""
+    """Seed-paired numbers of one seed: scores, d_s, A(K), loop gain G = A4 - A1 and A8 - A4; report only:
+    d_s per score component and the per-domain quality differences."""
     row = {"arm_score": float(arm_report["score"]), "ref_score": float(ref_report["score"])}
     row["d_s"] = row["arm_score"] - row["ref_score"]
     for who, rep in (("arm", arm_report), ("ref", ref_report)):
@@ -124,6 +152,8 @@ def seed_row(arm_report, ref_report):
         if 8 in ks:
             row[f"{who}_A8_minus_A4"] = quality(rep, 8) - quality(rep, 4)
     row["d_G"] = row["arm_G"] - row["ref_G"]
+    row["d_s_parts"] = score_parts(arm_report, ref_report)
+    row["d_A_by_domain"] = domain_diffs(arm_report, ref_report)
     return row
 
 
@@ -153,16 +183,22 @@ def decide(rows, ref_scores):
 
 def curve(arm_epoch_log, ref_epoch_log):
     """Per common epoch: arm a_k4 - reference a_k4; plus each curve's best epoch and the arm's drop from its
-    best epoch to its last."""
+    best epoch to its last; report only: arm - reference epoch-mean training loss per common epoch."""
     ref = {e["epoch"]: e["a_k4"] for e in ref_epoch_log}
     arm = {e["epoch"]: e["a_k4"] for e in arm_epoch_log}
+    common = sorted(set(arm) & set(ref))
     def best(c):  # ties: the earlier epoch, as train.best_entry
         return max(c, key=lambda e: (c[e], -e))
     last = max(arm)
-    return {"diff_by_epoch": {e: arm[e] - ref[e] for e in sorted(set(arm) & set(ref))},
+    arm_tl = {e["epoch"]: e["train_loss"] for e in arm_epoch_log if "train_loss" in e}
+    ref_tl = {e["epoch"]: e["train_loss"] for e in ref_epoch_log if "train_loss" in e}
+    tl_diff = {e: arm_tl[e] - ref_tl[e] for e in common if e in arm_tl and e in ref_tl}
+    return {"diff_by_epoch": {e: arm[e] - ref[e] for e in common},
             "arm_best_epoch": best(arm), "arm_best_a_k4": arm[best(arm)],
             "ref_best_epoch": best(ref), "ref_best_a_k4": ref[best(ref)],
-            "arm_last_epoch": last, "arm_last_minus_best": arm[last] - arm[best(arm)]}
+            "arm_last_epoch": last, "arm_last_minus_best": arm[last] - arm[best(arm)],
+            "train_loss_diff_by_epoch": tl_diff,
+            "train_loss_epochs_above_ref": sum(d > 0 for d in tl_diff.values())}
 
 
 def verdict(runs, arm, ref, curve_ref=None):

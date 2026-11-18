@@ -197,10 +197,12 @@ def test_make_config_changes_only_the_keys_it_sets():
 
 
 @pytest.mark.skipif(not (CONTROL / "run.json").exists(), reason="needs the team runs folder")
-def test_committed_config_is_the_control_plus_dropout_and_validation():
-    committed = json.loads((REPO / "configs" / "w4_rgb_enrich_color_cdrop10.json").read_text())
+@pytest.mark.parametrize("name,p", [("w4_rgb_enrich_color_cdrop10", 0.1),
+                                    ("w4_rgb_enrich_color_cdrop30", 0.3)])
+def test_committed_config_is_the_control_plus_dropout_and_validation(name, p):
+    committed = json.loads((REPO / "configs" / f"{name}.json").read_text())
     control = json.loads((CONTROL / "run.json").read_text())["config"]
-    assert committed == cdrop.make_config(control, 0.1, "w4_rgb_enrich_color_cdrop10", val_every=1)
+    assert committed == cdrop.make_config(control, p, name, val_every=1)
 
 
 def test_margin_is_the_screens():
@@ -275,3 +277,42 @@ def test_curve_compares_common_epochs_and_finds_the_best():
     assert c["diff_by_epoch"] == pytest.approx({1: -0.05, 2: 0.02})
     assert (c["arm_best_epoch"], c["ref_best_epoch"], c["arm_last_epoch"]) == (2, 2, 4)
     assert c["arm_last_minus_best"] == pytest.approx(-0.01)
+    # no train_loss logged
+    assert (c["train_loss_diff_by_epoch"], c["train_loss_epochs_above_ref"]) == ({}, 0)
+
+
+def test_curve_training_loss_on_common_epochs():
+    arm = [{"epoch": e, "a_k4": 0.5, "train_loss": t} for e, t in ((1, 3.0), (2, 2.0), (3, 1.5))]
+    ref = [{"epoch": e, "a_k4": 0.5, "train_loss": t} for e, t in ((1, 2.9), (2, 2.1))]
+    c = cdrop.curve(arm, ref)
+    assert c["train_loss_diff_by_epoch"] == pytest.approx({1: 0.1, 2: -0.1})
+    assert c["train_loss_epochs_above_ref"] == 1
+
+
+def _full_report(q, stress4, domains=None):
+    """A report with the ordinary K qualities q, the stress K4 quality and the staff leaderboard score."""
+    from metrics import leaderboard_score  # staff
+    ordinary = {str(k): {"overall": {"quality": v}} for k, v in q.items()}
+    for dom, dq in (domains or {}).items():
+        for k, v in dq.items():
+            ordinary[str(k)].setdefault("by_domain", {})[dom] = {"quality": v}
+    return {"score": leaderboard_score(q[1], q[2], q[4], stress4), "ordinary": ordinary,
+            "stress_by_k": {"4": {"overall": {"quality": stress4}}}}
+
+
+def test_score_parts_follow_the_staff_weights_and_sum_to_d_s():
+    arm = _full_report({1: 0.51, 2: 0.52, 4: 0.519, 8: 0.511}, 0.515)
+    ref = _full_report({1: 0.508, 2: 0.516, 4: 0.521, 8: 0.513}, 0.517)
+    row = cdrop.seed_row(arm, ref)
+    parts = row["d_s_parts"]
+    assert parts == pytest.approx({"A1": 0.04, "A2": 0.08, "A4": -0.08, "stress_A4": -0.04})
+    assert sum(parts.values()) == pytest.approx(row["d_s"])
+    assert cdrop.score_parts(_report(1.0, {1: 0.5}), ref) is None  # a report without the components
+
+
+def test_domain_diffs_per_domain_and_k_where_both_have_them():
+    arm = _full_report({1: 0.5, 2: 0.5, 4: 0.5}, 0.5, {"urban": {1: 0.56, 4: 0.57}, "rural": {4: 0.42}})
+    ref = _full_report({1: 0.5, 2: 0.5, 4: 0.5}, 0.5, {"urban": {1: 0.55, 4: 0.575}})
+    d = cdrop.domain_diffs(arm, ref)
+    assert list(d) == ["urban"] and d["urban"] == pytest.approx({1: 0.01, 4: -0.005})
+    assert cdrop.seed_row(arm, ref)["d_A_by_domain"] == d
