@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import torch
 from PIL import Image
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import aux, cache, data, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -164,7 +164,7 @@ def _heads():
 def test_unroll_loss_adds_weighted_aux_on_step_states():
     """aux part = sum_t w_t * aux_loss(heads, grid tokens of the step-t state)."""
     torch.manual_seed(0)
-    model = build_refiner(8).eval()
+    model = build_refiner(8, K_FINAL).eval()  # z is a tensor here (K_FINAL; RECIPE carries a LoopState)
     model.readout.weight.data.normal_(0, 0.05)
     f, lab = torch.rand(2, 8, 4, 4), _labels(2)
     gt, valid = targets(lab)

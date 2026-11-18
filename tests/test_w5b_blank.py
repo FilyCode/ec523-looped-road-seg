@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import torch
 from PIL import Image
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import blank, cache, data, train
 from roadseg.aux import targets_from_labels
@@ -235,7 +235,7 @@ def _fit(tmp_path, extra, monkeypatch, epochs=2):
     run = tmp_path / "run"
     run.mkdir()
     cfg = {**CFG, "epochs": epochs, "y0_noise": {"p": 0.5}, **extra}
-    train.fit(cfg, ts, heads, "cpu", run, lambda: build_refiner(8),
+    train.fit(cfg, ts, heads, "cpu", run, lambda: build_refiner(8, K_FINAL),  # PIN_OFF measured on K_FINAL
               encode=lambda rgb: seen.append(rgb.clone()) or enc(rgb))
     return ts, seen, torch.load(run / "resume.pt", weights_only=False)
 

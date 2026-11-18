@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 import torch
-from submission.model import MIDWAY, build_refiner
+from submission.model import K_FINAL, MIDWAY, build_refiner
 
 from roadseg import aux, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -114,7 +114,7 @@ def test_state_noise_draws_from_sig_gen_not_global_rng_and_requires_it():
     train.unroll_loss(model, torch.zeros(b, 8, 4, 4), torch.zeros_like(gt), gt, gt > 0, [1.0], 3, LW,
                       config=cfg, sig_gen=torch.Generator().manual_seed(1))
     assert torch.equal(torch.get_rng_state(), before)
-    model2 = build_refiner(8).eval()  # model.initialize itself stays deterministic
+    model2 = build_refiner(8, K_FINAL).eval()  # model.initialize itself stays deterministic (tensor z)
     f = torch.rand(1, 8, 4, 4)
     y0 = torch.zeros(1, 1, 64, 64)
     assert torch.equal(model2.initialize(f, y0), model2.initialize(f, y0))

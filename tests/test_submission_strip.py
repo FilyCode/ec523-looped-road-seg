@@ -20,6 +20,7 @@ from scripts import run_eval, screen
 STRIP_RUN = paths.TEAM / "runs" / "v2s_strip_s13"
 STRIP_CKPT = STRIP_RUN / "refiner_ema.safetensors"
 GRIDD4_CKPT = paths.TEAM / "runs" / "v2s_w3_gridd4_s11" / "refiner_ema.safetensors"  # recipe k_final
+W4_CKPT = paths.TEAM / "runs" / "v2s_w4_rgb_enrich_color_s11" / "refiner_ema.safetensors"  # RECIPE
 ARMS = sorted({screen.BASE, *screen.ALL_ARMS})
 
 
@@ -107,17 +108,17 @@ def test_looped_is_v1_in_training_and_evaluation():
 
 
 def test_submission_variant_is_the_staff_loader():
-    if not GRIDD4_CKPT.exists():
-        pytest.skip(f"w3_gridd4 checkpoint not found: {GRIDD4_CKPT}")
-    unrolled.builder({"variant": "submission"}, ae.CHANNELS)().load_state_dict(load_file(str(GRIDD4_CKPT)))
+    if not W4_CKPT.exists():
+        pytest.skip(f"w4_rgb_enrich_color checkpoint not found: {W4_CKPT}")
+    unrolled.builder({"variant": "submission"}, ae.CHANNELS)().load_state_dict(load_file(str(W4_CKPT)))
     assert run_eval.BUILDS["submission"] is build_refiner, "run_eval submission must use cli/submission"
-    run_eval.check_checkpoint(GRIDD4_CKPT, "submission", run_eval.BUILDS["submission"])
+    run_eval.check_checkpoint(W4_CKPT, "submission", run_eval.BUILDS["submission"])
 
 
 def test_v1_checkpoint_refused_by_submission_with_clear_message():
     weights = _v1_weights()
     with pytest.raises(RuntimeError, match="Missing key"):  # the staff loader's strict load
         build_refiner(ae.CHANNELS).load_state_dict(weights, strict=True)
-    msg = r"variant 'submission' \(V2Refiner\): 38 missing keys.*v1 checkpoints use --variant looped"
+    msg = r"variant 'submission' \(V2Refiner\): 43 missing keys.*v1 checkpoints use --variant looped"
     with pytest.raises(ValueError, match=msg):
         run_eval.check_checkpoint(V1_CKPT, "submission", build_refiner)

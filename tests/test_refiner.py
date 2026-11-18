@@ -4,6 +4,7 @@ import torch
 from baseline import DemoBaseline  # staff
 from predict import predict_tensor  # staff
 from submission.model import build_refiner
+from submission.v2 import tokens_of
 
 
 @pytest.fixture
@@ -34,7 +35,7 @@ def test_state_changes_and_feedback_matters(setup):
         f, y0 = base(x)
         s0 = model.initialize(f, y0)
         s1, y1 = model.step(f, s0, y0)
-        assert not torch.equal(s0, s1)
+        assert not torch.equal(tokens_of(s0), tokens_of(s1))
         _, ya = model.step(f, s1, y1)
         _, yb = model.step(f, s1, y0)
         assert not torch.equal(ya, yb)

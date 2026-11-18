@@ -11,7 +11,7 @@ import torch
 from baseline import DemoBaseline  # staff
 from predict import predict_tensor  # staff
 from safetensors.torch import load_file
-from submission.model import RECIPE
+from submission.model import K_FINAL
 from submission.v2 import STEP_CAP, LoopState, RGBFeatures, V2Refiner
 
 from roadseg import active_encoder as ae
@@ -25,7 +25,7 @@ GRIDD4_RUN = paths.TEAM / "runs" / "v2s_w3_gridd4_s11"
 SMALL = {"d": 48, "depth": 1, "heads": 6, "window": 8, "n_global": 4}
 
 
-def _pair(c, model=RECIPE["model"], v2=RECIPE["v2"], weights=None):
+def _pair(c, model=K_FINAL["model"], v2=K_FINAL["v2"], weights=None):
     torch.manual_seed(0)
     off = V2Refiner(c, **model, **v2).eval()
     if weights is not None:
