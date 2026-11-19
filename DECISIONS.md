@@ -1276,3 +1276,55 @@ wave-4 "extra copies per tile gave no gain for the refiner" precedent and this r
 showing -- a stronger shift risks moving further from Train's real distribution without a correspondingly
 larger gain. **Does not reopen** the shipped recipe or any encoder decision (H0-level, Train-only
 change, no Val labels touched).
+
+## D044 — Combine D042's val_like H0 with the team's best recipe: gains stack, larger than predicted (2026-11-18)
+
+D042's val_like H0 fix (+0.0198 mean A(4) on plain `refiner_v1`, no RGB/enrichment) and the team's best
+recipe `w4_rgb_enrich_color` (RGB readout + colour/grid-flip enrichment, D031/D032; historical dev scores
+51.693/51.611/51.724, mean 51.676) were independently confirmed gains from different mechanisms -- an
+H0-level data fix vs a refiner-level architecture change -- never tested together. Retrained
+`w4_rgb_enrich_color` unchanged except `fold_heads` pointed at D042's `val_like_fold` OOF heads
+(`scripts/make_w4_rgb_enrich_color_val_like_config.py` -> `configs/w4_rgb_enrich_color_val_like.json`),
+evaluated with `--baseline` pointed at D042's bundled `baseline_val_like.safetensors`. No refiner-trainer
+or eval code change needed: `fold_heads` and `--baseline` were already generic (same mechanism as D038's
+`make_w3_gridd4_mixh0_config.py` and D042's own `make_refiner_v1_val_like_config.py`). Prediction
+registered first (`experiments/D044_combined_h0_recipe.md`): K4 dev A mean 0.527 (score ~52.7, range
+52.5-53.0), "mostly additive."
+
+**Measured 2026-11-18 (jobs 8732819-21 train, 8749452-54 eval; `$TEAM/runs/{v2s_w4_rgb_enrich_color_val_like_s1{1,2,3},eval_w4_rgb_enrich_color_val_like_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4873 | 0.5268 | 0.5324 | 0.5326 | 0.5272 | 0.5221 | 53.102 |
+| s12 | 0.4873 | 0.5251 | 0.5340 | 0.5344 | 0.5301 | 0.5238 | 53.173 |
+| s13 | 0.4873 | 0.5250 | 0.5347 | 0.5367 | 0.5312 | 0.5253 | 53.299 |
+| **mean** | 0.4873 | 0.5256 | 0.5337 | **0.5346** | 0.5295 | 0.5237 | **53.191** |
+
+A(0) is bit-identical across all three seeds (0.48727739576353607) and matches D042's own A(0) exactly --
+same bundled baseline, no train/eval y0 mismatch. Own spread (max-min) of the official score is 0.197,
+dwarfed by the delta against both reference points: **+1.515 vs the recipe alone** (53.191 - 51.676) and
+**+1.40 vs D042 alone** (53.191 - ~51.79) -- positive and far outside own-spread noise on 3 of 3 seeds,
+same sign-consistency-plus-own-spread standard as D035/D041/D042.
+
+**Exceeds the registered prediction** (0.527 / score ~52.7, range 52.5-53.0; measured 0.5346 / 53.191, a
+larger stack than expected per the prediction's own "what would count against this" note). Checked for a
+wiring bug before trusting it, per that same note: each seed's `report.json` records its own matching
+checkpoint and `run.json`, the shared `baseline_val_like.safetensors` path, `rgb_features: true`, and
+`v2_options` exactly matching the recipe (`ffn: mixffn, local: dw7, rgb_readout: true, smooth: true`) --
+no mismatch found. The two mechanisms appear to be closer to fully additive than "mostly additive":
+RGB-readout/enrichment improves how the loop refines whatever first guess it is handed, and does not
+depend on which head produced that guess, so a better H0 and a better refiner architecture compound
+rather than trade off.
+
+**This is the best dev score on record for this project at the time of writing**, ahead of the production
+recipe (51.676), D042's plain-refiner result (~51.79), and the 60-epoch/stop-33 final-schedule candidates
+being evaluated in parallel on `docs/w5-final-schedule` (reference 52.447, long-progress-loss 52.594) --
+though that comparison is not apples-to-apples: this run is the plain 30-epoch schedule, not the final
+60-epoch/stop-33 one, so a like-for-like comparison needs D044's combination re-run on that schedule
+before any recipe decision.
+
+**Does not reopen the shipped recipe by itself** -- this is Rocio's own H0 track result, not a team
+decision; the final recipe (schedule, long-progress-loss, encoder) is still open (`docs/TEAM_TODO.md`,
+18 Nov). **Does** strongly suggest the val_like H0 fix should be part of whatever recipe ships, and that
+testing it should extend to the actual final-schedule candidate, not just the 30-epoch baseline tested
+here.
