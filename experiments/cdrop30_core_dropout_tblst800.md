@@ -2,7 +2,8 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-18
-**Status:** Preregistration. Committed before any evaluation of the arm (D009); not yet evaluated
+**Status:** Seed 11 evaluated 2026-11-18: promoted. Seeds 12 and 13 not run yet (see Result).
+The preregistration below was committed before any evaluation of the arm (D009)
 
 ## Question
 
@@ -83,4 +84,26 @@ Pre-check about 0.2 GPU-h. Seed 11 about 3.6 GPU-h plus 0.15 evaluation. Seeds 1
 
 ## Result
 
-Not yet evaluated.
+Seed 11 only. Source: `$TEAM/runs/analysis_tblst800_cdrop/verdict_w4_rgb_enrich_color_cdrop30_after_s11_8748640.json`
+(training job 8748640, commit 0309cb2, clean; pre-check job 8748242 passed, suite job 8748241 green).
+
+- **Decision:** seed 11 promoted (score 52.184, bar 51.426, reference s11 51.693, d_s +0.490); verdict
+  "incomplete". Seeds 12 and 13 not run yet: on 2026-11-18 tblst800 chose to test p = 0.5 on seed 11 first
+  (`experiments/cdrop50_core_dropout_tblst800.md`). This arm stays promoted and open.
+- **Prediction, held:** promotion; d_s parts A1 (+0.065) and A2 (+0.111) > 0; best dev epoch 20; epoch-mean
+  training loss above the reference curve on 21 of 22 epochs (range ≥ 20); peak memory 30.72 GiB; 3.62 GPU-h
+  training + 0.16 evaluation.
+- **Prediction, missed:** the score, far above the range (52.184 vs 51.49 predicted, range 51.0–51.8); d_s > +0.25
+  was listed above under "what would count against it". A4 part +0.224 (predicted below −0.069); stress A4 part
+  +0.091 (predicted < 0); d_G +0.0024 (predicted below −0.0026); A(8) − A(4), arm − reference, +0.0031
+  (predicted within ±0.002); K4 quality rural +0.0092 above urban +0.0030 (predicted rural below urban); best dev
+  a_k4 0.5301 (predicted below 0.5224); epoch 30 − best −0.0032 (predicted ≥ −0.002).
+- The reasoning above (heavier noise costs more fitting than it regularises at 30 epochs) is contradicted on
+  this seed. The p = 0.1 step and domain pattern reversed rather than grew, so it was most likely noise.
+- **Checks on a gain this size:** the arm's recorded config differs from the reference run's only in
+  `core_dropout`, `name` and `val_every`; its evaluation used the reference's manifest, stress seed, baseline
+  file and v2 options. Its encoder code hash differs from the reference evaluation's (commit 6aa4794): the
+  encoder changes since are additions only (a new head class, two new files), and the evaluation path changed
+  only by an option this config leaves off (`delta_gate`) and an import move.
+- One seed. +0.49 is above every single-seed placebo difference in `docs/SCREEN_RESULTS.md` (−0.61 to +0.33),
+  and p = 0.3 was chosen after the p = 0.1 dev result.

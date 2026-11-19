@@ -198,7 +198,8 @@ def test_make_config_changes_only_the_keys_it_sets():
 
 @pytest.mark.skipif(not (CONTROL / "run.json").exists(), reason="needs the team runs folder")
 @pytest.mark.parametrize("name,p", [("w4_rgb_enrich_color_cdrop10", 0.1),
-                                    ("w4_rgb_enrich_color_cdrop30", 0.3)])
+                                    ("w4_rgb_enrich_color_cdrop30", 0.3),
+                                    ("w4_rgb_enrich_color_cdrop50", 0.5)])
 def test_committed_config_is_the_control_plus_dropout_and_validation(name, p):
     committed = json.loads((REPO / "configs" / f"{name}.json").read_text())
     control = json.loads((CONTROL / "run.json").read_text())["config"]
