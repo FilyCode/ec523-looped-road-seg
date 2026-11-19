@@ -76,8 +76,16 @@ and its runs into its own plan section.
   steps, gradients through the last 4) is best (+0.15, passes D039, K8-K4 drop cut 60%); late stability check,
   shrinking step size and convex readout do not help. At 30 epochs the long progress loss scores +0.18
   (51.854; seeds -0.16 / +0.32 / +0.37), loop gain +0.0032 over the reference, K8-K4 -0.0001 vs -0.0078.
-  Owner 17 Nov: adopt it, and check on the final schedule (60 epochs, stop 33) alone and with stay-put (jobs 8711057,
-  8711058). Sources: `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
+  Final-schedule check (60 epochs, stop 33; jobs 8711057, 8711058): reference `w4_rgb_enrich_color_e60s33` 52.634 /
+  52.326 / 52.380 (mean 52.447, s11 = epoch-33 checkpoint of `v2s_w4_rgb_enrich_color_e60_s11`; K8-K4 -0.0074);
+  long progress loss `w5g_prog16` 52.754 / 52.322 / 52.706 (mean 52.594, +0.15; K8-K4 +0.0017, rising);
+  with stay-put `w5g_prog16_stay` 52.513 / 52.673 / 52.493 (+0.11; K8-K4 -0.0008). Sources:
+  `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
+- [ ] **Owner (18 Nov): final recipe not decided yet**, more tests may come first. Leading candidate: current recipe +
+  long progress loss on the final schedule (above). Hand-in path ready (KL-131 closed, PR #30).
+- [ ] **Rocio (owner 18 Nov): DINOv3-L/16 on the current recipe.** Likely final encoder, but test more first, incl.
+  downsampling or other adjustments (cost: 53 GB cache, on-the-fly encoding at L size in the current recipe). Compare
+  with the DINOv2 final-schedule numbers above (52.447 reference, 52.594 with the long progress loss). Decision after.
 - [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
