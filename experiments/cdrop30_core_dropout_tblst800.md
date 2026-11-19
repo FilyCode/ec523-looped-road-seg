@@ -2,7 +2,7 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-18
-**Status:** Seed 11 evaluated 2026-11-18: promoted. Seeds 12 and 13 not run yet (see Result).
+**Status:** Seed 11 evaluated 2026-11-18: promoted. Seeds 12 and 13 submitted 2026-11-18 (see Result).
 The preregistration below was committed before any evaluation of the arm (D009)
 
 ## Question
@@ -88,8 +88,14 @@ Seed 11 only. Source: `$TEAM/runs/analysis_tblst800_cdrop/verdict_w4_rgb_enrich_
 (training job 8748640, commit 0309cb2, clean; pre-check job 8748242 passed, suite job 8748241 green).
 
 - **Decision:** seed 11 promoted (score 52.184, bar 51.426, reference s11 51.693, d_s +0.490); verdict
-  "incomplete". Seeds 12 and 13 not run yet: on 2026-11-18 tblst800 chose to test p = 0.5 on seed 11 first
-  (`experiments/cdrop50_core_dropout_tblst800.md`). This arm stays promoted and open.
+  "incomplete". Seeds 12 and 13 were submitted on 2026-11-18 at tblst800's request (jobs 8755719 and
+  8755720, commit 347144c, suite 8755569 green, pre-check 8748242), alongside the p = 0.5 seed-11 arm
+  (`experiments/cdrop50_core_dropout_tblst800.md`).
+- **Deviation: seeds 12 and 13 run with `val_every 1`**, from the same config file as seed 11, not without it
+  as the decision rule above says. The training job names the run after the config file, so a second file
+  without `val_every` would break the run-name pattern the verdict reads. Validation draws no random numbers
+  and does not change training (p = 0.1 arm, "What changes"); it costs about 1.1 GPU-h more per seed. Their
+  dev curves are report only; the verdict's curve section stays seed 11.
 - **Prediction, held:** promotion; d_s parts A1 (+0.065) and A2 (+0.111) > 0; best dev epoch 20; epoch-mean
   training loss above the reference curve on 21 of 22 epochs (range ≥ 20); peak memory 30.72 GiB; 3.62 GPU-h
   training + 0.16 evaluation.
