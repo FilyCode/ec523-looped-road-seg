@@ -11,10 +11,14 @@ from collections import Counter
 
 import _bootstrap  # noqa: F401
 import torch
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 
 from roadseg import cache, data, paths, runlog, train_h0
 from roadseg.encoder_select import active_encoder as ae
+from roadseg.encoders import dinov2
+from roadseg.encoders.dinov2 import H0Head, h0_logits
+
+ROAD = 3  # handout label convention, same constant as scripts/train_h0_val_like.py
 
 
 def load(tiles, key):
@@ -95,16 +99,121 @@ def cv_heads(scheme, key, tiles, run_dir):
     print(f"H0_CV_DONE scheme={scheme} heads={len(out)}")
 
 
+def production_head(device="cuda"):
+    """Copied from scripts/train_h0_val_like.py, same reason as every other train_h0_*.py script: a
+    read-only comparison against the shipped production head, never written to."""
+    sd = load_file(str(ae.BASELINE_FILE))
+    head = H0Head(ae.CHANNELS)
+    head.load_state_dict({n[5:]: v for n, v in sd.items() if n.startswith("head.")}, strict=True)
+    return head.to(device).eval().requires_grad_(False)
+
+
+@torch.no_grad()
+def predict(head, feats_i, label_shape, device):
+    y = h0_logits(head, feats_i.to(device).float(), label_shape)
+    return torch.sigmoid(y)[0, 0].cpu().numpy() >= 0.5
+
+
+def missed_and_empty_tiles(fdev, ldev, device="cuda"):
+    """Dev road tiles the production head misses entirely (empty K0, gt_road_px > 0) and dev non-road
+    tiles it correctly leaves empty (docs/H0_ENCODER_TASKS.md metrics (a)/(c))."""
+    head = production_head(device)
+    missed, empty_correct = [], []
+    for i in range(fdev.shape[0]):
+        p = predict(head, fdev[i:i + 1], ldev.shape[-2:], device)
+        gt_road_px = int((ldev[i].numpy() == ROAD).sum())
+        if not p.any():
+            (missed if gt_road_px > 0 else empty_correct).append(i)
+    return missed, empty_correct
+
+
+def recall_on_missed(head, fdev, ldev, indices, device="cuda"):
+    """Share of `indices` no longer empty under `head`, and their mean road IoU."""
+    if not indices:
+        return {"n": 0, "recall": None, "mean_road_iou": None}
+    non_empty, ious = 0, []
+    for i in indices:
+        p = predict(head, fdev[i:i + 1], ldev.shape[-2:], device)
+        gt_road = ldev[i].numpy() == ROAD
+        non_empty += int(p.any())
+        inter, union = int((p & gt_road).sum()), int((p | gt_road).sum())
+        ious.append(inter / union if union else 0.0)
+    return {"n": len(indices), "recall": non_empty / len(indices), "mean_road_iou": sum(ious) / len(ious)}
+
+
+def false_road_cost(head, fdev, ldev, indices, device="cuda"):
+    """Of dev tiles with no GT road the production head correctly leaves empty, how many `head` draws
+    road on at all (KL-098-style false-road count)."""
+    if not indices:
+        return {"n": 0, "n_now_nonempty": 0}
+    n_nonempty = sum(predict(head, fdev[i:i + 1], ldev.shape[-2:], device).any() for i in indices)
+    return {"n": len(indices), "n_now_nonempty": int(n_nonempty)}
+
+
+def all_data_head(scheme, key, tiles, run_dir):
+    """KL-135: the one H0 head genuinely missing from this tree -- trained on literally every labelled
+    tile (no fold excluded at all), for the K0 the final all-data model's hand-in reads at inference.
+    Distinct from cv_heads(): that function's 15 heads (job 8473232, D033) each exclude at least one
+    fold and are untouched here -- this adds a 16th, separate head/tag/seed, never re-running or
+    overwriting that job's artifacts.
+
+    No held-out score is possible by construction (every tile, including dev, is in its own training
+    set): the dev_score and recall/false-road numbers below are descriptive only, explicitly not a
+    held-out estimate -- the generalization estimate for this track remains the CV number (D033)."""
+    tag = f"{scheme}_all"
+    seed = CV_SEED0 + len(data.cv_head_sets(scheme))  # next free slot after the 15 CV heads (35 today)
+    paths.assert_not_staff_seed(seed)
+    rec = runlog.start(run_dir, {"seed": seed, "epochs": 40, "bs": 8, "lr": 1e-3, "fold_scheme": scheme,
+                                 "encoder_key": key.__dict__,
+                                 "note": "all labelled tiles, no fold excluded (KL-135)"})
+    feats, labels, doms = load(tiles, key)
+    print("ALL_DATA_SIZES", dict(sorted(Counter(doms).items())), "n_tiles", len(tiles), flush=True)
+    meta = {"fold_scheme": scheme, **{k: str(v) for k, v in runlog.git_state().items()}, "seed": str(seed),
+            "n_tiles": str(len(tiles)), "note": "all labelled tiles, no fold excluded"}
+    head = train_h0.fit(feats, labels, seed=seed, tag=tag)
+    save_head(tag, head, meta)
+
+    baseline_path = ae.WEIGHTS_DIR / f"baseline_h0_{tag}.safetensors"
+    dinov2.save_baseline(baseline_path, ae.load_encoder("cpu"), copy.deepcopy(head).cpu(),
+                         {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
+                          "encoder_sha256": data.sha256(ae.ENCODER_FILE), "source": "scripts/train_h0.py",
+                          "note": "all-data head (KL-135), not held-out"})
+
+    dev_tiles = [t for t in tiles if t.split == "dev"]
+    fdev, ldev, ddev = load(dev_tiles, key)
+    dev_score = train_h0.score(head, fdev, ldev, ddev)
+    missed, empty_correct = missed_and_empty_tiles(fdev, ldev)
+    recall_stats = recall_on_missed(head, fdev, ldev, missed)
+    cost_stats = false_road_cost(head, fdev, ldev, empty_correct)
+
+    runlog.finish(run_dir, rec, {
+        "tag": tag, "seed": seed, "file": str(ae.h0_file(tag)), "baseline_file": str(baseline_path),
+        "not_held_out": "dev tiles are inside this head's own training set; not a generalization estimate",
+        "dev_score_descriptive_only": dev_score,
+        "metric_a_recall_on_missed_descriptive_only": recall_stats,
+        "metric_c_false_road_cost_descriptive_only": cost_stats})
+    print(f"H0_ALL_DATA_DONE tag={tag} seed={seed} dev_A_descriptive_only={overall_a(dev_score)} "
+          f"recall_descriptive_only={recall_stats} false_road_cost_descriptive_only={cost_stats} "
+          f"baseline={baseline_path}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--fold-scheme", default="id64", choices=data.FOLD_SCHEMES,
                    help="id64: every head (full, folds, mix); region_v1: the two fold heads only; "
                         "cv5_v1: the 15 CV heads on all labelled tiles")
+    p.add_argument("--all-data", action="store_true",
+                   help="KL-135: instead of the 15 CV heads, train the one all-data head (no fold "
+                        "excluded) for the final model's K0; requires a CV --fold-scheme")
     a = p.parse_args()
+    if a.all_data and a.fold_scheme not in data.CV_FOLDS:
+        raise ValueError(f"--all-data needs a CV --fold-scheme (one of {sorted(data.CV_FOLDS)}), "
+                         f"got {a.fold_scheme!r}")
     key = ae.cache_key()
     tiles = data.read_split(_bootstrap.REPO / "splits" / "roadseg_v1.csv")
     if a.fold_scheme in data.CV_FOLDS:
-        cv_heads(a.fold_scheme, key, tiles, paths.TEAM / "runs" / f"h0_{a.fold_scheme}_{ae.NAME}")
+        run_dir = paths.TEAM / "runs" / f"h0_{a.fold_scheme}_{'all_' if a.all_data else ''}{ae.NAME}"
+        (all_data_head if a.all_data else cv_heads)(a.fold_scheme, key, tiles, run_dir)
         return
     train = [t for t in tiles if t.split == "train"]
     if a.fold_scheme != "id64":
