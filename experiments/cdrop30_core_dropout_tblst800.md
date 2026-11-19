@@ -2,7 +2,7 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-18
-**Status:** Seed 11 evaluated 2026-11-18: promoted. Seeds 12 and 13 submitted 2026-11-18 (see Result).
+**Status:** Complete 2026-11-19: **removable (not worse, no gain)** on three seeds (see Result).
 The preregistration below was committed before any evaluation of the arm (D009)
 
 ## Question
@@ -84,7 +84,24 @@ Pre-check about 0.2 GPU-h. Seed 11 about 3.6 GPU-h plus 0.15 evaluation. Seeds 1
 
 ## Result
 
-Seed 11 only. Source: `$TEAM/runs/analysis_tblst800_cdrop/verdict_w4_rgb_enrich_color_cdrop30_after_s11_8748640.json`
+### Three seeds (2026-11-19)
+
+Source: `$TEAM/runs/analysis_tblst800_cdrop/verdict_w4_rgb_enrich_color_cdrop30_after_s13_8755720.json`
+(written by the seed-13 job after both seed 12 and seed 13 were evaluated; seeds 12 and 13 at commit 347144c,
+clean).
+
+- **Verdict: removable (not worse, no gain).** d_s +0.490 / +0.180 / −0.129 (seeds 11 / 12 / 13), mean +0.181,
+  positive on 2 of 3, so not "not excluded"; mean ≥ −0.25 and no seed below −0.50. The prediction for the
+  3-seed verdict ("removable", "not excluded" ≈10%) held.
+- Report only: d_G > 0 on 3 of 3 (+0.0024 / +0.0004 / +0.0012); K4 quality on rural tiles above the reference on
+  3 of 3 (+0.0092 / +0.0027 / +0.0038), on urban tiles on 2 of 3 (+0.0030 / +0.0017 / −0.0036); A(8) − A(4) less
+  negative than the reference's on 2 of 3 (+0.0031 / +0.0021 / −0.0009). Training 3.62 / 3.64 / 3.63 GPU-h,
+  peak memory 30.7 GiB on every seed.
+- The seed-11 value was the highest of the three; the other two seeds put the arm's mean below the 0.25 margin.
+
+### Seed 11 (2026-11-18)
+
+Source: `$TEAM/runs/analysis_tblst800_cdrop/verdict_w4_rgb_enrich_color_cdrop30_after_s11_8748640.json`
 (training job 8748640, commit 0309cb2, clean; pre-check job 8748242 passed, suite job 8748241 green).
 
 - **Decision:** seed 11 promoted (score 52.184, bar 51.426, reference s11 51.693, d_s +0.490); verdict
