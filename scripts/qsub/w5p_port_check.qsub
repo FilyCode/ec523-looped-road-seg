@@ -9,14 +9,18 @@
 #$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
 #$ -cwd
 # cores: 3 as scripts/qsub/run_eval.qsub (the staff runner plus the metric workers); OMP/MKL threads = NSLOTS.
-# Port check of the RECIPE update (cli/submission/model.py RECIPE = w4_rgb_enrich_color): evaluates the SHIPPED
-# model (scripts/run_eval.py --variant submission: staff runner, build_refiner, RGBFeatures wrap from
-# RECIPE["v2"]["rgb_readout"]) with the s11 checkpoint of the same recipe on the dev manifest and compares score
-# and the per-K road/overall quality to the screen evaluation of the same checkpoint (--variant v2, built by
-# roadseg/v2.py build_v2 from the run's config). Same weights, same builder arithmetic: they must be equal.
+# Port check of the RECIPE update (cli/submission/model.py RECIPE = w4_rgb_enrich_color, KL-131), two parts:
+# 1. the SHIPPED model (scripts/run_eval.py --variant submission: staff predict.main, build_refiner, RGBFeatures
+#    wrap from RECIPE["v2"]["rgb_readout"]) with the s11 checkpoint of the same recipe on the dev manifest, at the
+#    reference's K list; score and per-K overall quality must equal the screen evaluation of the same checkpoint
+#    (--variant v2, built by roadseg/v2.py build_v2 from the run's config): same weights, same arithmetic.
+# 2. the hand-in command itself (scripts/run_predict.py = staff predict.main with its default handin_loader =
+#    cli/submission/model.py rgb_baseline(E + H0)) at --steps 4 on the same dev inputs: every probability file
+#    must equal part 1's pred_k4 bit for bit.
 # Usage: qsub scripts/qsub/w5p_port_check.qsub   (run from the worktree root; OUT must not exist)
 #   optional: -v OUT=<new dir> (default $RUN/eval_dev_submission), RUN=<run dir> (default v2s_w4_rgb_enrich_color_s11)
-# Artifact: $OUT/report.json; success = the log line PORT_OK (PORT_MISMATCH <numbers> otherwise, exit 1).
+# Artifacts: $OUT/report.json, $OUT/handin_k4/run.json; success = the log line PORT_OK (PORT_MISMATCH <what>
+# otherwise, exit 1).
 set -euo pipefail
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
@@ -25,20 +29,37 @@ RUN=${RUN:-/projectnb/ec523kb/students/phitro/team_shared/runs/v2s_w4_rgb_enrich
 OUT=${OUT:-$RUN/eval_dev_submission}
 REF=$RUN/eval_dev/report.json
 [ -r "$REF" ] || { echo "PORT_MISMATCH missing reference $REF" >&2; exit 2; }
-echo "commit $(git rev-parse --short HEAD) host $(hostname) start $(date)"
-$PY scripts/run_eval.py --checkpoint "$RUN/refiner_ema.safetensors" --manifest splits/manifests/dev.json \
-  --out "$OUT" --device cuda --keep-probs "" --ablation none --variant submission
-$PY - "$OUT/report.json" "$REF" <<'PYEOF'
+KS=$($PY -c 'import json, sys; print(",".join(sorted(json.load(open(sys.argv[1]))["ordinary"], key=int)))' "$REF")
+BASE=$($PY -c 'import json, sys; print(json.load(open(sys.argv[1]))["baseline"])' "$REF")
+echo "commit $(git rev-parse --short HEAD) host $(hostname) start $(date) ks $KS baseline $BASE"
+$PY scripts/run_eval.py --checkpoint "$RUN/refiner_ema.safetensors" --baseline "$BASE" \
+  --manifest splits/manifests/dev.json --out "$OUT" --device cuda --keep-probs 4 --ks "$KS" --ablation none \
+  --variant submission
+$PY scripts/run_predict.py --checkpoint "$RUN/refiner_ema.safetensors" --baseline "$BASE" --input "$OUT/inputs" \
+  --output "$OUT/handin_k4" --steps 4 --device cuda
+$PY - "$OUT/report.json" "$REF" "$OUT/pred_k4/probabilities" "$OUT/handin_k4/probabilities" <<'PYEOF'
 import json
 import sys
+from pathlib import Path
+
+import numpy as np
 
 new, ref = (json.load(open(p)) for p in sys.argv[1:3])
 assert new["variant"] == "submission" and new["rgb_features"] is True, (new["variant"], new["rgb_features"])
 q = lambda r: {k: v["overall"]["quality"] for k, v in r["ordinary"].items()}  # noqa: E731
 qn, qr = q(new), q(ref)
-ok = new["score"] == ref["score"] and qn == qr and bool(qn)
+score_ok = new["score"] == ref["score"] and qn == qr and bool(qn)
 print(f"score shipped {new['score']!r} reference {ref['score']!r}")
 print("per-K quality shipped", qn, "reference", qr)
-print("PORT_OK" if ok else f"PORT_MISMATCH score {new['score']!r} vs {ref['score']!r}; quality {qn} vs {qr}")
-sys.exit(0 if ok else 1)
+a, b = (Path(p) for p in sys.argv[3:5])
+fa, fb = ([f.relative_to(d) for f in sorted(d.rglob("*.npy"))] for d in (a, b))
+differ = [f for f in fa if f in fb and not np.array_equal(np.load(a / f), np.load(b / f))]
+files_ok = bool(fa) and fa == fb and not differ
+print(f"hand-in command K=4: {len(fb)} files; run_eval submission K=4: {len(fa)} files; {len(differ)} differ")
+if score_ok and files_ok:
+    print("PORT_OK")
+else:
+    print(f"PORT_MISMATCH score {new['score']!r} vs {ref['score']!r}; quality {qn} vs {qr}; "
+          f"hand-in files {len(fb)} vs {len(fa)}, differing {[str(f) for f in differ[:3]]}")
+sys.exit(0 if score_ok and files_ok else 1)
 PYEOF

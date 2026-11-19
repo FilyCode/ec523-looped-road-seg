@@ -66,10 +66,26 @@ and its runs into its own plan section.
 - [x] **Philipp (11 Nov):** window-4 re-test on the current recipe: 51.712 / 51.548 / 52.272 vs 51.693 / 51.611 /
   51.724 (seeds 11/12/13); the +0.17 mean comes from seed 13 alone, so noise; not adopted. Fold-0 per-tile check
   (KL-128) and dev-loss split (KL-129: the dev loss rise is Lovasz overconfidence, not worse masks) are in the register.
-- [ ] **Philipp (12 Nov):** wave-5 10-epoch screen done (42 runs, KL-133): per-image clDice and Lovasz-last pass the
-  loop rule D039; no empty-tile or blanking arm raised the score. Running at 30 epochs (job 8597820, `w5f_*`): per-image
-  clDice, Lovasz-last, both, and the empty-tile arms negtopk03 and stay_k8; SAM / ASAM / self-distillation 10-epoch
-  screen (job 8596169). Stop rule decided: epoch 33 of 60 (D040). PR #26.
+- [x] **Philipp (12-13 Nov):** wave-5 screens. At 30 epochs vs the reference (51.676, 3 seeds): per-image clDice
+  -0.30 and Lovasz-last -0.32 (loop gain up, score down), both together -0.25 (loop gain about 1.5x); stay-put with K up
+  to 8 +0.13 (every seed better, not confirmed); hard-pixel penalty -0.03; ASAM +0.07 (1.9x training cost, no loop
+  gain). RGB detail module -1.24 at 10 epochs (KL-138). Stop rule: epoch 33 of 60 (D040).
+- [ ] **Philipp (16-17 Nov), professor's request "quality should rise with K":** K 0-16 curves with
+  `scripts/eval_long_k.py` (report guard: A at K 0/1/2/4/8 must match eval_dev). Current recipe peaks at K3-4 (0.521)
+  and falls to 0.494 at K16 while pinholes grow. Loop-shaping screen (10 epochs): the long progress loss (up to 16
+  steps, gradients through the last 4) is best (+0.15, passes D039, K8-K4 drop cut 60%); late stability check,
+  shrinking step size and convex readout do not help. At 30 epochs the long progress loss scores +0.18
+  (51.854; seeds -0.16 / +0.32 / +0.37), loop gain +0.0032 over the reference, K8-K4 -0.0001 vs -0.0078.
+  Final-schedule check (60 epochs, stop 33; jobs 8711057, 8711058): reference `w4_rgb_enrich_color_e60s33` 52.634 /
+  52.326 / 52.380 (mean 52.447, s11 = epoch-33 checkpoint of `v2s_w4_rgb_enrich_color_e60_s11`; K8-K4 -0.0074);
+  long progress loss `w5g_prog16` 52.754 / 52.322 / 52.706 (mean 52.594, +0.15; K8-K4 +0.0017, rising);
+  with stay-put `w5g_prog16_stay` 52.513 / 52.673 / 52.493 (+0.11; K8-K4 -0.0008). Sources:
+  `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
+- [ ] **Owner (18 Nov): final recipe not decided yet**, more tests may come first. Leading candidate: current recipe +
+  long progress loss on the final schedule (above). Hand-in path ready (KL-131 closed, PR #30).
+- [ ] **Rocio (owner 18 Nov): DINOv3-L/16 on the current recipe.** Likely final encoder, but test more first, incl.
+  downsampling or other adjustments (cost: 53 GB cache, on-the-fly encoding at L size in the current recipe). Compare
+  with the DINOv2 final-schedule numbers above (52.447 reference, 52.594 with the long progress loss). Decision after.
 - [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
@@ -99,6 +115,10 @@ and its runs into its own plan section.
   Val tiles), so the D036 bar applies -- dev_A_mean 0.4666, does **not** clear 0.4778. Recall 22.6% / 
   false-road cost 15.2% (vs H1's 78.3% / 36%): a real but much smaller effect, confirming colour alone
   explains only a minor part of H1's gain. Not pursuing further. Full writeup: `DECISIONS.md` D043.
+- [ ] **Rocio (owner decision 13 Nov): all-data first-guess head for the final model (KL-135).** The shipped H0 is
+  Train-only (`baseline_h0_v1`) and no script trains one on all labelled tiles. Build an all-data H0 (same head), check it
+  against the Train-only head on held-out folds, and ship the refiner with the head it is tested with (D038 lesson).
+  Needed before the final all-data run (D040). Details: `docs/H0_ENCODER_TASKS.md` section 4.
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).

@@ -6,7 +6,7 @@ import math
 
 import pytest
 import torch
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import losses, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -159,7 +159,7 @@ def _forward_backward(extra, empty_tiles=2, y0_stats=None, parts=None):
     """forward_backward on 4 tiles (the first 4 - empty_tiles with road), fixed model, heads, generators."""
     torch.manual_seed(0)
     heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
-    model = build_refiner(8).train()
+    model = build_refiner(8, K_FINAL).train()  # PINS measured on K_FINAL (RECIPE before 2026-11-17)
     model.readout.weight.data.normal_(0, 0.05)
     g = torch.Generator().manual_seed(7)
     lab = torch.ones(4, 64, 64, dtype=torch.uint8)
@@ -266,11 +266,25 @@ ARMS = {
     "w5s_sam": ("short_addition", {"sam"}),
     "w5s_asam": ("short_addition", {"sam"}),
     "w5s_distill": ("short_addition", {"self_distill"}),
+    # RGB detail readout (tests/test_rgb_detail.py)
+    "w5r_detail": ("short_addition", {"v2"}),
+    "w5r_detail_small": ("short_addition", {"v2"}),
+    # loop shaping (tests/test_w5k_loop.py)
+    "w5k_prog16": ("short_addition", {"progress"}),
+    "w5k_latefp": ("short_addition", {"late_fixed_point"}),
+    "w5k_prog16_latefp": ("short_addition", {"progress", "late_fixed_point"}),
+    "w5k_damp": ("short_addition", {"v2"}),
+    "w5k_convex": ("short_addition", {"v2"}),
     "w5f_cldice_img": ("addition", {"cldice_per_image", "epochs"}),
     "w5f_lovasz_last": ("addition", {"lovasz_last", "epochs"}),
     "w5f_cldice_lovasz": ("addition", {"cldice_per_image", "lovasz_last", "epochs"}),
     "w5f_negtopk03": ("addition", {"neg_topk", "epochs"}),
     "w5f_stay_k8": ("addition", {"stay_w", "random_k", "p_k6", "grad_accum", "epochs"}),
+    "w5f_asam": ("addition", {"sam", "epochs"}),
+    "w5f_prog16": ("addition", {"progress", "epochs"}),
+    "w5g_prog16": ("addition", {"progress", "epochs", "stop_epoch"}),
+    "w5g_prog16_stay": ("addition", {"progress", "epochs", "stop_epoch", "stay_w", "random_k", "p_k6",
+                                     "grad_accum"}),
 }
 
 

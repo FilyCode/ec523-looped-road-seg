@@ -6,7 +6,7 @@ import math
 
 import pytest
 import torch
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import losses, train
 from roadseg.encoders.dinov2 import H0Head
@@ -106,7 +106,7 @@ def test_sam_leaves_params_without_a_gradient_alone():
 def _setup(extra):
     torch.manual_seed(0)
     heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
-    model = build_refiner(8).train()
+    model = build_refiner(8, K_FINAL).train()  # every parameter gets a grad (RECIPE's RGB guide does not)
     model.readout.weight.data.normal_(0, 0.05)
     lab = torch.ones(4, 64, 64, dtype=torch.uint8)
     lab[:2, 8:20, :] = 3

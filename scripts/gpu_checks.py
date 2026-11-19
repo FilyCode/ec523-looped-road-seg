@@ -10,6 +10,8 @@
 4 overfit8          own loop (ruling R9: not train.fit): one fixed batch of 8 Train tiles, AdamW,
                     20-step linear warmup then constant LR, 600 steps, no EMA/checkpoints/DataLoader;
                     weights [1.0] then [0, 0, 0, 1.0]; mean(last 20 losses) < 0.3 x mean(first 5).
+The model is K_FINAL (cli/submission/model.py), not RECIPE: the inputs are encoder features without
+the RGB tile the RECIPE's RGB readout reads, and z is assumed a tensor (KL-114, KL-131).
 Checks 1-2 run with deterministic algorithms (as staff predict.py); 3-4 without (Lovasz cumsum
 backward has no deterministic CUDA kernel). Writes $TEAM/runs/gpu_checks/result.json; exit 1 on a FAIL.
 --cpu-smoke runs the same check functions on a tiny random ViT and synthetic data, no $TEAM access.
@@ -34,7 +36,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from predict import predict_tensor  # noqa: E402  (staff)
 from safetensors.torch import load_file  # noqa: E402
-from submission.model import build_refiner  # noqa: E402
+from submission.model import K_FINAL, build_refiner  # noqa: E402  (K_FINAL: plain features, KL-114)
 
 from roadseg import active_encoder as ae  # noqa: E402
 from roadseg import cache, data, paths, runlog, train  # noqa: E402
@@ -292,7 +294,7 @@ def smoke_overfit_batch():
 def _smoke_setup(tmp):
     adapter, images = smoke_adapter_and_images(4)
     torch.manual_seed(0)
-    model = build_refiner(adapter.feature_channels).eval()
+    model = build_refiner(adapter.feature_channels, K_FINAL).eval()
     with torch.no_grad():
         model.readout.weight.normal_(0, 0.05)
     heads = [dinov2.H0Head(SMOKE_C).eval().requires_grad_(False) for _ in range(2)]
@@ -304,10 +306,10 @@ def _smoke_setup(tmp):
         "prefix": lambda: check_prefix(adapter, model, images[:2]),
         "cache": lambda: check_cache(adapter, smoke_cache_items(adapter, images, Path(tmp) / "features")),
         "memory": lambda: check_memory(
-            _memory_runner(build_refiner(SMOKE_C).train(), batch_fn, heads, SMOKE_CFG, "cpu"),
+            _memory_runner(build_refiner(SMOKE_C, K_FINAL).train(), batch_fn, heads, SMOKE_CFG, "cpu"),
             (2,), MEMORY_LIMIT_GIB),
-        "overfit": lambda: check_overfit(lambda: build_refiner(SMOKE_C), *smoke_overfit_batch(), SMOKE_CFG,
-                                         SMOKE_OVERFIT_STEPS),
+        "overfit": lambda: check_overfit(lambda: build_refiner(SMOKE_C, K_FINAL), *smoke_overfit_batch(),
+                                         SMOKE_CFG, SMOKE_OVERFIT_STEPS),
     }
 
 
@@ -353,7 +355,7 @@ def _gpu_setup():
 
     def prefix():
         torch.manual_seed(0)
-        model = build_refiner(ae.CHANNELS).cuda().eval()
+        model = build_refiner(ae.CHANNELS, K_FINAL).cuda().eval()
         with torch.no_grad():
             model.readout.weight.normal_(0, 0.05)   # so steps visibly change y
         return check_prefix(adapter(), model, [rgb(t) for t in dev[:2]])
@@ -374,7 +376,7 @@ def _gpu_setup():
             lab = torch.stack([it[1] for it in items[:b]]).cuda()
             return f, lab, torch.tensor([it[2] for it in items[:b]])
         torch.manual_seed(cfg["seed"])
-        model = build_refiner(ae.CHANNELS).cuda().train()
+        model = build_refiner(ae.CHANNELS, K_FINAL).cuda().train()
         st, det, nums = check_memory(_memory_runner(model, batch_fn, heads, cfg, "cuda"), batches,
                                      MEMORY_LIMIT_GIB)
         nums["cldice_iters"] = cfg["cldice_iters"]
@@ -387,7 +389,7 @@ def _gpu_setup():
         f = torch.stack([it[0] for it in items]).cuda().float()
         lab = torch.stack([it[1] for it in items]).cuda()
         y0 = train.oof_y0(heads, f, torch.tensor([it[2] for it in items]), lab.shape[-2:])
-        return check_overfit(lambda: build_refiner(ae.CHANNELS), f, y0, *targets(lab), cfg)
+        return check_overfit(lambda: build_refiner(ae.CHANNELS, K_FINAL), f, y0, *targets(lab), cfg)
     return {"prefix": prefix, "cache": cache_check, "memory": memory, "overfit": overfit}
 
 
