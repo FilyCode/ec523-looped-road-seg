@@ -59,6 +59,17 @@ far one epoch drifts, not whether the hooks act. The condition is now relative t
 same two runs were re-scored (`result_rescored.json`, same folder). The pre-check gates training only; the
 prediction and the decision rule below are unchanged.
 
+**Second change to the pre-check (2026-11-19, approved by tblst800).** The p = 0.5 check (job 8755570,
+`$TEAM/runs/tblst800_cdrop_check_8755570/result.json`) failed the p = 0 condition: its p = 0 run equalled the
+control bit for bit at steps 0 and 50, stayed near 1e-5 up to step 200, then jumped to 3.9e-3 at step 250 (GPU
+nondeterminism amplified; the two earlier p = 0 runs stayed near 3e-5). That also raised the noise-relative
+bar above the dropout run's own 3.1e-2. A whole-epoch tolerance judges how far the noise grows, not whether the
+code reproduces the control. The p = 0 and p > 0 conditions now judge the early steps: the p = 0 losses must
+equal the control's bit for bit at the first two logged steps (0 and 50), and the p > 0 loss must differ from
+the control's at step 0 (the first forward pass, before any update). Later steps are reported only
+(`scripts/cdrop.py`, docstring). All three checks so far were re-scored under it
+(`result_rescored_20261119.json` in each check folder). Again the pre-check gates training only.
+
 ## Decision rule (pinned)
 
 1. **Seed-11 promotion** (D018 amendment, `scripts/screen.py promote`): score(arm s11) ≥ mean(reference

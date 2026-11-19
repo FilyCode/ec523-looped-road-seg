@@ -219,31 +219,50 @@ def _run_dir(root, name, cfg, log):
     return d
 
 
-CTL_LOG = [(0, 4, 2.0), (50, 4, 5.0), (100, 6, 2.5)]
+CTL_LOG = [(0, 4, 2.0), (50, 4, 5.0), (100, 6, 2.5), (150, 4, 3.0)]
 
 
-@pytest.mark.parametrize("case,ok", [("pass", True), ("k", False), ("p0_loss", False), ("no_effect", False),
-                                     ("weak", False), ("cfg", False)])
+@pytest.mark.parametrize("case,ok", [
+    ("pass", True),
+    ("p0_late_noise", True),  # GPU noise after the early steps is reported, not judged (check 8755570)
+    ("k", False),
+    ("p0_step0", False),
+    ("p0_step50", False),  # any difference in the early steps fails: bit for bit
+    ("no_step0_effect", False),  # differs later only: not evidence that the hooks change the forward
+    ("no_effect", False),
+    ("short", False),  # fewer logged steps than EARLY_STEPS
+    ("cfg", False),
+])
 def test_check_conditions(tmp_path, case, ok):
     base = {"seed": 11, "lr": 3e-4, "name": "ref"}
     ctl = _run_dir(tmp_path, "ctl", base, CTL_LOG)
-    p0_log = [(s, k, x * (1 + 1e-5)) for s, k, x in CTL_LOG]
-    pd_log = [(0, 4, 2.0), (50, 4, 5.5), (100, 6, 2.6)]
+    p0_log = list(CTL_LOG[:2]) + [(s, k, x * (1 + 1e-5)) for s, k, x in CTL_LOG[2:]]
+    pd_log = [(0, 4, 2.0002), (50, 4, 5.5), (100, 6, 2.6), (150, 4, 3.1)]
+    if case == "p0_late_noise":
+        p0_log[3] = (150, 4, 3.0 * (1 + 4e-3))
     if case == "k":
         pd_log[2] = (100, 4, 2.6)
-    if case == "p0_loss":
-        p0_log[1] = (50, 4, 5.1)
+    if case == "p0_step0":
+        p0_log[0] = (0, 4, 2.0 * (1 + 1e-7))
+    if case == "p0_step50":
+        p0_log[1] = (50, 4, 5.0 * (1 + 1e-7))
+    if case == "no_step0_effect":
+        pd_log[0] = CTL_LOG[0]
     if case == "no_effect":
-        pd_log = CTL_LOG
-    if case == "weak":  # differs, but by 5x the p = 0 run's noise (1e-5), under NOISE_FACTOR = 10
-        pd_log = [(s, k, x * (1 + 5e-5)) for s, k, x in CTL_LOG]
+        pd_log = list(CTL_LOG)
+    if case == "short":
+        p0_log, pd_log = p0_log[:1], pd_log[:1]
     p0_cfg = {**base, "name": "c0", "core_dropout": {"p": 0.0}, "stop_epoch": 1}
     pd_cfg = {**base, "name": "c1", "core_dropout": {"p": 0.1}, "stop_epoch": 1,
               **({"lr": 1e-3} if case == "cfg" else {})}
     res = cdrop.check(ctl, _run_dir(tmp_path, "p0", p0_cfg, p0_log), _run_dir(tmp_path, "pd", pd_cfg, pd_log))
     assert res["pass"] is ok
-    if case != "p0_loss":
-        assert res["tol_diff"] == pytest.approx(10 * 1e-5)  # NOISE_FACTOR x the p = 0 run's 1e-5
+    if case == "pass":
+        assert res["p0"]["early_steps"] == [0, 50] and res["p0"]["early_rel_loss_diff"] == [0.0, 0.0]
+        assert res["pdrop"]["step0_rel_loss_diff"] == pytest.approx(1e-4)
+        assert res["p0"]["max_rel_loss_diff"] == pytest.approx(1e-5)  # report only
+    if case == "p0_late_noise":
+        assert res["p0"]["max_rel_loss_diff"] == pytest.approx(4e-3)
 
 
 def _report(score, q):

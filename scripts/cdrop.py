@@ -8,15 +8,20 @@
            arm's control config. Passes iff (1) both runs' configs equal the control's except for the keys
            the check sets, so encoder and baseline file are the control's; (2) both runs drew the control's
            K at every logged step (data order and schedule draws are seed-paired with the control); (3) the
-           p = 0 losses match the control's within TOL_SAME at every logged step (today's code and data
-           reproduce the control; GPU training is not bit-exact, Lovasz backward has no deterministic
-           kernel); (4) at some step after 0, the p > 0 losses differ from the control's by more than
-           NOISE_FACTOR times the p = 0 run's largest difference, floored at NOISE_FLOOR (the hooks changed
-           training beyond GPU run-to-run noise).
-           Condition (4) was a fixed 1e-2 until 2026-11-17, a number set before any data. The first check
-           (job 8710792) measured the noise at 2.7e-5 and the dropout run's difference at 8.4e-3 after one
-           epoch: the hooks clearly acted (about 300x the noise), but the fixed bar measured how far one
-           epoch drifts, not whether the hooks act. Changed after that check, approved by tblst800.
+           p = 0 losses equal the control's bit for bit at the first EARLY_STEPS logged steps (0 and 50):
+           today's code, data and initialisation reproduce the control before GPU nondeterminism (Lovasz
+           backward has no deterministic kernel) has compounded; (4) the p > 0 loss differs from the
+           control's at step 0, the first forward pass before any update, where (3) makes the p = 0 run
+           bit-exact: the hooks change the forward. Later steps are reported, not judged.
+           History (both changes made after seeing check data, approved by tblst800):
+           - until 2026-11-17: (3) p = 0 within 1e-3 relative at every logged step; (4) p > 0 differs by more
+             than a fixed 1e-2 after step 0. Check 8710792 (p = 0.1) failed (4) at 8.4e-3 with 2.7e-5 noise.
+           - 2026-11-17 to 2026-11-19: (4) became 10x the p = 0 run's largest difference (floor 1e-5). Check
+             8755570 (p = 0.5) then failed (3): its p = 0 run was bit-exact at steps 0 and 50, ~1e-5 up to
+             step 200, then jumped to 3.9e-3 at step 250 (GPU nondeterminism amplified), which also raised the
+             bar of (4) above the dropout run's 3.1e-2. A whole-epoch tolerance judges how far the noise
+             grows, not whether the code reproduces the control, so (3) and (4) now judge the early steps,
+             where all three checks so far were bit-exact at p = 0 and every p > 0 run differed at step 0.
   verdict  the pre-registered decision (experiments/cdrop_core_dropout_tblst800.md) from eval_dev/report.json
            of the arm and reference seeds: s11 promotion gate, seed-paired d_s and the 3/3 rule, the
            removable bar, loop gain G = A(4) - A(1) and A(8) - A(4) (report only), and the seed-11 dev curve
@@ -35,8 +40,7 @@ SEEDS = (11, 12, 13)
 MARGIN = 0.25  # D018 promotion / removable margin in score points (scripts/screen.py margin())
 SEED_FLOOR = 0.50  # D021/D026 removable bar: no seed below the reference by more than this
 RUN_ONLY_KEYS = ("overfit", "max_steps", "encoder", "baseline_sha256")  # added by train_refiner to run.json
-TOL_SAME = 1e-3  # check: largest relative loss difference allowed for the p = 0 run
-NOISE_FACTOR, NOISE_FLOOR = 10.0, 1e-5  # check: p > 0 must differ by more than 10x the p = 0 run's difference
+EARLY_STEPS = 2  # check: the first logged steps (0 and 50) on which the p = 0 run must be bit-exact
 SCORE_PARTS = (("A1", "ordinary", 1, 0.2), ("A2", "ordinary", 2, 0.2), ("A4", "ordinary", 4, 0.4),
                ("stress_A4", "stress_by_k", 4, 0.2))  # the staff leaderboard_score (cli/metrics.py)
 
@@ -87,27 +91,29 @@ def check(control_run, p0_run, pdrop_run, allowed_keys=("name", "core_dropout", 
     """The four pre-check conditions (module docstring) on run directories; returns the result dict."""
     ctl_cfg = _read(Path(control_run) / "run.json")["config"]
     ctl_log = _read(Path(control_run) / "loss_log.json")
-    out = {"control": str(control_run), "tol_same": TOL_SAME, "noise_factor": NOISE_FACTOR,
-           "noise_floor": NOISE_FLOOR}
+    out = {"control": str(control_run), "rule": "early steps (2026-11-19)", "early_steps": EARLY_STEPS}
     ok = True
-    for label, run in (("p0", p0_run), ("pdrop", pdrop_run)):  # p0 first: it sets tol_diff
+    for label, run in (("p0", p0_run), ("pdrop", pdrop_run)):
         rec = _read(Path(run) / "run.json")
         diff = {k: v for k, v in config_diff(ctl_cfg, rec["config"]).items() if k not in allowed_keys}
         rows = compare_logs(_read(Path(run) / "loss_log.json"), ctl_log)
         k_ok = all(same_k for _, same_k, _ in rows)
-        max_rel = max(r for _, _, r in rows)
-        max_rel_after0 = max((r for s, _, r in rows if s > 0), default=0.0)
+        early = rows[:EARLY_STEPS]
+        step0 = rows[0][2] if rows and rows[0][0] == 0 else None
         if label == "p0":
-            loss_ok = max_rel <= TOL_SAME
-            out["tol_diff"] = NOISE_FACTOR * max(max_rel, NOISE_FLOOR)
+            loss_ok = len(early) == EARLY_STEPS and all(r == 0.0 for _, _, r in early)
         else:
-            loss_ok = max_rel_after0 > out["tol_diff"]
+            loss_ok = step0 is not None and step0 > 0.0
         out[label] = {"run": str(run), "core_dropout": rec["config"].get("core_dropout"),
                       "unexpected_config_diff": diff, "steps": [s for s, _, _ in rows], "k_match": k_ok,
-                      "max_rel_loss_diff": max_rel, "max_rel_loss_diff_after_step0": max_rel_after0,
-                      "loss_ok": loss_ok, "gpu_hours": rec.get("gpu_hours"),
-                      "peak_cuda_gib": rec.get("peak_cuda_gib"), "git": rec["segments"][-1]}
-        ok = ok and not diff and k_ok and loss_ok and len(rows) >= 2
+                      "early_steps": [s for s, _, _ in early],
+                      "early_rel_loss_diff": [r for _, _, r in early],
+                      "step0_rel_loss_diff": step0, "loss_ok": loss_ok,
+                      "max_rel_loss_diff": max((r for _, _, r in rows), default=None),  # report only
+                      "max_rel_loss_diff_after_step0": max((r for s, _, r in rows if s > 0), default=None),
+                      "gpu_hours": rec.get("gpu_hours"), "peak_cuda_gib": rec.get("peak_cuda_gib"),
+                      "git": rec["segments"][-1]}
+        ok = ok and not diff and k_ok and loss_ok and len(rows) >= EARLY_STEPS
     out["pass"] = ok
     return out
 
@@ -263,10 +269,13 @@ def main(argv=None):
         line = f"CDROP_CONFIG {a.out} p={a.p}"
     elif a.cmd == "check":
         res = check(a.control, a.p0, a.pdrop)
+        fmt = lambda x: "none" if x is None else f"{x:.2e}"  # noqa: E731
         line = (f"CDROP_CHECK {'PASS' if res['pass'] else 'FAIL'} "
-                f"p0 max_rel={res['p0']['max_rel_loss_diff']:.2e} "
-                f"pdrop max_rel_after0={res['pdrop']['max_rel_loss_diff_after_step0']:.2e} "
-                f"(needs > {res['tol_diff']:.2e})")
+                f"p0 steps {res['p0']['early_steps']} "
+                f"rel={[fmt(r) for r in res['p0']['early_rel_loss_diff']]} (needs all 0); "
+                f"pdrop step0 rel={fmt(res['pdrop']['step0_rel_loss_diff'])} (needs > 0); "
+                f"report only: p0 max {fmt(res['p0']['max_rel_loss_diff'])}, "
+                f"pdrop max {fmt(res['pdrop']['max_rel_loss_diff'])}")
     else:
         res = verdict(a.runs, a.arm, a.ref, a.curve_ref)
         line = f"CDROP_VERDICT {json.dumps(_finite(res['decision']))}"

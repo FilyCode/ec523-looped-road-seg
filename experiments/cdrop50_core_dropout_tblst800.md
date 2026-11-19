@@ -30,8 +30,10 @@ As in the p = 0.1 and p = 0.3 arms, unchanged:
 
 - Controls: score against `v2s_w4_rgb_enrich_color_s1{1,2,3}`, seed-paired; curve against
   `v2s_w4_rgb_enrich_color_e30s22_s11`.
-- Pre-check: `scripts/qsub/cdrop_check.qsub` with `P=0.5` (the four conditions, the noise-relative last
-  condition of 2026-11-17), plus a green test suite. Both gate training.
+- Pre-check: `scripts/qsub/cdrop_check.qsub` with `P=0.5`, plus a green test suite. Both gate training. The
+  check (job 8755570) failed the p = 0 condition of the 2026-11-17 rule through GPU noise after step 200; the
+  rule was changed on 2026-11-19 to judge the early steps (p = 0.1 arm, "Second change to the pre-check") and
+  the same runs re-scored (`result_rescored_20261119.json`). Training waited for that re-score.
 - Decision rule (pinned): seed-11 promotion iff score ≥ mean(reference s11–s13) − 0.25 = 51.426; promoted →
   seeds 12 and 13, then "not excluded" iff d_s > 0 on 3/3, "removable (not worse, no gain)" iff mean d_s ≥ −0.25
   and no seed < −0.50, otherwise "fails". G, A(8) − A(4), the curve and the breakdowns are reported, not
