@@ -2,8 +2,9 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-18
-**Status:** Preregistration. Committed before any evaluation of the arm (D009); not yet evaluated. Seeds 12 and
-13 were submitted before seed 11 was evaluated (see "Seeds 12 and 13")
+**Status:** Complete 2026-11-19: **dropped at s11** (score 51.294, bar 51.426). Seeds 12 and 13 ran before the
+gate (see "Seeds 12 and 13") and are reported only (see Result). The preregistration below was committed before any
+evaluation of the arm (D009)
 
 ## Question
 
@@ -100,4 +101,48 @@ the three seeds was evaluated:
 
 ## Result
 
-Not yet evaluated.
+Sources, under `$TEAM/runs/analysis_tblst800_cdrop/`:
+- `verdict_w4_rgb_enrich_color_cdrop50_after_s11_8758649.json`, written by the seed-11 training job.
+- `verdict_w4_rgb_enrich_color_cdrop50_after_s13_8759040.json`, written by the seed-13 job after seeds 11 and 12
+  were evaluated. Its seed-11 row is identical to the first file's.
+
+All three jobs ran at commit 44c5084 with a clean tree, under pre-check 8755570 (re-scored) and suite 8758593.
+
+- **Decision: dropped at s11.** Seed 11 scored 51.294, below the bar of 51.426 (`s11_promoted` false; reference s11
+  51.693, d_s −0.399). Under the pinned rule the arm stops here, and seeds 12 and 13 are reported only.
+- **Seeds 12 and 13, report only.** d_s −0.399 / −0.525 / −0.635 (seeds 11 / 12 / 13), mean −0.520, positive on
+  0 of 3. The JSON's three-seed field reads "fails" (mean below −0.25, two seeds below −0.50), so the three-seed
+  rule would also have rejected the arm. Every seed scored below the p = 0.3 arm at the same seed
+  (+0.490 / +0.180 / −0.129).
+- Every d_s part was negative on every seed, A4 the largest:
+
+  | d_s part | Seed 11 | Seed 12 | Seed 13 |
+  |---|---:|---:|---:|
+  | A1 | −0.034 | −0.055 | −0.078 |
+  | A2 | −0.038 | −0.075 | −0.092 |
+  | A4 | −0.223 | −0.235 | −0.290 |
+  | Stress A4 | −0.104 | −0.160 | −0.175 |
+
+- d_G was negative on 3 of 3 (−0.0039 / −0.0031 / −0.0033). A(8) − A(4) was more negative than the reference's on
+  3 of 3 (arm −0.0102 / −0.0095 / −0.0089, reference −0.0081 / −0.0075 / −0.0078). K4 quality against the
+  reference: urban −0.0065 / −0.0030 / −0.0096, rural −0.0038 / −0.0107 / −0.0011.
+- **Prediction, held:**
+  - the score was below the p = 0.3 arm's 52.184;
+  - epoch-mean training loss was above the reference curve on 21 of 22 epochs (predicted 22, range ≥ 21);
+  - peak memory was 30.72 GiB;
+  - training took 3.67 GPU-h, plus 0.16 for evaluation;
+  - at K4 on seed 11, the rural difference (−0.0038) was above the urban one (−0.0065), though both were negative.
+- **Prediction, missed:**
+  - the score, 51.294, fell just below the range (predicted 51.89, range 51.3–52.4);
+  - promotion (predicted ≈80%);
+  - the three-seed verdict (predicted "not excluded" or "removable");
+  - all four score parts > 0: all four were < 0;
+  - A(8) − A(4), arm − reference, > +0.002: the arm was more negative than the reference;
+  - the dev curve above the reference on at least 18 of 22 epochs: it was above on 7 (epochs 1–7) and below from
+    epoch 8;
+  - best dev epoch 20 or later: it was 14 (a_k4 0.5201; reference epoch 16, 0.5245; epoch 30 − best −0.0044).
+- What would count against the prediction happened on seed 11: d_s < 0 with the dev curve below the reference on
+  most epochs. On this recipe at 30 epochs, p = 0.5 is past the useful range. The reasoning that the p = 0.3 gain
+  would hold at p = 0.5 is contradicted.
+- On seed 11 the three values of p gave d_s −0.036 (p = 0.1), +0.490 (p = 0.3) and −0.399 (p = 0.5). Each value
+  was chosen after the previous one's result.
