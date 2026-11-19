@@ -339,6 +339,19 @@ To do: (1) decide which H0 file the hand-in loads at K=0 (candidates: a new all-
 training y0 match (D038 lesson); (4) KL-131 (hand-in path for the RGB recipe) is the same hand-in decision. An all-data
 head has no out-of-fold score, so its estimate is the CV number (STAFF_ANSWERS 2026-11-02).
 
+**Done 2026-11-18 (Rocio, D045, job 8756239):** (1) decided the genuine all-data head, not the 4-fold
+stand-in. (2) `scripts/train_h0.py --fold-scheme cv5_v1 --all-data` trains it -- tag `cv5_v1_all`, seed
+35, bundled as `baseline_h0_cv5_v1_all.safetensors` (new file, `baseline_h0_v1` untouched). (3) needed no
+new code: `scripts/train_refiner.py`'s `cv_round: "final"` already uses the 15 existing CV heads
+(`h0_cv5_v1_x0`..`x4`+pairs, job 8473232) correctly over every fold -- confirmed by reading
+`load_cv_heads`/`y0_head_folds`, not yet re-verified by an actual smoke run against the new baseline
+(still to do, before the real final-model training job). (4) KL-131 (hand-in RGB path) closed separately,
+2026-11-17, `main`. Descriptive-only numbers (not held-out): dev_A 0.7013, recall on the 198 missed tiles
+89.4%, false-road cost 62/224 -- compare against the Train-only head's own 0.4646 / 0% on the same terms,
+not against the CV estimate (DECISIONS.md D045 has the full caveat). **Still open:** the actual final-model
+training run itself -- which recipe (current vs long-progress-loss), which schedule (D040's 60-epoch/
+stop-33) -- is a separate, larger, owner-level decision this entry does not make.
+
 ## 5. Open questions for the team
 
 1. Does the hidden test set look like Val? H1 fixes dev and holdout; an unseen region may still be missed (H0R closing).

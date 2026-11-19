@@ -1328,3 +1328,51 @@ decision; the final recipe (schedule, long-progress-loss, encoder) is still open
 18 Nov). **Does** strongly suggest the val_like H0 fix should be part of whatever recipe ships, and that
 testing it should extend to the actual final-schedule candidate, not just the 30-epoch baseline tested
 here.
+
+## D045 — KL-135: the all-data H0 head for the final model (2026-11-18)
+
+The final all-data model must ship with an H0 head trained on **every** labelled tile, not the
+Train-only `baseline_h0_v1` (KL-135). Investigation found most of the mechanism already built: the
+refiner-training side (`scripts/train_refiner.py`, `data.y0_head_folds(scheme, "final")`) already
+consumes the 15 existing CV heads (`h0_cv5_v1_x0`..`x4`+pairs, job 8473232, D033) correctly over all
+5 folds -- no code change needed there. The one genuinely missing artifact was a head trained on all
+4191 tiles with **no** fold excluded at all, for the K0 the hand-in reads at inference; `cv_head_sets`
+only ever produces heads that exclude at least one fold.
+
+Added `scripts/train_h0.py:all_data_head` (`--fold-scheme cv5_v1 --all-data`), a new function parallel
+to (not inside) `cv_heads()` -- that function's 15 artifacts are untouched. New tag `cv5_v1_all`, new
+seed 35 (`CV_SEED0` + the 15 existing heads, never reused, never 523), bundled via `dinov2.save_baseline`
+directly to a new file `baseline_h0_cv5_v1_all.safetensors` (never `ae.save_baseline`/`ae.BASELINE_FILE`,
+D036). 7 new tests (`tests/test_cv_heads.py`): CLI wiring (`--all-data` requires a CV `--fold-scheme`),
+the training-tile scope (all 5 tiles, no exclusion, correct tag/seed, never touches the production
+baseline), and the duplicated diagnostic helpers (same convention as every other `train_h0_*.py` script
+this track has used).
+
+**Measured 2026-11-18 (job 8756239, commit 955c290; 0.218 GPU-h, peak 37.9 GiB host / 0.37 GiB CUDA --
+trivially cheap, a single head on cached features):**
+
+| | value |
+|---|---:|
+| dev_A ("descriptive only" -- see caveat below) | 0.7013 |
+| recall on the 198 fully-missed dev road tiles (descriptive only) | 89.4% (n=198) |
+| false-road cost on the 224 correctly-empty dev tiles (descriptive only) | 62/224 (27.7%) |
+
+**These numbers are not a held-out estimate and must never be quoted as one.** This head's own training
+set includes every dev tile by construction (that is the entire point of KL-135), so its high dev_A and
+high recall are partly genuine out-of-distribution generalization and partly the head having literally
+seen these exact tiles' labels during training -- the two are not separable from this number alone. The
+project's real generalization estimate for this track remains the CV number on record (D033); this run's
+numbers are reported only as a sanity check (the head is not obviously broken) and as a point of
+comparison against the Train-only production head's own well-known dev_A (0.4646) and recall (0%, KL-018)
+on the same descriptive terms -- not as a replacement for the CV estimate.
+
+**Closes the artifact gap in KL-135.** Updating KL-135's status: the one missing piece (the all-data
+head itself) is built; the actual final-model training run (which recipe, which schedule, whether the
+long-progress-loss candidate is adopted) remains a separate, larger, not-yet-decided team step -- this
+entry does not take that step and does not reopen the final-recipe decision.
+
+**Alternatives considered:** reusing one of the existing 4-fold heads (`baseline_h0_cv5_v1_x{k}`) as a
+stand-in for "all data" -- rejected (confirmed with the user): it still withholds one fold's tiles, which
+is not actually all-data and arbitrary in which fold to pick. **Revisit:** once the final recipe/schedule
+is decided, a `cv_round: "final"` smoke run against this new baseline should be run before the real
+all-data training commits GPU-hours (not yet done in this entry).
