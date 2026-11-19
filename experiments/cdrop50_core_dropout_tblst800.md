@@ -2,7 +2,8 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-18
-**Status:** Preregistration. Committed before any evaluation of the arm (D009); not yet evaluated
+**Status:** Preregistration. Committed before any evaluation of the arm (D009); not yet evaluated. Seeds 12 and
+13 were submitted before seed 11 was evaluated (see "Seeds 12 and 13")
 
 ## Question
 
@@ -80,6 +81,22 @@ score part ≤ 0 or rural below urban at K4 (the p = 0.3 shape does not hold).
 ## Cost
 
 Pre-check about 0.2 GPU-h. Seed 11 about 3.6 GPU-h plus 0.16 evaluation. Seeds 12/13 about 2.7 GPU-h each.
+
+## Seeds 12 and 13 (2026-11-19, submitted before seed 11 was evaluated)
+
+On 2026-11-19 tblst800 asked for seeds 12 and 13 while seed 11 (job 8758649) was still training (epoch 24 of
+30), so they did not wait for its promotion gate. They are jobs 8759039 (seed 12) and 8759040 (seed 13). Both
+were submitted from the worktree at commit 44c5084, the code seed 11 runs, under pre-check 8755570
+(`result_rescored_20261119.json`) and suite 8758593. Two deviations from the rule above, written before any of
+the three seeds was evaluated:
+
+- **Order.** The pinned rule runs seeds 12 and 13 only after seed 11 is promoted. The decision is unchanged:
+  if seed 11 scores below 51.426, the arm is "dropped at s11" and seeds 12 and 13 are reported only.
+  `scripts/cdrop.py verdict` does not encode this: its `verdict` field applies the three-seed rule whenever all
+  three seeds are present, and reports `s11_promoted` beside it. So the result reads `s11_promoted` first.
+- **`val_every 1`.** As for the p = 0.3 arm's seeds 12 and 13, and for the same reason: the training job names
+  the run after the config file (`experiments/cdrop30_core_dropout_tblst800.md`, Result). This costs about
+  3.6 GPU-h per seed instead of 2.7. Their dev curves are report only.
 
 ## Result
 
