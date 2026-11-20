@@ -182,6 +182,13 @@ from `v2s_w4_rgb_enrich_color_e60s33_s1{2,3}/eval_dev`]
 - The loop gain does not improve, and the K>4 decline remains: that is prog16's job.
 - So the strongest candidate is now DINOv3-L + val_like H0 + prog16. That makes item (1) below, the
   v3l × val_like cell, the key run, and the staff question about the DINOv3 licence and bundling urgent.
+- **Missing cell, request to Rocio (owner's choice, 20 Nov): DINOv3-L + prog16.**
+  - Her v3l runs differ from our reference only in encoder and baseline file [verified run.json diff].
+    So they use the normal progress loss `{m: 6}`, not prog16 `{m: 16, window: 4}`.
+  - prog16 is what turns K8−K4 positive on DINOv2 (3/3 seeds).
+  - Please run the v3l e60s33 config with `"progress": {"alpha": 0.5, "m": 16, "window": 4}`
+    (= `W5K_PROG16` in `scripts/screen.py`), 3 seeds, about 11 GPU-h.
+  - Ideally run it also inside the v3l × val_like cell, since that is the likely final model.
 
 1. **Missing cell: DINOv3-L × val_like H0.**
    - The running v3l job (`..._e60s33_v3l_s11..13`) uses Train-only H0: its config has no
