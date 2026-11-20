@@ -1377,6 +1377,16 @@ is not actually all-data and arbitrary in which fold to pick. **Revisit:** once 
 is decided, a `cv_round: "final"` smoke run against this new baseline should be run before the real
 all-data training commits GPU-hours (not yet done in this entry).
 
+**Sequencing caveat, flagged after the fact:** this head (`cv5_v1_all`) and its bundled baseline are
+built on the DINOv2 feature cache and the `cv5_v1` fold scheme as they stand today -- the *mechanism*
+verified here (`cv_round: "final"` already correctly consumes out-of-fold heads over all 5 folds) holds
+regardless of encoder, but the specific artifact does not. D046 (same day) measured DINOv3-L/16 beating
+the DINOv2 reference by a real margin on the team's final recipe; if the team adopts it, this entry's
+all-data head is stale and a DINOv3-L equivalent must be built before the real final-model run (same
+cheap cost, ~0.2 GPU-h, just not yet done). In hindsight, resolving the encoder question (D046) before
+building an encoder-specific artifact (this entry) would have avoided the possible rebuild -- noted here
+for future sequencing, not as a correction of this entry's own result.
+
 ## D046 — DINOv3-L/16 on the final recipe: beats the DINOv2 reference, inside the predicted range (2026-11-19)
 
 Owner assignment (18 Nov): test DINOv3-L/16 on the team's actual final recipe/schedule
