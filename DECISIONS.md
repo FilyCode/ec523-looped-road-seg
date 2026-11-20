@@ -1376,3 +1376,64 @@ stand-in for "all data" -- rejected (confirmed with the user): it still withhold
 is not actually all-data and arbitrary in which fold to pick. **Revisit:** once the final recipe/schedule
 is decided, a `cv_round: "final"` smoke run against this new baseline should be run before the real
 all-data training commits GPU-hours (not yet done in this entry).
+
+## D046 — DINOv3-L/16 on the final recipe: beats the DINOv2 reference, inside the predicted range (2026-11-19)
+
+Owner assignment (18 Nov): test DINOv3-L/16 on the team's actual final recipe/schedule
+(`w4_rgb_enrich_color_e60s33`, D040), compared against the DINOv2 reference score 52.447. T8/D041 had
+only measured the encoder swap on a plain, stripped-down `refiner_v1` (K4 +0.0099) -- never on the real
+final architecture (RGB readout + enrichment) at its real schedule (60-epoch cosine, stop 33).
+
+**One real code gap found and fixed:** `roadseg/train.py:frozen_encode` (used only when `config["enrich"]`
+is set, to re-encode augmented RGB on the fly) hardcoded `from roadseg import active_encoder`, bypassing
+the T8 `ROADSEG_ENCODER_MODULE` redirect (`roadseg/encoder_select.py`). Never caught before because no
+prior T8/D041 config ever set `enrich` -- `w4_rgb_enrich_color_e60s33` is the first config on this track
+that does. Fixed to import from `roadseg.encoder_select` instead (behaviour-preserving when the env var
+is unset, confirmed identity-equal via `sys.modules`); new test confirms the redirect is honoured. New
+committed config `configs/w4_rgb_enrich_color_e60s33.json` (`scripts/make_v3l_final_config.py`,
+unchanged from `make_config` -- the encoder swap is a pure env-var redirect, not a config key). Everything
+else needed (feature cache covering all splits, DINOv3-L fold heads from D041's Stage 1, RGB-readout's
+already-parameterized channel math) was already in place.
+
+Prediction registered first (`experiments/D046_v3l_final_recipe.md`): score 53.4, range [52.8, 54.0],
+reasoning from two measured reference points (the matched-architecture encoder gain, +1.498 score on
+plain `refiner_v1`, vs D041's own H0-to-K4 attenuation ratio ~0.42) pulling toward full additivity
+(~53.95) and partial attenuation respectively.
+
+**Measured 2026-11-19 (jobs 8772248-50 train, 8791830-32 eval;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4883 | 0.5235 | 0.5329 | 0.5343 | 0.5304 | 0.5262 | 53.121 |
+| s12 | 0.4883 | 0.5235 | 0.5349 | 0.5387 | 0.5356 | 0.5324 | 53.459 |
+| s13 | 0.4883 | 0.5226 | 0.5345 | 0.5365 | 0.5355 | 0.5346 | 53.256 |
+| **mean** | 0.4883 | 0.5232 | 0.5341 | **0.5365** | 0.5338 | 0.5311 | **53.279** |
+
+A(0) is bit-identical across all three seeds (0.48830750907373255) and matches D041 Stage 1's measured
+`dev_A` exactly -- confirms the v3l baseline loaded correctly, no mismatch. Each seed's `report.json`
+carries its own matching `checkpoint`/`train_run`, `git_dirty: False`, `rgb_features: True`. Own spread
+(score, max-min) is 0.339, far smaller than the delta against the DINOv2 reference (+0.832), positive
+on 3 of 3 seeds -- same sign-consistency-plus-own-spread standard as D035/D041/D042/D044/D045.
+
+**Falls inside the registered prediction range** (53.279 vs predicted 53.4, range [52.8, 54.0]), closer
+to the "partial attenuation" reading than the "full additivity" one: the naive full-additivity estimate
+(52.447 + 1.498 ≈ 53.95) overshoots the measured result by about 0.67, while the matched-architecture
+encoder gain (+1.498 on plain `refiner_v1`) only partly carries through onto the richer recipe (+0.832
+measured here) -- a pass-through ratio of about 0.56, between D041's own H0-to-K4 ratio (0.42) and full
+carry-through (1.0). Consistent with the recipe's own architecture (RGB readout, enrichment) being
+tuned around DINOv2's feature space, as flagged as a risk in the prediction's reasoning.
+
+**DINOv3-L/16 beats the DINOv2 final recipe by a real, replicated margin** (+0.832 score, 3/3 seeds,
+own spread 0.339). This is a stronger, more directly relevant result than D041's plain-`refiner_v1`
+test, since it is measured on the team's actual locked-in architecture and schedule, not a stripped-down
+control. **Does not itself clear D035's switch-rule conditions (2)/(3)** (staff Q3 licence/multi-layer-
+features still genuinely unasked; the "other teams use it" observation logged in `docs/STAFF_ANSWERS.md`
+this session is explicitly not a substitute for that) and **does not reopen the owner's final-recipe
+decision by itself** -- this is Rocio's own encoder-track result, handed off for the team to weigh
+alongside the long-progress-loss candidate and the final-schedule decision still open as of 18 Nov.
+
+**Not yet tested (confirmed scope with the user, cost-bounded):** the long-progress-loss candidate
+(`w5g_prog16`, DINOv2 reference 52.594) on DINOv3-L, and resolution/downsampling adjustments to the
+DINOv3-L cache the owner's note also flagged -- both cheap, natural follow-ups now that this result is
+in, not committed to upfront.

@@ -64,12 +64,40 @@ real carry-through" reading above.
 
 ## Sanity checks (before trusting the result, per T8's own checklist)
 
-- [ ] `report.json`'s `baseline` path is the v3l file, not the DINOv2 one.
-- [ ] A(0) matches D041 Stage 1's measured `dev_A` (0.4883) exactly.
-- [ ] `git_dirty: false` for every seed's run.
+- [x] `report.json`'s `baseline` path is the v3l file (`.../dinov3_l16_1024/baseline_h0_v1.safetensors`),
+      not the DINOv2 one -- every seed.
+- [x] A(0) matches D041 Stage 1's measured `dev_A` (0.4883) exactly -- bit-identical across all 3 seeds
+      (0.48830750907373255).
+- [x] `git_dirty: False` for every seed's run; each `checkpoint`/`train_run` path matches its own seed.
 
 ## Cost
 
 3 training jobs at roughly 3.4-4 GPU-h each (DINOv2's own e60s33 cost, +1024 vs 768 channels adds a
 small one-time `fproj` cost, not the attention body) + 3 light eval jobs. No new cache build (the v3l
 `clean` cache already covers train/dev/holdout).
+
+---
+
+## Result (measured 2026-11-19, jobs 8772248-50 train, 8791830-32 eval)
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5235 | 0.5329 | 0.5343 | 0.5304 | 0.5262 | 53.121 |
+| 12 | 0.4883 | 0.5235 | 0.5349 | 0.5387 | 0.5356 | 0.5324 | 53.459 |
+| 13 | 0.4883 | 0.5226 | 0.5345 | 0.5365 | 0.5355 | 0.5346 | 53.256 |
+| **mean** | 0.4883 | 0.5232 | 0.5341 | **0.5365** | 0.5338 | 0.5311 | **53.279** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 53.4 [52.8, 54.0] | 53.279 | **Yes** |
+
+**Inside the registered range**, closer to the "partial attenuation" reading than "full additivity":
+the naive full-additivity estimate (52.447 + 1.498 ≈ 53.95) overshoots by about 0.67; the matched-
+architecture encoder gain (+1.498 on plain `refiner_v1`) carries through at roughly a 0.56 ratio onto
+the richer recipe -- between D041's own H0-to-K4 ratio (0.42) and full carry-through (1.0). Own spread
+(score) 0.339, far smaller than the delta vs the DINOv2 reference (+0.832) -- positive, 3 of 3 seeds.
+
+**Verdict: DINOv3-L/16 beats the DINOv2 final recipe by a real, replicated margin** (+0.832 score),
+measured on the team's actual architecture and schedule, not a stripped-down control. Does not clear
+D035's switch-rule conditions (2)/(3) (licence/multi-layer-features still genuinely unasked) and does
+not reopen the owner's final-recipe decision by itself. Full writeup: `DECISIONS.md` D046.
