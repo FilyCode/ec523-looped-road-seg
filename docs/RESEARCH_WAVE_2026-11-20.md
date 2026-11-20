@@ -12,7 +12,7 @@ artifacts, and searched the literature. Nobody changed code or touched Rocio's o
   - **[verified]**: re-derived by the controller on 20 Nov from `eval_dev/report.json` / `run.json` / code.
   - **[seat]**: from one seat's report and not re-derived; check it before quoting it in the report.
 
-Today is 20 Nov; the hand-in is 14 Dec (24 days).
+Today is 20 Nov. Model done by 5 Dec; presentation 10 Dec (see item 2).
 
 ---
 
@@ -25,10 +25,12 @@ Today is 20 Nov; the hand-in is 14 Dec (24 days).
      `infer.py:95-114`], and the handout says no downloads at staff run time.
    - KL-131 is closed only for `scripts/run_predict.py`.
    - Packaging does not need the final weights, so it can start now.
-2. **The recipe freeze is overdue.**
-   - Outline gate G3 (recipe frozen) was 8 Nov and G4 (checkpoint frozen) is 29 Nov.
-   - Suggested hard dates: freeze the recipe by **25 Nov**, submit the all-data run by about **1 Dec**,
-     run diagnostics 1–5 Dec, then a fresh offline reproduction 3–8 Dec [seat: handin].
+2. **Timeline (owner, 20 Nov).** The outline gates G3/G4 are team-internal and soft.
+   - The presentation is on **10 Dec**; the report is possibly due the same day (unconfirmed). The handout
+     window is 14–18 Dec, date TBC.
+   - Basic tests finish by **end of November**.
+   - The model is fully done by **5 Dec** at the latest. A final run after that is fine if needed.
+   - After that: diagnostics and the offline reproduction, in parallel with the write-up.
 3. **The professor's criterion (score rises with K) is our best evidence for the long progress loss (prog16).**
    - Final schedule, dev, A8−A4 [verified]:
      - prog16: +0.0015 / +0.0020 / +0.0016 (all three seeds go up from K4 to K8);
@@ -215,7 +217,7 @@ from `v2s_w4_rgb_enrich_color_e60s33_s1{2,3}/eval_dev`]
 6. **Encoder decision rule.**
    - Switch only if 3/3 seeds beat the paired DINOv2 cell and loop gain is not lower: a switch has
      hand-in costs (bundled 1.2 GB weights, licence copy, "Built with DINOv3" line, new H0, port check).
-   - If it is not decided by 25 Nov, default to DINOv2.
+   - Aim to decide by end of November. If staff do not allow DINOv3, default to DINOv2.
 
 **Order:** step 1 runs (1) and (2) in parallel (≈22 GPU-h); step 2 is the winner + prog16 (≈12 GPU-h);
 step 3 is the all-data H0 and final run. That is about 34 GPU-h in total, against about 80 for a full
