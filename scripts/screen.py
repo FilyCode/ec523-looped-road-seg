@@ -557,6 +557,15 @@ def build_wave5e(ref):
         # alone and with the stay-put penalty, vs the reference w4_rgb_enrich_color_e60s33
         "w5g_prog16": ("addition", final({"progress": W5K_PROG16})),
         "w5g_prog16_stay": ("addition", final({"progress": W5K_PROG16, **W5E_K8, "stay_w": 1.0})),
+        # Optimisation settings never varied (research-optimization-training P1-P4), on the w5g_prog16 base
+        "w6_wd02x": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "wd_exclude": True,
+                                          "weight_decay": 0.2})),
+        "w6_wd05x": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "wd_exclude": True,
+                                          "weight_decay": 0.5})),
+        "w6_lr2e4": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "lr": 2e-4})),
+        "w6_lr5e4": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4})),
+        "w6_ema9995": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "ema_decay": 0.9995})),
+        "w6_cool5": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "cooldown_epochs": 5})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

@@ -49,6 +49,9 @@ CONFIG_KEYS = frozenset({
     # wave 4
     "enrich",  # ranges of roadseg.enrich.KEYS (all required): TileSet augments the RGB tile, fit encodes it
     "v2",  # model options (unrolled.builder); fit reads v2.rgb_readout only (needs_rgb: TileSet adds the RGB)
+    "wd_exclude",  # w6: true = no weight decay on ndim < 2 params, tokens (decay_split); absent = one group
+    "log_gnorm",  # w6: true = the 50-step log entry also has "gnorm" (pre-clip grad norm); absent = no field
+    "cooldown_epochs",  # w6: int, linear LR ramp to 0 over the last N epochs before end_step; absent = cosine
     "fold_scheme",  # data.FOLD_SCHEMES; absent = "id64" (every run so far): TileSet folds, fold-head check
     "fold_heads",  # fold-head file tag prefix (ae.h0_file(prefix + k)); absent = the scheme's default set
     "cv_round",  # CV schemes (data.CV_FOLDS) only, required there: scored fold 0..n-1 or "final" (all data)
@@ -792,6 +795,30 @@ def _save_weights(path, sd, metadata=None):
 EPOCH_LOG, BEST_FILE = "epoch_log.json", "refiner_ema_best.safetensors"
 
 
+def decay_split(named_params):
+    """(decay, no_decay) parameter lists: no decay for ndim < 2 (biases, LayerNorm) and for token / embedding
+    tables (a leaf name with `global_tokens`, `embed` or `pos`); frozen parameters are dropped."""
+    decay, no_decay = [], []
+    for name, p in named_params:
+        if not p.requires_grad:
+            continue
+        leaf = name.rsplit(".", 1)[-1]
+        special = "global_tokens" in leaf or "embed" in leaf or "pos" in leaf
+        (no_decay if p.ndim < 2 or special else decay).append(p)
+    return decay, no_decay
+
+
+def lr_factor(s, warmup_steps, total_steps, end_step, cooldown_steps=0):
+    """LR multiplier at step s: warmup x cosine over total_steps; with cooldown_steps > 0 a linear ramp from
+    the cosine value at end_step - cooldown_steps down to 0 at end_step."""
+    def base(t):
+        return min(1.0, (t + 1) / warmup_steps) * 0.5 * (1 + math.cos(math.pi * min(1.0, t / total_steps)))
+    if cooldown_steps > 0 and s >= end_step - cooldown_steps:
+        start = end_step - cooldown_steps
+        return base(start) * max(0.0, (end_step - s) / cooldown_steps)
+    return base(s)
+
+
 def best_entry(epoch_log):
     """The epoch_log entry with the highest dev A_K4 (the earliest on a tie), None for an empty log."""
     return max(epoch_log, key=lambda e: e["a_k4"], default=None)
@@ -860,12 +887,23 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     sig_gen = torch.Generator().manual_seed(config["seed"] + SIG_SEED_OFFSET)  # training signals only
     model = build().to(device).train()
     ema = EMA(model, config["ema_decay"])
-    opt = torch.optim.AdamW(model.parameters(), lr=config["lr"], weight_decay=config["weight_decay"])
+    wd_ex = bool(config.get("wd_exclude", False))
+    if wd_ex:  # w6: biases, LayerNorm and global tokens are not decayed
+        dec, nodec = decay_split(model.named_parameters())
+        opt = torch.optim.AdamW([{"params": dec}, {"params": nodec, "weight_decay": 0.0}], lr=config["lr"],
+                                weight_decay=config["weight_decay"])
+    else:
+        opt = torch.optim.AdamW(model.parameters(), lr=config["lr"], weight_decay=config["weight_decay"])
     heads, clip_params = None, model.parameters
     if config.get("aux") is not None:  # second param group of the same AdamW (same lr, schedule, decay)
         heads = AuxHeads(model.d, conn=float(config["aux"]["conn_w"]) > 0,
                          direction=float(config["aux"].get("dir_w", 0)) > 0).to(device).train()
-        opt.add_param_group({"params": list(heads.parameters())})
+        if wd_ex:
+            hdec, hnodec = decay_split(heads.named_parameters())
+            opt.add_param_group({"params": hdec})
+            opt.add_param_group({"params": hnodec, "weight_decay": 0.0})
+        else:
+            opt.add_param_group({"params": list(heads.parameters())})
         clip_params = lambda: [*model.parameters(), *heads.parameters()]  # noqa: E731
         if hasattr(train_set, "aux"):
             train_set.aux = True
@@ -912,8 +950,12 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
     total_steps = max_steps or config["epochs"] * len(loader)  # the LR schedule's length
     end_step = total_steps if config.get("stop_epoch") is None else min(total_steps,
                                                                         config["stop_epoch"] * len(loader))
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / config["warmup_steps"])
-                                              * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total_steps))))
+    cool = config.get("cooldown_epochs")
+    if cool is not None and (not isinstance(cool, int) or isinstance(cool, bool) or cool < 1):
+        raise ValueError(f"config cooldown_epochs must be a positive integer, got {cool!r}")
+    cool_steps = (cool or 0) * len(loader)
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: lr_factor(s, config["warmup_steps"], total_steps, end_step, cool_steps))
     every = config.get("val_every")
     if every is not None and (not isinstance(every, int) or isinstance(every, bool) or every < 1):
         raise ValueError(f"config val_every must be a positive integer number of epochs, got {every!r}")
@@ -975,12 +1017,14 @@ def fit(config, train_set, fold_heads, device, run_dir, build, max_steps=None, r
                 loss, k = sam_backward(clip_params(), float(sam["rho"]), bool(sam.get("adaptive", False)),
                                        partial(fb, parts, aux, rgb, y0_stats=y0_stats),
                                        partial(fb, None, aux, rgb), (gen, sig_gen))
-            torch.nn.utils.clip_grad_norm_(clip_params(), config["grad_clip"])
+            gnorm = torch.nn.utils.clip_grad_norm_(clip_params(), config["grad_clip"])  # pre-clip norm
             opt.step()
             sched.step()
             ema.update(model)
             if step % 50 == 0:
                 entry = {"step": step, "k": k, "loss": loss.item()}
+                if config.get("log_gnorm"):  # tests/test_train.py pins the log without this field
+                    entry["gnorm"] = float(gnorm)
                 if parts and set(parts) - {"step"}:  # share of each added term at step 0 (amendment D7)
                     entry["shares"] = {n: v / max(abs(loss.item()), 1e-12) for n, v in parts.items()}
                 log.append(entry)
