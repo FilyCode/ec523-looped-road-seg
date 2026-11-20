@@ -2,7 +2,8 @@
 #$ -P ec523kb
 #$ -N w6_longk32
 #$ -l h_rt=01:00:00
-#$ -pe omp 6  # cores: --workers 5 scoring processes + the main process feeding the GPU (as w5k_long_k.qsub)
+#$ -pe omp 6
+# cores: --workers 5 scoring processes + the main process feeding the GPU (as w5k_long_k.qsub)
 #$ -l gpus=1
 #$ -l gpu_type=L40S
 #$ -t 1-9
