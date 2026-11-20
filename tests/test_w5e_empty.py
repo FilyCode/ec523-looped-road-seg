@@ -292,6 +292,9 @@ ARMS = {
     "w6_lr5e4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr"}),
     "w6_ema9995": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "ema_decay"}),
     "w6_cool5": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "cooldown_epochs"}),
+    # interior-hole loss (tests/test_w6_hole_loss.py)
+    "w6_hole05": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
+    "w6_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
 }
 
 

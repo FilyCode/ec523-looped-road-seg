@@ -22,6 +22,7 @@ from roadseg.encoders.dinov2 import h0_logits
 from roadseg.losses import (
     ceiling_loss,
     distill_loss,
+    interior_hole_loss,
     masked_bce,
     neg_topk_loss,
     settle_loss,
@@ -60,6 +61,7 @@ CONFIG_KEYS = frozenset({
     "copies",  # {"n", "geometry", "colour"}: TileSet yields n items per tile per epoch (roadseg/enrich.py)
     # wave 5 empty tiles (each absent = the behaviour before, bit for bit)
     "neg_topk",  # {"lam", optional "frac"}: lam * losses.neg_topk_loss per weighted step, times w_i
+    "interior_w",  # {"lam", "r"}: lam * losses.interior_hole_loss per weighted step AND on the L_prog step
     "stay_w",  # float: stay_w * losses.stay_put_loss(y_i, y0) per weighted step, times w_i
     "cldice_per_image",  # bool: soft_cldice per image, then the batch mean (every step_loss of the unroll)
     # wave 5b road blanking (each absent = the behaviour before, bit for bit; roadseg/blank.py)
@@ -95,7 +97,8 @@ SIGNAL_SUBKEYS = {
     "aux": frozenset({"orient_w", "conn_w", "dir_w"}), "state_noise": frozenset({"p", "sigma"}),
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
     "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
-    "neg_topk": frozenset({"lam", "frac"}), "logit_ceiling": frozenset({"lam", "c"}),
+    "neg_topk": frozenset({"lam", "frac"}), "interior_w": frozenset({"lam", "r"}),
+    "logit_ceiling": frozenset({"lam", "c"}),
     "empty_sampler": frozenset({"share"}),
     "blank": frozenset({"mode", "p", "types", "cell"}),
     "sam": frozenset({"rho", "adaptive"}), "self_distill": frozenset({"lam", "steps", "tau"}),
@@ -104,7 +107,7 @@ SIGNAL_SUBKEYS = {
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
-                    "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
+                    "interior_w": {"lam", "r"}, "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
                     "blank": {"mode", "p", "types", "cell"}, "sam": {"rho"}, "self_distill": {"lam"},
                     "late_fixed_point": {"lam", "nmax"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
@@ -145,6 +148,9 @@ def check_signals(config):
     nt = config.get("neg_topk")
     if nt is not None and not (nt["lam"] >= 0 and 0 < nt.get("frac", 0.001) <= 1):
         raise ValueError(f"config neg_topk needs lam >= 0 and 0 < frac <= 1, got {nt!r}")
+    iw = config.get("interior_w")
+    if iw is not None and not (iw["lam"] >= 0 and isinstance(iw["r"], int) and iw["r"] >= 1):
+        raise ValueError(f"config interior_w needs lam >= 0 and an integer r >= 1, got {iw!r}")
     lc = config.get("logit_ceiling")
     if lc is not None and not (lc["lam"] >= 0 and lc["c"] > 0):
         raise ValueError(f"config logit_ceiling needs lam >= 0 and c > 0, got {lc!r}")
@@ -461,6 +467,9 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     1 - alpha under progress; not in L_prog or the fixed-point step): config["neg_topk"] = {"lam", optional
     "frac" (default 0.001)} adds lam * losses.neg_topk_loss(y_i) (part "neg_topk"); config["stay_w"] adds
     stay_w * losses.stay_put_loss(y_i, y0) (part "stay"), y0 being the first guess this unroll was given.
+    config["interior_w"] = {"lam", "r"} (wave 6) adds lam * interior_hole_loss(y_i, r) at every weighted
+    step (part "interior"), and the same term on the supervised step of L_prog (part "interior_prog", see
+    progress_loss): L_prog is the only supervision of the steps beyond the unroll.
     config["cldice_per_image"] = True computes clDice per image in every step_loss here, in L_prog and in the
     fixed-point step.
 
@@ -507,7 +516,7 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     edge_w, skel_w = float(cfg.get("edge_w", 0)), float(cfg.get("skel_recall_w", 0))
     cldice_from = int(cfg.get("cldice_from_step", 0))
     aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
-    neg, stay_w = cfg.get("neg_topk"), float(cfg.get("stay_w", 0))
+    neg, stay_w, interior = cfg.get("neg_topk"), float(cfg.get("stay_w", 0)), cfg.get("interior_w")
     cl_kw = {"cldice_per_image": True} if cfg.get("cldice_per_image", False) else {}
     ls = float(cfg.get("label_smoothing", 0.0))
     if ls:
@@ -561,6 +570,10 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                 nl = float(neg["lam"]) * neg_topk_loss(y, gt, valid, float(neg.get("frac", 0.001)))
                 _add(parts, "neg_topk", w * nl)
                 term = term + nl
+            if interior is not None:
+                il = float(interior["lam"]) * interior_hole_loss(y, gt, valid, int(interior["r"]))
+                _add(parts, "interior", w * il)
+                term = term + il
             if ceil is not None and i != last:
                 cl = float(ceil["lam"]) * ceiling_loss(y, valid, float(ceil["c"]))
                 _add(parts, "ceiling", w * cl)
@@ -593,10 +606,12 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         total = total + lf
     if prog is not None:
         alpha = float(prog.get("alpha", 0.5))
+        pp = {} if outer is not None else None
         lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback,
-                           prog.get("force"), noise, window=prog.get("window"), **cl_kw)
+                           prog.get("force"), noise, window=prog.get("window"), interior=interior, parts=pp,
+                           **cl_kw)
         _merge(outer, parts, 1 - alpha)
-        _add(outer, "progress", alpha * lp)
+        _merge(outer, pp, alpha)
         total = (1 - alpha) * total + alpha * lp
     return total
 
@@ -613,7 +628,8 @@ def _add(parts, name, value):
 
 
 def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None,
-                  state_noise=None, cldice_per_image=False, label_smoothing=0.0, window=None):
+                  state_noise=None, cldice_per_image=False, label_smoothing=0.0, window=None,
+                  interior=None, parts=None):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
     from initialize, then k ~ U{1..min(m - n, window)} steps with gradient; step_loss on the last step only.
     window None (config progress without "window") = no cap, the draw before the window option; a window >= m
@@ -621,7 +637,9 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
     graph holds at most `window` steps: truncated backprop through the last steps of a depth up to m.
     force = [n, k] skips the draw (smoke runs force the largest graph, [0, min(m, window)]). state_noise =
     {"p", "sigma"} noises the initial state from `gen` (after the n, k draws). cldice_per_image,
-    label_smoothing: step_loss's options."""
+    label_smoothing: step_loss's options. interior = config["interior_w"] ({"lam", "r"}) adds
+    lam * interior_hole_loss on that same last step (the returned loss includes it). `parts` (optional dict)
+    gets the unscaled "progress" (step_loss alone) and, with interior, "interior_prog"."""
     cap = m if window is None else min(m, int(window))
     if force is not None:
         if (not isinstance(force, (list, tuple)) or len(force) != 2
@@ -643,7 +661,13 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
     kw = {"cldice_per_image": True} if cldice_per_image else {}
     if label_smoothing:
         kw["label_smoothing"] = label_smoothing
-    return step_loss(y, gt, valid, iters, loss_w, **kw)
+    loss = step_loss(y, gt, valid, iters, loss_w, **kw)
+    _add(parts, "progress", loss)
+    if interior is not None:
+        il = float(interior["lam"]) * interior_hole_loss(y, gt, valid, int(interior["r"]))
+        _add(parts, "interior_prog", il)
+        loss = loss + il
+    return loss
 
 
 def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feedback="previous", parts=None,
@@ -709,6 +733,7 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
     for c in range(ga):
         sl = slice(c * f.shape[0] // ga, (c + 1) * f.shape[0] // ga)
         local = {} if parts is not None else None
+        pp = {} if parts is not None else None
         aux_mb = None if aux is None else (aux[0], {k: v[sl] for k, v in aux[1].items()})
         lu = unroll_loss(model, f[sl], y0[sl], gt[sl], valid[sl], weights, iters, loss_w, feedback,
                          cfg_unroll, sig_gen, local, aux_mb) * ((1 - alpha) / ga)
@@ -719,9 +744,10 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
             lp = progress_loss(model, f[sl], y0[sl], gt[sl], valid[sl], iters, loss_w, int(prog.get("m", 6)),
                                sig_gen, feedback, prog.get("force"), config.get("state_noise"),
                                bool(config.get("cldice_per_image", False)),
-                               float(config.get("label_smoothing", 0.0)), prog.get("window")) * (alpha / ga)
+                               float(config.get("label_smoothing", 0.0)), prog.get("window"),
+                               config.get("interior_w"), pp) * (alpha / ga)
             lp.backward()
-            _add(parts, "progress", lp)
+            _merge(parts, pp or {}, alpha / ga)
             total = total + lp.detach()
     return total, len(weights)
 

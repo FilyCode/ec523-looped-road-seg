@@ -566,6 +566,11 @@ def build_wave5e(ref):
         "w6_lr5e4": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4})),
         "w6_ema9995": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "ema_decay": 0.9995})),
         "w6_cool5": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "cooldown_epochs": 5})),
+        # Interior-hole loss (owner 2026-11-20: pinhole lattice after K7), on the w5g_prog16 base
+        "w6_hole05": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                          "interior_w": {"lam": 0.5, "r": 2}})),
+        "w6_hole2": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                         "interior_w": {"lam": 2.0, "r": 2}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
