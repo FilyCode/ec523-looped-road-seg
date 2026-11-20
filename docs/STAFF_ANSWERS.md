@@ -21,11 +21,16 @@ conversations. These are not new written staff replies.
 | Contribution log | A contribution table in the final report | Report task, later |
 | Controls on the final architecture | Probably not required; decide when writing the report | Existing v1 controls are disclosed; a re-run stays optional |
 
-Still open:
-- **DINOv3 licence:** the weights are gated under Meta's licence. Whether bundling or sharing them is
-  allowed, and with what notice, is UNVERIFIED.
-- **Gated download:** the DINOv2 midway fallback downloads weights at run time, which does not work for
-  gated DINOv3 weights.
+DINOv3 licence, checked on 20 Nov:
+- **Redistribution is allowed** with two conditions:
+  1. ship a copy of the DINOv3 License with the weights;
+  2. prominently display "Built with DINOv3" (README / report).
+  - Source: Meta's licence page https://ai.meta.com/resources/models-and-libraries/dinov3-license,
+    read via search summary.
+  - The same text is in timm's mirror,
+    https://huggingface.co/timm/vit_small_plus_patch16_dinov3.lvd1689m/blob/main/LICENSE.md.
+- **What to do if DINOv3 is chosen:** add that LICENSE.md to `handin/final/` and the notice to its
+  README. Bundle the weights; the midway-style run-time download does not work for gated weights.
 
 ## 2026-11-02: professor, all labelled data
 
