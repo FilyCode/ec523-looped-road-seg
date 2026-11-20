@@ -816,8 +816,11 @@ def _checkpoint(run_dir, model, ema, opt, sched, gen, log, step, epoch, sig_gen,
 
 def frozen_encode(device):
     """Callable rgb [B, 3, H, W] on `device` -> features: the active frozen encoder (eval mode, no grad
-    params) with the cache's normalisation (active_encoder.encode)."""
-    from roadseg import active_encoder as ae  # reads $TEAM/weights; only enrich runs need it
+    params) with the cache's normalisation (active_encoder.encode). Reads roadseg.encoder_select, not
+    roadseg.active_encoder directly, so a side-track job's ROADSEG_ENCODER_MODULE redirect (T8) is
+    honoured here too -- this is the only enrichment-relevant encode path, and enrich re-encodes raw
+    pixels on the fly, so it must use whichever encoder the rest of the job is using."""
+    from roadseg.encoder_select import active_encoder as ae  # reads $TEAM/weights; only enrich runs need it
     enc = ae.load_encoder(device)
     return lambda rgb: ae.encode(enc, rgb)
 

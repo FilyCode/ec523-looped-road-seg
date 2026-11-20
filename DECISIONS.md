@@ -1328,3 +1328,122 @@ decision; the final recipe (schedule, long-progress-loss, encoder) is still open
 18 Nov). **Does** strongly suggest the val_like H0 fix should be part of whatever recipe ships, and that
 testing it should extend to the actual final-schedule candidate, not just the 30-epoch baseline tested
 here.
+
+## D045 — KL-135: the all-data H0 head for the final model (2026-11-18)
+
+The final all-data model must ship with an H0 head trained on **every** labelled tile, not the
+Train-only `baseline_h0_v1` (KL-135). Investigation found most of the mechanism already built: the
+refiner-training side (`scripts/train_refiner.py`, `data.y0_head_folds(scheme, "final")`) already
+consumes the 15 existing CV heads (`h0_cv5_v1_x0`..`x4`+pairs, job 8473232, D033) correctly over all
+5 folds -- no code change needed there. The one genuinely missing artifact was a head trained on all
+4191 tiles with **no** fold excluded at all, for the K0 the hand-in reads at inference; `cv_head_sets`
+only ever produces heads that exclude at least one fold.
+
+Added `scripts/train_h0.py:all_data_head` (`--fold-scheme cv5_v1 --all-data`), a new function parallel
+to (not inside) `cv_heads()` -- that function's 15 artifacts are untouched. New tag `cv5_v1_all`, new
+seed 35 (`CV_SEED0` + the 15 existing heads, never reused, never 523), bundled via `dinov2.save_baseline`
+directly to a new file `baseline_h0_cv5_v1_all.safetensors` (never `ae.save_baseline`/`ae.BASELINE_FILE`,
+D036). 7 new tests (`tests/test_cv_heads.py`): CLI wiring (`--all-data` requires a CV `--fold-scheme`),
+the training-tile scope (all 5 tiles, no exclusion, correct tag/seed, never touches the production
+baseline), and the duplicated diagnostic helpers (same convention as every other `train_h0_*.py` script
+this track has used).
+
+**Measured 2026-11-18 (job 8756239, commit 955c290; 0.218 GPU-h, peak 37.9 GiB host / 0.37 GiB CUDA --
+trivially cheap, a single head on cached features):**
+
+| | value |
+|---|---:|
+| dev_A ("descriptive only" -- see caveat below) | 0.7013 |
+| recall on the 198 fully-missed dev road tiles (descriptive only) | 89.4% (n=198) |
+| false-road cost on the 224 correctly-empty dev tiles (descriptive only) | 62/224 (27.7%) |
+
+**These numbers are not a held-out estimate and must never be quoted as one.** This head's own training
+set includes every dev tile by construction (that is the entire point of KL-135), so its high dev_A and
+high recall are partly genuine out-of-distribution generalization and partly the head having literally
+seen these exact tiles' labels during training -- the two are not separable from this number alone. The
+project's real generalization estimate for this track remains the CV number on record (D033); this run's
+numbers are reported only as a sanity check (the head is not obviously broken) and as a point of
+comparison against the Train-only production head's own well-known dev_A (0.4646) and recall (0%, KL-018)
+on the same descriptive terms -- not as a replacement for the CV estimate.
+
+**Closes the artifact gap in KL-135.** Updating KL-135's status: the one missing piece (the all-data
+head itself) is built; the actual final-model training run (which recipe, which schedule, whether the
+long-progress-loss candidate is adopted) remains a separate, larger, not-yet-decided team step -- this
+entry does not take that step and does not reopen the final-recipe decision.
+
+**Alternatives considered:** reusing one of the existing 4-fold heads (`baseline_h0_cv5_v1_x{k}`) as a
+stand-in for "all data" -- rejected (confirmed with the user): it still withholds one fold's tiles, which
+is not actually all-data and arbitrary in which fold to pick. **Revisit:** once the final recipe/schedule
+is decided, a `cv_round: "final"` smoke run against this new baseline should be run before the real
+all-data training commits GPU-hours (not yet done in this entry).
+
+**Sequencing caveat, flagged after the fact:** this head (`cv5_v1_all`) and its bundled baseline are
+built on the DINOv2 feature cache and the `cv5_v1` fold scheme as they stand today -- the *mechanism*
+verified here (`cv_round: "final"` already correctly consumes out-of-fold heads over all 5 folds) holds
+regardless of encoder, but the specific artifact does not. D046 (same day) measured DINOv3-L/16 beating
+the DINOv2 reference by a real margin on the team's final recipe; if the team adopts it, this entry's
+all-data head is stale and a DINOv3-L equivalent must be built before the real final-model run (same
+cheap cost, ~0.2 GPU-h, just not yet done). In hindsight, resolving the encoder question (D046) before
+building an encoder-specific artifact (this entry) would have avoided the possible rebuild -- noted here
+for future sequencing, not as a correction of this entry's own result.
+
+## D046 — DINOv3-L/16 on the final recipe: beats the DINOv2 reference, inside the predicted range (2026-11-19)
+
+Owner assignment (18 Nov): test DINOv3-L/16 on the team's actual final recipe/schedule
+(`w4_rgb_enrich_color_e60s33`, D040), compared against the DINOv2 reference score 52.447. T8/D041 had
+only measured the encoder swap on a plain, stripped-down `refiner_v1` (K4 +0.0099) -- never on the real
+final architecture (RGB readout + enrichment) at its real schedule (60-epoch cosine, stop 33).
+
+**One real code gap found and fixed:** `roadseg/train.py:frozen_encode` (used only when `config["enrich"]`
+is set, to re-encode augmented RGB on the fly) hardcoded `from roadseg import active_encoder`, bypassing
+the T8 `ROADSEG_ENCODER_MODULE` redirect (`roadseg/encoder_select.py`). Never caught before because no
+prior T8/D041 config ever set `enrich` -- `w4_rgb_enrich_color_e60s33` is the first config on this track
+that does. Fixed to import from `roadseg.encoder_select` instead (behaviour-preserving when the env var
+is unset, confirmed identity-equal via `sys.modules`); new test confirms the redirect is honoured. New
+committed config `configs/w4_rgb_enrich_color_e60s33.json` (`scripts/make_v3l_final_config.py`,
+unchanged from `make_config` -- the encoder swap is a pure env-var redirect, not a config key). Everything
+else needed (feature cache covering all splits, DINOv3-L fold heads from D041's Stage 1, RGB-readout's
+already-parameterized channel math) was already in place.
+
+Prediction registered first (`experiments/D046_v3l_final_recipe.md`): score 53.4, range [52.8, 54.0],
+reasoning from two measured reference points (the matched-architecture encoder gain, +1.498 score on
+plain `refiner_v1`, vs D041's own H0-to-K4 attenuation ratio ~0.42) pulling toward full additivity
+(~53.95) and partial attenuation respectively.
+
+**Measured 2026-11-19 (jobs 8772248-50 train, 8791830-32 eval;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4883 | 0.5235 | 0.5329 | 0.5343 | 0.5304 | 0.5262 | 53.121 |
+| s12 | 0.4883 | 0.5235 | 0.5349 | 0.5387 | 0.5356 | 0.5324 | 53.459 |
+| s13 | 0.4883 | 0.5226 | 0.5345 | 0.5365 | 0.5355 | 0.5346 | 53.256 |
+| **mean** | 0.4883 | 0.5232 | 0.5341 | **0.5365** | 0.5338 | 0.5311 | **53.279** |
+
+A(0) is bit-identical across all three seeds (0.48830750907373255) and matches D041 Stage 1's measured
+`dev_A` exactly -- confirms the v3l baseline loaded correctly, no mismatch. Each seed's `report.json`
+carries its own matching `checkpoint`/`train_run`, `git_dirty: False`, `rgb_features: True`. Own spread
+(score, max-min) is 0.339, far smaller than the delta against the DINOv2 reference (+0.832), positive
+on 3 of 3 seeds -- same sign-consistency-plus-own-spread standard as D035/D041/D042/D044/D045.
+
+**Falls inside the registered prediction range** (53.279 vs predicted 53.4, range [52.8, 54.0]), closer
+to the "partial attenuation" reading than the "full additivity" one: the naive full-additivity estimate
+(52.447 + 1.498 ≈ 53.95) overshoots the measured result by about 0.67, while the matched-architecture
+encoder gain (+1.498 on plain `refiner_v1`) only partly carries through onto the richer recipe (+0.832
+measured here) -- a pass-through ratio of about 0.56, between D041's own H0-to-K4 ratio (0.42) and full
+carry-through (1.0). Consistent with the recipe's own architecture (RGB readout, enrichment) being
+tuned around DINOv2's feature space, as flagged as a risk in the prediction's reasoning.
+
+**DINOv3-L/16 beats the DINOv2 final recipe by a real, replicated margin** (+0.832 score, 3/3 seeds,
+own spread 0.339). This is a stronger, more directly relevant result than D041's plain-`refiner_v1`
+test, since it is measured on the team's actual locked-in architecture and schedule, not a stripped-down
+control. **Does not itself clear D035's switch-rule conditions (2)/(3)** (staff Q3 licence/multi-layer-
+features still genuinely unasked; the "other teams use it" observation logged in `docs/STAFF_ANSWERS.md`
+this session is explicitly not a substitute for that) and **does not reopen the owner's final-recipe
+decision by itself** -- this is Rocio's own encoder-track result, handed off for the team to weigh
+alongside the long-progress-loss candidate and the final-schedule decision still open as of 18 Nov.
+
+**Not yet tested (confirmed scope with the user, cost-bounded):** the long-progress-loss candidate
+(`w5g_prog16`, DINOv2 reference 52.594) on DINOv3-L, and resolution/downsampling adjustments to the
+DINOv3-L cache the owner's note also flagged -- both cheap, natural follow-ups now that this result is
+in, not committed to upfront.

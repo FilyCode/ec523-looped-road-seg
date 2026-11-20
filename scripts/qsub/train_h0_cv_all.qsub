@@ -1,0 +1,29 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_h0_cv_all
+#$ -l h_rt=02:00:00
+#$ -pe omp 4  # cores: 4 x 8G = 32 GB, same feature-RAM footprint as train_h0_cv.qsub (all 4191 tiles)
+#$ -l mem_per_core=8G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# usage (from the repo root, with splits/cv5_v1.json committed): qsub scripts/qsub/train_h0_cv_all.qsub
+# KL-135: the one all-data H0 head (no fold excluded, seed 35) -> $TEAM/weights/dinov2_b14_896/h0_cv5_v1_all
+# .safetensors + baseline_h0_cv5_v1_all.safetensors (bundled encoder+head, for the final model's K0), run
+# record $TEAM/runs/h0_cv5_v1_all_dinov2_b14_896/run.json (dev score / recall / false-road-cost, all
+# descriptive only -- this head is not held out). Does not touch the 15 existing cv5_v1_x* heads (job
+# 8473232, D033) or ae.BASELINE_FILE.
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+W=/projectnb/ec523kb/students/phitro/team_shared/weights/dinov2_b14_896
+trap 'echo H0_CV_ALL_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+git ls-files --error-unmatch splits/cv5_v1.json >/dev/null  # the fold file must be committed
+$PY scripts/train_h0.py --fold-scheme cv5_v1 --all-data
+[ -s "$W/h0_cv5_v1_all.safetensors" ] && [ -s "$W/baseline_h0_cv5_v1_all.safetensors" ] \
+    || { echo "missing head or baseline file" >&2; false; }
+echo "H0_CV_ALL_JOB_DONE end $(date +%s)"

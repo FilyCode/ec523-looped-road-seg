@@ -83,9 +83,17 @@ and its runs into its own plan section.
   `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
 - [ ] **Owner (18 Nov): final recipe not decided yet**, more tests may come first. Leading candidate: current recipe +
   long progress loss on the final schedule (above). Hand-in path ready (KL-131 closed, PR #30).
-- [ ] **Rocio (owner 18 Nov): DINOv3-L/16 on the current recipe.** Likely final encoder, but test more first, incl.
+- [x] **Rocio (owner 18 Nov): DINOv3-L/16 on the current recipe.** Likely final encoder, but test more first, incl.
   downsampling or other adjustments (cost: 53 GB cache, on-the-fly encoding at L size in the current recipe). Compare
   with the DINOv2 final-schedule numbers above (52.447 reference, 52.594 with the long progress loss). Decision after.
+  **Done 2026-11-19 (D046, jobs 8772248-50 train / 8791830-32 eval):** DINOv3-L/16 on the actual final recipe
+  (`w4_rgb_enrich_color_e60s33`), not just a plain control -- 3-seed mean score **53.279** (53.121/53.459/53.256)
+  vs the DINOv2 reference **52.447**: **+0.832, 3/3 seeds, own spread 0.339**. Found and fixed one real gap along
+  the way: `roadseg/train.py:frozen_encode` wasn't honouring the T8 encoder redirect (never caught before --
+  no prior v3l config set `enrich`). Does not clear D035's switch-rule conditions (2)/(3) (licence/multi-layer
+  features still genuinely unasked -- see `docs/STAFF_ANSWERS.md`, "other teams use it" is not a staff answer)
+  and does not decide the final recipe by itself. Not yet tested: `w5g_prog16` on DINOv3-L (vs 52.594), resolution/
+  downsampling adjustments -- cheap follow-ups, out of scope for this pass by design. Full writeup: `DECISIONS.md` D046.
 - [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
@@ -115,10 +123,22 @@ and its runs into its own plan section.
   Val tiles), so the D036 bar applies -- dev_A_mean 0.4666, does **not** clear 0.4778. Recall 22.6% / 
   false-road cost 15.2% (vs H1's 78.3% / 36%): a real but much smaller effect, confirming colour alone
   explains only a minor part of H1's gain. Not pursuing further. Full writeup: `DECISIONS.md` D043.
-- [ ] **Rocio (owner decision 13 Nov): all-data first-guess head for the final model (KL-135).** The shipped H0 is
+  **Combined with the team's best recipe (D044, 2026-11-18, jobs 8732819-21 train / 8749452-54 eval):**
+  retrained `w4_rgb_enrich_color` (30-epoch base, not yet the final schedule) with D042's val_like H0
+  heads instead of production -- mean score **53.191** (53.102/53.173/53.299) vs the recipe alone
+  (51.676) and D042 alone (~51.79): **+1.515 / +1.40, 3/3 seeds**, exceeding the registered prediction.
+  The H0-level fix and the recipe's architecture/enrichment gain compound rather than trade off --
+  **best dev score on this track at the time.** Full writeup: `DECISIONS.md` D044.
+- [x] **Rocio (owner decision 13 Nov): all-data first-guess head for the final model (KL-135).** The shipped H0 is
   Train-only (`baseline_h0_v1`) and no script trains one on all labelled tiles. Build an all-data H0 (same head), check it
   against the Train-only head on held-out folds, and ship the refiner with the head it is tested with (D038 lesson).
   Needed before the final all-data run (D040). Details: `docs/H0_ENCODER_TASKS.md` section 4.
+  **Done 2026-11-18 (D045, job 8756239):** the refiner-training side needed nothing new (`cv_round: "final"`
+  already consumes the 15 existing CV heads correctly, D033) -- the one missing piece was the all-data head
+  itself (tag `cv5_v1_all`, seed 35, bundled `baseline_h0_cv5_v1_all.safetensors`). Descriptive-only numbers
+  (not held-out, this head's own training set includes dev): dev_A 0.7013, recall on the 198 missed tiles
+  89.4%, false-road cost 62/224. **Still open:** the actual final-model training run itself, gated on the
+  team's recipe/schedule decision (D046, long progress loss). Full writeup: `DECISIONS.md` D045.
 - [ ] **Tzu-tong (Tony): encoder experiments** with Rocio's A/B harness (D035): resolution 1344 / 1792 px pooled to
   64 x 64, mid-layer features, DINOv2-L with registers, DINOv3-L. Tasks, rules, licence notes, run pattern and bars:
   `docs/H0_ENCODER_TASKS.md` section 3. Needs first: the `w3_arms.py` import fix (Rocio item above).

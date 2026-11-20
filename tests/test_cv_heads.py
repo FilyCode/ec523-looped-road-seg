@@ -3,6 +3,7 @@ import itertools
 import json
 import sys
 
+import numpy as np
 import pytest
 import torch
 
@@ -293,3 +294,122 @@ def test_cv_round_refuses_training_tiles_without_stress_data(tr, cv_file, monkey
         _main(tr, monkeypatch, tmp_path, {"cv_round": 2, "stress_fraction": 0.5})
     # no stress draw, no check
     assert _main(tr, monkeypatch, tmp_path, {"cv_round": 2, "stress_fraction": 0.0})["tiles"]
+
+
+# --- KL-135: the all-data head (scripts/train_h0.py --fold-scheme cv5_v1 --all-data) -------------------
+
+def test_all_data_requires_a_cv_fold_scheme(h0, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["train_h0.py", "--fold-scheme", "id64", "--all-data"])
+    with pytest.raises(ValueError, match="--all-data needs a CV --fold-scheme"):
+        h0.main()
+
+
+def test_all_data_mode_trains_one_head_on_every_tile_no_exclusion(h0, cv_file, monkeypatch, tmp_path):
+    tiles = [_tile("train", "rural", 0), _tile("dev", "rural", 2522), _tile("dev", "urban", 2600),
+             _tile("train", "urban", 1400), _tile("holdout", "rural", 2525)]   # folds 0..4 in this order
+    monkeypatch.setattr(data, "read_split", lambda p: tiles)
+    monkeypatch.setattr(ae, "cache_key", lambda: type("K", (), {"__dict__": {}})())
+
+    def fake_load(ts, key):
+        idx = torch.tensor([tiles.index(t) for t in ts], dtype=torch.float32)
+        return idx.view(-1, 1, 1, 1), idx.view(-1, 1, 1), [t.domain for t in ts]
+    monkeypatch.setattr(h0, "load", fake_load)
+
+    class _FakeHead:
+        """all_data_head calls .cpu() on the fitted head before bundling it; a bare tag string (the
+        existing cv_heads test's fit stand-in) has no such method."""
+        def cpu(self):
+            return self
+
+    fits = []
+    monkeypatch.setattr(th, "fit", lambda f, lab, seed, tag, rows=None, **kw:
+                        fits.append((tag, seed, rows, f.flatten().tolist())) or _FakeHead())
+    monkeypatch.setattr(th, "score", lambda head, f, lab, doms, rows=None: {"overall": {"quality": 0.5}})
+    saved = {}
+    monkeypatch.setattr(h0, "save_head", lambda tag, h, metadata=None: saved.setdefault(tag, metadata))
+    monkeypatch.setattr(ae, "save_baseline",
+                        lambda h: pytest.fail("all-data mode must not overwrite the production baseline"))
+    baseline_calls = []
+    monkeypatch.setattr(dinov2, "save_baseline",
+                        lambda path, vit, head, meta: baseline_calls.append((path, meta)))
+    monkeypatch.setattr(ae, "load_encoder", lambda device: object())
+    monkeypatch.setattr(ae, "WEIGHTS_DIR", tmp_path)
+    (tmp_path / "enc.bin").write_bytes(b"x")
+    monkeypatch.setattr(ae, "ENCODER_FILE", tmp_path / "enc.bin")
+    monkeypatch.setattr(h0, "missed_and_empty_tiles", lambda fdev, ldev: ([], []))
+    monkeypatch.setattr(h0, "recall_on_missed",
+                        lambda head, fdev, ldev, idx: {"n": 0, "recall": None, "mean_road_iou": None})
+    monkeypatch.setattr(h0, "false_road_cost", lambda head, fdev, ldev, idx: {"n": 0, "n_now_nonempty": 0})
+    record = {}
+    monkeypatch.setattr(runlog, "start", lambda d, cfg: record.setdefault("cfg", cfg) and {})
+    monkeypatch.setattr(runlog, "finish", lambda d, rec, out: record.setdefault("out", out))
+    monkeypatch.setattr(runlog, "git_state", lambda: {"git_head": "abc", "git_dirty": False})
+    monkeypatch.setattr(paths, "TEAM", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["train_h0.py", "--fold-scheme", "cv5_v1", "--all-data"])
+
+    h0.main()
+
+    assert len(fits) == 1
+    tag, seed, rows, flat = fits[0]
+    assert tag == "cv5_v1_all"
+    assert seed == 35  # CV_SEED0 (20) + the 15 existing CV heads: the next free slot, never reused
+    assert rows is None  # no fold excluded: every tile enters training
+    assert sorted(flat) == [0.0, 1.0, 2.0, 3.0, 4.0]  # all 5 tiles, not a subset
+    assert "cv5_v1_all" in saved  # save_head was called for the new tag
+    path, meta = baseline_calls[0]
+    assert path == tmp_path / "baseline_h0_cv5_v1_all.safetensors"
+    assert path != ae.BASELINE_FILE
+    assert meta["note"] == "all-data head (KL-135), not held-out"
+    assert record["out"]["tag"] == "cv5_v1_all" and record["out"]["seed"] == 35
+    assert "training set" in record["out"]["not_held_out"]  # the descriptive-only caveat is recorded
+
+
+# --- the diagnostic helpers duplicated from scripts/train_h0_val_like.py into scripts/train_h0.py ------
+
+def _h0_label(road_rows):
+    lab = np.ones((4, 4), np.uint8)
+    if road_rows is not None:
+        lab[road_rows, 1:3] = 3  # h0.ROAD
+    return lab
+
+
+def test_missed_and_empty_tiles_separates_by_gt_road(h0, monkeypatch):
+    ldev = torch.from_numpy(np.stack([_h0_label(slice(1, 3)), _h0_label(None), _h0_label(slice(1, 3))]))
+    fdev = torch.zeros(3, 1, 1, 1)  # predict() is monkeypatched, contents unused
+    preds = iter([np.zeros((4, 4), bool), np.zeros((4, 4), bool), np.ones((4, 4), bool)])
+    monkeypatch.setattr(h0, "predict", lambda head, feats_i, shape, device: next(preds))
+    monkeypatch.setattr(h0, "production_head", lambda device="cuda": None)
+    missed, empty_correct = h0.missed_and_empty_tiles(fdev, ldev, device="cpu")
+    assert missed == [0] and empty_correct == [1]
+
+
+def test_recall_on_missed_counts_non_empty_and_mean_iou(h0, monkeypatch):
+    ldev = torch.from_numpy(np.stack([_h0_label(slice(1, 3)), _h0_label(slice(1, 3))]))
+    fdev = torch.zeros(2, 1, 1, 1)
+    full_road = np.zeros((4, 4), bool)
+    full_road[1:3, 1:3] = True  # exact GT road -> IoU 1.0
+    empty = np.zeros((4, 4), bool)
+    preds = iter([full_road, empty])
+    monkeypatch.setattr(h0, "predict", lambda head, feats_i, shape, device: next(preds))
+    stats = h0.recall_on_missed(head=None, fdev=fdev, ldev=ldev, indices=[0, 1], device="cpu")
+    assert stats["n"] == 2 and stats["recall"] == 0.5
+    assert stats["mean_road_iou"] == 0.5  # (1.0 + 0.0) / 2
+
+
+def test_recall_on_missed_empty_indices(h0):
+    assert h0.recall_on_missed(None, None, None, []) == {"n": 0, "recall": None, "mean_road_iou": None}
+
+
+def test_false_road_cost_counts_newly_nonempty(h0, monkeypatch):
+    ldev = torch.from_numpy(np.stack([_h0_label(None), _h0_label(None)]))
+    fdev = torch.zeros(2, 1, 1, 1)
+    some_road = np.zeros((4, 4), bool)
+    some_road[0, 0] = True
+    preds = iter([some_road, np.zeros((4, 4), bool)])
+    monkeypatch.setattr(h0, "predict", lambda head, feats_i, shape, device: next(preds))
+    stats = h0.false_road_cost(head=None, fdev=fdev, ldev=ldev, indices=[0, 1], device="cpu")
+    assert stats == {"n": 2, "n_now_nonempty": 1}
+
+
+def test_false_road_cost_empty_indices(h0):
+    assert h0.false_road_cost(None, None, None, []) == {"n": 0, "n_now_nonempty": 0}
