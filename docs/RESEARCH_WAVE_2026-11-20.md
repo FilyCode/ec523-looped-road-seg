@@ -168,6 +168,21 @@ GPU-h come from measured `run.json` costs: final-schedule run ≈ 3.4–3.9 per 
 
 ## 4. Suggestions for Rocio (encoder, H0, KL-135) — ideas only, her call
 
+**Update 20 Nov, later: DINOv3-L results at the final schedule** [verified; eval dirs
+`$TEAM/runs/eval_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3}/report.json`; Train-only H0; DINOv2 numbers
+from `v2s_w4_rgb_enrich_color_e60s33_s1{2,3}/eval_dev`]
+
+| Metric | DINOv3-L s11 / s12 / s13 (mean) | DINOv2 s12 / s13 (mean) | Paired by seed |
+|---|---|---|---|
+| Score | 53.121 / 53.459 / 53.256 (53.279) | 52.326 / 52.380 (52.353) | s12 +1.13, s13 +0.88 |
+| Loop gain G = A4−A1 | 0.0107 / 0.0153 / 0.0139 (0.0133) | 0.0146 / 0.0163 (0.0155) | slightly lower |
+| A8−A4 | −0.0080 / −0.0064 / −0.0019 | −0.0066 / −0.0090 | still mostly falling |
+
+- The +0.9 level gain is above the n=3 detectable effect (about 0.8) and holds on both paired seeds.
+- The loop gain does not improve, and the K>4 decline remains: that is prog16's job.
+- So the strongest candidate is now DINOv3-L + val_like H0 + prog16. That makes item (1) below, the
+  v3l × val_like cell, the key run, and the staff question about the DINOv3 licence and bundling urgent.
+
 1. **Missing cell: DINOv3-L × val_like H0.**
    - The running v3l job (`..._e60s33_v3l_s11..13`) uses Train-only H0: its config has no
      `fold_heads`.
