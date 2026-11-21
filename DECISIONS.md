@@ -1503,3 +1503,44 @@ the final recipe -- that remains the owner's decision, now with a second, larger
 favour specifically on DINOv3-L. **Open next step:** given the K8-K4 rising pattern here is stronger
 than on DINOv2, a longer K-sweep (K up to 16, `scripts/eval_long_k.py`) on this specific run would be
 worth running before concluding where this combination's own quality ceiling sits.
+
+## D048 — Long K-sweep on D047: the "rising K8" pattern is a later, higher peak, not unbounded improvement (2026-11-21)
+
+D047 noted A(6)/A(8) flat-to-rising relative to A(4) on the standard 5-point K curve (0,1,2,4,8) and
+flagged a longer sweep as the open next step before drawing conclusions. This entry runs it
+(`scripts/eval_long_k.py`, K=0..16) on all 3 of D047's seeds.
+
+**Second instance of the encoder-redirect gap found and fixed:** `scripts/eval_long_k.py` also hardcoded
+`from roadseg import active_encoder` (used to call `load_baseline` on the run's baseline file), the same
+family of bug D046 found in `roadseg/train.py:frozen_encode`. On a v3l run this would call DINOv2's
+`load_baseline_file` on a v3l-format file -- a loud preprocess-string mismatch, not silent corruption,
+but it blocked this sweep entirely until fixed. Fixed to import from `roadseg.encoder_select`
+(module-level import is correct here, since `ROADSEG_ENCODER_MODULE` is already set by qsub before the
+process starts -- same pattern `scripts/train_refiner.py` already used correctly). New identity test
+(`tests/test_w5k_longk.py`).
+
+**Measured 2026-11-21 (jobs 8833440-42; guard check: every seed's A at K=0,1,2,4,8 matches
+`eval_dev/report.json` to `abs_diff: 0.0` exactly, confirming the sweep scores the same model through
+the same path):**
+
+| seed | peak K | peak A | A(16) | peak -> K16 delta | holes<=16px at peak | holes<=16px at K16 |
+|---|---:|---:|---:|---:|---:|---:|
+| s11 | 3 | 0.5410 | 0.5333 | -0.0077 | 75,484 | 198,747 |
+| s12 | 5 | 0.5455 | 0.5397 | -0.0058 | 64,595 | 146,926 |
+| s13 | 7-8 | 0.5513 | 0.5473 | -0.0040 | ~64,500 | 118,226 |
+
+**Every seed eventually decays** -- the same pinhole-driven mechanism documented throughout this
+project (holes growing 3-4x from peak to K16 in every seed here too). D047's "rising K8" observation
+was real but was a sampling artifact of the 5-point curve (0,1,2,4,8): each seed's actual peak sits at a
+different K (3, 5, or 7-8), so A(8) alone looked like it was still rising for seeds whose peak falls at
+or after K8 (s12, s13), while s11's peak (K3) had already passed by K4. **Refined reading: this
+combination (DINOv3-L/16 + long-progress-loss) does not break the decay pattern every other recipe on
+record shows -- it shifts the peak later and higher, and makes the post-peak decay slower and shallower**
+(s13's peak-to-K16 delta, -0.0040, is noticeably smaller than D046's own plain-recipe decay rate on the
+same encoder). This is still a genuinely favourable property (a wider, more forgiving K-window around
+the loop's chosen operating point, K4), just not the "unbounded improvement" framing D047 raised as an
+open question.
+
+**Does not change D047's own K4-level result or verdict** (score 53.939, best on record) -- this entry
+only refines the *interpretation* of the K6/K8 behaviour noted there, using the fuller sweep the file
+itself flagged as the next step. Does not reopen the final-recipe decision.
