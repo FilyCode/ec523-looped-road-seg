@@ -47,11 +47,43 @@ D044's own surprise, and also worth double-checking before trusting.
 
 ## Sanity checks (same T8/D046 checklist)
 
-- [ ] `report.json`'s `baseline` path is the v3l file.
-- [ ] A(0) matches D041/D046's known value (0.4883) exactly, every seed.
-- [ ] `git_dirty: False`, checkpoint/train_run match per seed.
+- [x] `report.json`'s `baseline` path is the v3l file -- every seed.
+- [x] A(0) matches D041/D046's known value (0.4883) exactly, bit-identical across all 3 seeds.
+- [x] `git_dirty: False`, checkpoint/train_run match per seed; `v2_options` exactly matches the recipe;
+      training config's `progress` block confirmed `{"m": 16, "window": 4, "alpha": 0.5}`.
 
 ## Cost
 
 3 training jobs at roughly the same cost as D046 (~3.4-4 GPU-h each, same schedule/architecture, only
 the loss weighting differs) + 3 light eval jobs. No new cache build.
+
+---
+
+## Result (measured 2026-11-20, jobs 8810863-65 train, 8820883-85 eval)
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5261 | 0.5397 | 0.5398 | 0.5393 | 0.5389 | 53.647 |
+| 12 | 0.4883 | 0.5251 | 0.5408 | 0.5453 | 0.5453 | 0.5447 | 53.980 |
+| 13 | 0.4883 | 0.5260 | 0.5404 | 0.5489 | 0.5511 | 0.5513 | 54.190 |
+| **mean** | 0.4883 | 0.5257 | 0.5403 | **0.5447** | 0.5452 | 0.5450 | **53.939** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 53.43 [53.0, 53.9] | 53.939 | **No -- above range** |
+
+**Exceeds the prediction, on the optimistic side -- above the "would count against" bug-check
+threshold named in this file.** Checked directly: every seed's `report.json`/`run.json` carries the
+correct checkpoint, baseline, `v2_options`, and `progress` config -- no mismatch. The long-progress-loss
+gain is about **4.5x larger** on DINOv3-L/16 (+0.660 vs D046's plain-recipe base) than its own DINOv2-only
+gain (+0.147). Visible mechanism in the K-curve: A(6)/A(8) are flat-to-rising relative to A(4) here
+(s13: 0.5489 -> 0.5513), unlike D046's own falling K8-K4 pattern on the same encoder -- the richer
+DINOv3-L features combined with 16-step supervision let the loop keep improving past K4 rather than
+decay, more pronounced than `w5g_prog16`'s documented DINOv2-level effect.
+
+**Verdict: best dev score on record for this project.** Own spread 0.543, far smaller than either
+delta (+1.345 vs the DINOv2 reference, +0.660 vs D046), positive on 3/3 seeds. Does not adopt
+`w5g_prog16` as the final recipe by itself -- owner decision, now with a second, stronger data point in
+its favour on DINOv3-L specifically. Worth a longer K-sweep (`scripts/eval_long_k.py`) on this run
+before concluding where its quality ceiling sits, given the rising-not-falling K8 pattern. Full
+writeup: `DECISIONS.md` D047.

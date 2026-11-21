@@ -1447,3 +1447,59 @@ alongside the long-progress-loss candidate and the final-schedule decision still
 (`w5g_prog16`, DINOv2 reference 52.594) on DINOv3-L, and resolution/downsampling adjustments to the
 DINOv3-L cache the owner's note also flagged -- both cheap, natural follow-ups now that this result is
 in, not committed to upfront.
+
+## D047 — w5g_prog16 (long-progress-loss) on DINOv3-L/16: beats both references by a larger margin than predicted (2026-11-20)
+
+Follow-up to D046 (DINOv3-L/16 beats the DINOv2 final-recipe reference, +0.832). Tests the second
+owner comparison point: `w5g_prog16` (Philipp's long-progress-loss candidate, PR #29, merged; "leading
+candidate" per `docs/TEAM_TODO.md` 18 Nov, not yet a formally adopted recipe) on the same DINOv3-L/16
+encoder. No new code -- confirmed `w5g_prog16` differs from D046's arm only in `progress`
+(`{"m": 16, "window": 4}` vs `{"m": 6}`) and `name`; `progress_loss` is pure loss-shaping over model
+outputs, no encoder-specific path, so D046's `frozen_encode` fix already covers it.
+
+Prediction registered first (`experiments/D047_v3l_prog16.md`): score 53.43 (range 53.0-53.9), reasoning
+that a loop-dynamics loss change should transfer more cleanly across encoders than D046's architecture
+gain did (0.56 pass-through ratio), landing closer to full additivity (52.594 DINOv2 reference + 0.147
+own gain applied to D046's 53.279 base).
+
+**Measured 2026-11-20 (jobs 8810863-65 train, 8820883-85 eval;
+`$TEAM/runs/{v2s_w5g_prog16_v3l_s1{1,2,3},eval_w5g_prog16_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4883 | 0.5261 | 0.5397 | 0.5398 | 0.5393 | 0.5389 | 53.647 |
+| s12 | 0.4883 | 0.5251 | 0.5408 | 0.5453 | 0.5453 | 0.5447 | 53.980 |
+| s13 | 0.4883 | 0.5260 | 0.5404 | 0.5489 | 0.5511 | 0.5513 | 54.190 |
+| **mean** | 0.4883 | 0.5257 | 0.5403 | **0.5447** | 0.5452 | 0.5450 | **53.939** |
+
+A(0) is bit-identical across all three seeds and matches D041/D046's known value (0.4883) exactly.
+Each seed's `report.json` carries its own matching `checkpoint`/`train_run`, `v2_options` exactly
+matching the recipe, and `run.json`'s training config confirms `progress: {"m": 16, "window": 4,
+"alpha": 0.5}` loaded correctly -- no wiring mismatch, checked directly per the prediction's own
+"what would count against this" flag (a score above 53.9 was named as needing this check).
+
+**Exceeds the registered prediction** (53.939 vs 53.43, range [53.0, 53.9] -- just above the upper
+bound). Own spread (score, max-min) is 0.543, far smaller than either delta below, positive on 3 of 3
+seeds -- same sign-consistency-plus-own-spread standard as D035/D041/D042/D044/D045/D046.
+
+| comparison | value | delta |
+|---|---:|---:|
+| vs DINOv2 `w5g_prog16` reference (52.594) | +1.345 | |
+| vs D046 (DINOv3-L, no progress loss, 53.279) | +0.660 | |
+| vs the progress-loss's own DINOv2-only gain (0.147) | | **ratio ~4.5x** |
+
+**The long-progress-loss gain is roughly 4.5x larger on DINOv3-L/16 than on DINOv2** -- a substantially
+stronger interaction than predicted, not just "closer to full additivity" as reasoned. A likely
+mechanism, visible directly in the K-curve: on DINOv3-L, A(6) and A(8) are flat-to-rising relative to
+A(4) (s13: 0.5489 -> 0.5511 -> 0.5513), the opposite of the falling K8-K4 pattern every other recipe on
+record shows (including D046's own plain final-recipe run on this same encoder, A(8) 0.5311 < A(4)
+0.5365). The richer DINOv3-L features combined with supervision out to 16 steps appear to let the loop
+keep improving past K4 rather than degrade -- consistent with `w5g_prog16`'s own documented DINOv2-level
+effect (K8-K4 rising, +0.0017) but far more pronounced here.
+
+**This is the best dev score on record for this project.** Does not clear D035's switch-rule conditions
+(2)/(3) (licence/multi-layer-features still genuinely unasked) and does not itself adopt `w5g_prog16` as
+the final recipe -- that remains the owner's decision, now with a second, larger data point in its
+favour specifically on DINOv3-L. **Open next step:** given the K8-K4 rising pattern here is stronger
+than on DINOv2, a longer K-sweep (K up to 16, `scripts/eval_long_k.py`) on this specific run would be
+worth running before concluding where this combination's own quality ceiling sits.
