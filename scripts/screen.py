@@ -571,6 +571,10 @@ def build_wave5e(ref):
                                           "interior_w": {"lam": 0.5, "r": 2}})),
         "w6_hole2": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
                                          "interior_w": {"lam": 2.0, "r": 2}})),
+        # owner 2026-11-21: the two best w6 candidates combined, meant for the DINOv3-L base
+        # (run with ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l, as v2s_w5g_prog16_v3l_*)
+        "w6_lr5e4_hole2": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4,
+                                               "interior_w": {"lam": 2.0, "r": 2}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
