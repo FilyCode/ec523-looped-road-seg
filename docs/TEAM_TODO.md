@@ -36,6 +36,13 @@ and its runs into its own plan section.
 - [ ] **Tzu-tong:** G2 setup check from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with
   `G2_OK` (`docs/GETTING_STARTED.md` §6).
 - [ ] **Rocio:** encoder improvements (own track; last result D035) and the first-guess head H0 (T7).
+- [ ] **Rocio (21 Nov, from Philipp): read `/projectnb/ec523kb/students/phitro/team_shared/messages/2026-11-21_philipp_to_rocio.md`.**
+  It asks for four things:
+  1. Run DINOv3-L + val_like H0 + prog16 at the final schedule, seeds 11–13 (likely final model).
+  2. Run DINOv3-L + arm `w6_lr5e4_hole2`, seeds 11–13.
+  3. Copy the v3l baseline file (and the val_like heads) to `team_shared/weights/`.
+  4. Clean up about 116 GB of unused files in `team_shared`; the class disk is 96 % full.
+  Part B of that file has the research ideas for the encoder and first-guess head.
 - [ ] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
   at import time; other accounts get PermissionError, so `tests/test_w3_arms.py` and `tests/test_train_h0_shard.py`
   stop the full suite for everyone else (job 8543481). Move the file to the team folder or read it lazily.
