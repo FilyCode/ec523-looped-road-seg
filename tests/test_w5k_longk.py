@@ -203,3 +203,11 @@ def test_eval_long_k_guard_failure_writes_no_output(tmp_path):
     with pytest.raises(eval_long_k.LongKGuardError):
         eval_long_k.evaluate_long_k(run, ks=(0, 1, 2, 3, 4), device="cpu", workers=1, build=_build)
     assert not (run / "eval_dev_longk").exists()
+
+
+def test_active_encoder_follows_the_encoder_select_redirect():
+    """D048: eval_long_k.py's active_encoder must be the same object roadseg.encoder_select exposes (so a
+    side-track job's ROADSEG_ENCODER_MODULE redirect, T8, is honoured when loading the baseline) -- not a
+    separately bound roadseg.active_encoder, which this script used to import directly."""
+    from roadseg import encoder_select
+    assert eval_long_k.active_encoder is encoder_select.active_encoder
