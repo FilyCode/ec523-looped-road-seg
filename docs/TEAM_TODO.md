@@ -94,6 +94,19 @@ and its runs into its own plan section.
   features still genuinely unasked -- see `docs/STAFF_ANSWERS.md`, "other teams use it" is not a staff answer)
   and does not decide the final recipe by itself. Not yet tested: `w5g_prog16` on DINOv3-L (vs 52.594), resolution/
   downsampling adjustments -- cheap follow-ups, out of scope for this pass by design. Full writeup: `DECISIONS.md` D046.
+  **`w5g_prog16` on DINOv3-L/16 done (D047, 2026-11-20, jobs 8810863-65 train / 8820883-85 eval):** 3-seed mean
+  score **53.939** (53.647/53.980/54.190) -- **best dev score on record for this project.** vs the DINOv2
+  `w5g_prog16` reference (52.594): **+1.345**; vs D046's plain-recipe DINOv3-L base (53.279): **+0.660, 3/3
+  seeds, own spread 0.543**. Notably, the long-progress-loss gain is **about 4.5x larger on DINOv3-L than on
+  DINOv2** (+0.660 here vs +0.147 on DINOv2) -- exceeded the registered prediction (53.43, range [53.0, 53.9]),
+  checked directly for a wiring bug given that (every seed's checkpoint/baseline/`v2_options`/`progress` config
+  match exactly, no mismatch found). K-curve shows A(6)/A(8) flat-to-rising relative to A(4) (s13: 0.5489 ->
+  0.5513), the opposite of every other recipe's falling K8-K4 pattern on record, including D046's own run on
+  the same encoder -- the richer DINOv3-L features combined with 16-step progress supervision appear to let
+  the loop keep improving past K4 rather than decay. Does not itself adopt `w5g_prog16` as the final recipe
+  (owner decision) or clear D035's switch-rule conditions (2)/(3). Worth a longer K-sweep
+  (`scripts/eval_long_k.py`) given the rising-not-falling K8 pattern before concluding where the ceiling sits.
+  Full writeup: `DECISIONS.md` D047.
 - [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
