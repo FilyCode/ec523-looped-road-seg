@@ -1544,3 +1544,36 @@ open question.
 **Does not change D047's own K4-level result or verdict** (score 53.939, best on record) -- this entry
 only refines the *interpretation* of the K6/K8 behaviour noted there, using the fuller sweep the file
 itself flagged as the next step. Does not reopen the final-recipe decision.
+
+## D049 — val_like H0 + the final recipe, on the final schedule: the DINOv2 control (2026-11-21)
+
+Requested by the research-wave audit (PR #33): the matching DINOv2 control for D050 (DINOv3-L x
+val_like). D044 already proved val_like H0 stacks with the recipe architecture (score 53.191), but only
+on the plain 30-epoch base -- never on the actual final schedule (`w4_rgb_enrich_color_e60s33`, D040).
+No new H0 training: reuses D042's existing `val_like_fold0/1` heads and `baseline_val_like.safetensors`
+unchanged, combined with the new committed config `configs/w4_rgb_enrich_color_e60s33_val_like.json`
+(= D040's schedule + D042's `fold_heads` override, identical mechanism to D044/D046).
+
+**Measured 2026-11-21 (jobs 8845290-92 train, 8848895/897/899 eval;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_val_like_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_val_like_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4873 | 0.5292 | 0.5390 | 0.5406 | 0.5368 | 0.5335 | 53.725 |
+| s12 | 0.4873 | 0.5277 | 0.5394 | 0.5416 | 0.5383 | 0.5338 | 53.771 |
+| s13 | 0.4873 | 0.5307 | 0.5397 | 0.5433 | 0.5390 | 0.5339 | 53.932 |
+| **mean** | 0.4873 | 0.5292 | 0.5394 | **0.5418** | 0.5380 | 0.5337 | **53.809** |
+
+A(0) is bit-identical across all three seeds and matches D042's own val_like A(0) exactly (0.4873) --
+no train/eval y0 mismatch. Own spread (score, max-min) 0.208, far smaller than the delta vs D044's
+30-epoch result (53.191): **+0.618**, roughly D040's own schedule effect, consistent with the prediction.
+Loop gain G = A4-A1 per seed: 0.0113 / 0.0139 / 0.0126, mean **0.0126** -- the number D050 must be
+compared against for the audit's own switch-decision criterion (score **and** loop gain not lower).
+
+**Inside the registered prediction range** (53.809 vs 53.9, range [53.4, 54.4]). Notably close to D047's
+own result (53.939, DINOv3-L + prog16, same schedule): two different H0/loss-level fixes, on different
+encoders, land within 0.13 of each other -- worth watching once D050 (DINOv3-L + val_like, the third
+combination on this schedule) lands, to see whether this is a genuine shared ceiling or coincidence.
+
+**Does not reopen the shipped recipe by itself.** Closes the "matching control" gap the audit identified;
+D050 (same day) is the paired comparison this entry exists to support.
