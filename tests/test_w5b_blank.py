@@ -256,7 +256,12 @@ PIN_OFF = ("f057429d514c64ac", 2113.988229, 6)
 
 
 def test_fit_without_the_options_reproduces_the_pinned_run(tmp_path, monkeypatch):
-    assert _signature(*_fit(tmp_path, {}, monkeypatch)[1:]) == PIN_OFF
+    # KL-137: the hash (input batches + generator states) and the step count are exact; the EMA weight sum is
+    # a float sum from CPU kernels, compared at rel 1e-5 (observed node-to-node noise was ~3e-8; an option
+    # left on moved it by far more, see the KL-137 row).
+    digest, ema, step = _signature(*_fit(tmp_path, {}, monkeypatch)[1:])
+    assert (digest, step) == (PIN_OFF[0], PIN_OFF[2])
+    assert ema == pytest.approx(PIN_OFF[1], rel=1e-5)
 
 
 def test_fit_empty_sampler_changes_the_order_not_the_steps_or_signal_draws(tmp_path, monkeypatch):

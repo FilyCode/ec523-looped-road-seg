@@ -69,5 +69,5 @@ was trained on 1024×1024 tiles at about 0.3 m per pixel.
 | `weights/h0.safetensors` | head H0 weights |
 | `weights/refiner.safetensors` | refiner weights (one checkpoint, one shared core) |
 | `weights/package.json` | encoder description and tensor hash, refiner recipe, source run and hashes |
-| `LICENSE_encoder.txt` | licence of the pretrained encoder weights (when present) |
+| `LICENSE_encoder.txt` | licence of the pretrained encoder weights (always present when the encoder is a DINOv3 model) |
 | `SHA256SUMS` | sha256 of every file in this folder |
