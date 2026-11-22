@@ -195,6 +195,20 @@ class Run:
     longk: dict = field(default_factory=dict)  # K -> A (fraction)
 
 
+
+def _tick_label(stage, arm, width=14):
+    """Stage name over the arm name, the arm wrapped at underscores so neighbouring ticks do not overlap."""
+    lines, cur = [], ""
+    for part in arm.removeprefix("v2s_").split("_"):
+        piece = part if not cur else cur + "_" + part
+        if cur and len(piece) > width:
+            lines.append(cur + "_")
+            cur = part
+        else:
+            cur = piece
+    lines.append(cur)
+    return "\n".join([stage, *lines])
+
 def parse_name(name):
     """(arm, seed) of a run directory name, or None for smoke/probe/analysis/eval folders."""
     m = RUN_RE.match(name)
@@ -762,7 +776,7 @@ def plot_compare(names, rows, arms, fig_dir, stem, written, longk=False):
                 color=col,
             )
     ax0.set_xticks(
-        range(len(present)), [f"{lab}\n{a.removeprefix('v2s_')}" for lab, a in present], fontsize=9
+        range(len(present)), [_tick_label(lab, a) for lab, a in present], fontsize=9
     )
     ax0.set_xlim(-0.5, len(present) - 0.3)
     ax0.set_ylabel("dev score")
@@ -840,7 +854,7 @@ def plot_summary(rows, arms, rec, runs_dir, fig_dir, written):
                 ax.hlines(_mean(vals), i - 0.25, i + 0.25, color=PALETTE[i], linewidth=2.5)
                 ax.annotate(f"{_mean(vals):.2f}", (i + 0.28, _mean(vals)), va="center", fontsize=10)
         ax.set_xticks(
-            range(len(present)), [f"{lab}\n{a.removeprefix('v2s_')}" for lab, a in present], fontsize=8
+            range(len(present)), [_tick_label(lab, a) for lab, a in present], fontsize=8
         )
         ax.set_xlim(-0.5, len(present) - 0.2)
         ax.set_ylabel(ylab)

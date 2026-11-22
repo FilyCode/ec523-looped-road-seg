@@ -143,3 +143,12 @@ def test_decision_ref_word_bounded():
     assert ro.decision_ref("v2s_w4_rgb", secs) == "D002 — Second (2026-10-02) (also D003)"
     assert ro.decision_ref("v2s_w4_rgb_enrich_color", secs) == "D001 — First (2026-10-01)"
     assert ro.decision_ref("v2s_absent", secs) == ""
+
+
+def test_tick_label_wraps_long_arm_names_under_the_stage():
+    from scripts.report_overview import _tick_label
+    lines = _tick_label("v1", "v2s_w4_rgb_enrich_color_e60s33", width=14).split("\n")
+    assert lines[0] == "v1"
+    assert "".join(lines[1:]) == "w4_rgb_enrich_color_e60s33", "wrapping must not drop or reorder characters"
+    assert all(len(line) <= 15 for line in lines[1:]), "each wrapped line stays within width + trailing '_'"
+    assert len(lines) > 2, "a long name must be wrapped onto several lines"
