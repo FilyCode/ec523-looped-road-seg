@@ -161,6 +161,58 @@ def test_builder_warns_when_no_licence_file_is_cached(tmp_path, monkeypatch, cap
     assert not (tmp_path / "pkg" / "LICENSE_encoder.txt").exists()
 
 
+def as_dinov3(run, encoders):
+    """The toy encoder renamed to a DINOv3 one (the builder keys on "dinov3" in NAME / VIT_NAME)."""
+    encoders[0][0].NAME = "toy_dinov3_vit64"
+    set_config(run, encoder="toy_dinov3_vit64")
+
+
+def test_builder_refuses_a_dinov3_encoder_without_a_licence_file(tmp_path, monkeypatch):
+    """KL-125/144: DINOv3 + no --encoder-licence is a failure, not a warning, even with a licence in the HF
+    cache; nothing is written."""
+    run, encoders = toy_run(tmp_path)
+    as_dinov3(run, encoders)
+    snap = tmp_path / "hf" / "hub" / "models--timm--test_vit" / "snapshots" / "rev0"
+    snap.mkdir(parents=True)
+    (snap / "LICENSE").write_text("cached\n")
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    with pytest.raises(SystemExit, match="licence check.*DINOv3"):
+        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+    assert not (tmp_path / "pkg").exists()
+
+
+def test_builder_refuses_an_empty_or_missing_licence_path(tmp_path):
+    run, encoders = toy_run(tmp_path)
+    (tmp_path / "empty.txt").write_text("")
+    for bad in (tmp_path / "empty.txt", tmp_path / "absent.txt"):
+        with pytest.raises(SystemExit, match="licence check: --encoder-licence"):
+            bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, encoder_licence=bad)
+    assert not (tmp_path / "pkg").exists()
+
+
+def test_dinov3_package_ships_the_supplied_licence_and_the_built_with_line(tmp_path, monkeypatch):
+    run, encoders = toy_run(tmp_path)
+    as_dinov3(run, encoders)
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "empty_hf"))
+    licence = tmp_path / "meta_licence.txt"
+    licence.write_text("DINOv3 licence text\n")
+    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, encoder_licence=licence)
+    pkg = tmp_path / "pkg"
+    assert (pkg / "LICENSE_encoder.txt").read_text() == "DINOv3 licence text\n"
+    readme = (pkg / "README.md").read_text()
+    assert bfp.BUILT_WITH_DINOV3 in readme and "Built with DINOv3" in readme
+    assert readme.splitlines()[0].startswith("# ") and readme.count("Built with DINOv3") == 1
+    sums = (pkg / "SHA256SUMS").read_text()
+    assert f"{sha(pkg / 'README.md')}  README.md" in sums and "LICENSE_encoder.txt" in sums
+
+
+def test_dinov2_style_package_is_unchanged_and_has_no_dinov3_line(built):
+    """The default toy encoder (not DINOv3): README is the template byte for byte, licence from the cache."""
+    assert (built.pkg / "README.md").read_bytes() == (bfp.SRC / "README.md").read_bytes()
+    assert "Built with DINOv3" not in (built.pkg / "README.md").read_text()
+    assert (built.pkg / "LICENSE_encoder.txt").read_text() == "toy licence text\n"
+
+
 # --- the built package -----------------------------------------------------------------------------------
 
 

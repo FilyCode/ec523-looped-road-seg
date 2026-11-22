@@ -6,10 +6,12 @@
 # cores: --workers 5 scoring processes + the main process feeding the GPU (as w5k_long_k.qsub)
 #$ -l gpus=1
 #$ -l gpu_type=L40S
-#$ -t 1-9
 #$ -j y
 #$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
 #$ -cwd
+# NO `#$ -t` directive on purpose (KL-139): with one in the file, SGE here rejects `qsub -t ...` on the command
+# line ("Unknown option -t", exit 5), so a subset could not be submitted. GIVE -t ON THE COMMAND LINE, always:
+# the default list below has 9 runs, so the whole set is `qsub -t 1-9 scripts/qsub/w6_long_k_tiles.qsub`.
 # K = 0..32 evaluation with per-tile counts (tiles.npz) and fixed-point diagnostics, one task per run
 # (scripts/eval_long_k.py), for scripts/k_curve_ci.py. Writes <run>/eval_dev_longk32/{report.json,tiles.npz};
 # the existing <run>/eval_dev_longk is not touched. Aborts with no output if A at K 0,1,2,4,8 differs from

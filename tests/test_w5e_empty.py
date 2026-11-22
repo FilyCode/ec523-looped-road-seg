@@ -192,7 +192,13 @@ def test_options_off_reproduce_the_pinned_loss_and_gradient(name, explicit_off):
     extra, want = PINS[name]
     if explicit_off:
         extra = {**extra, **OFF, "y0_noise": {**extra["y0_noise"], "p_wipe_road": None}}
-    assert _forward_backward(extra) == want
+    loss, k, grad_sum = _forward_backward(extra)
+    # KL-137: the pins are float sums from CPU kernels; exact equality broke between nodes (observed relative
+    # difference ~3e-8). rel 1e-5 is far above that and below the effect of an option left on (fail proof in
+    # the KL-137 row); the step count k is an integer and stays exact.
+    assert k == want[1]
+    assert loss == pytest.approx(want[0], rel=1e-5)
+    assert grad_sum == pytest.approx(want[2], rel=1e-5)
 
 
 @pytest.mark.parametrize("extra", [{"neg_topk": {"lam": 1.0}}, {"stay_w": 1.0}, {"cldice_per_image": True},
@@ -296,6 +302,12 @@ ARMS = {
     "w6_hole05": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
     "w6_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
     "w6_lr5e4_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr", "interior_w"}),
+    # architecture re-test and grad clip on the current recipe (owner 2026-11-22)
+    "w7_arch_win4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model"}),
+    "w7_arch_win16": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model", "grad_accum"}),
+    "w7_arch_gate": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "v2"}),
+    "w7_clip3": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
+    "w7_clip10": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
 }
 
 

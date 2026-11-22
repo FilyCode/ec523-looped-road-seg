@@ -3,6 +3,7 @@
 
     python scripts/build_final_package.py --run $TEAM/runs/<run> --out $TEAM/handin/<new folder>
         [--baseline <E+H0 file>] [--checkpoint-sha256 <sha>] [--report <run>/eval_dev/report.json]
+        [--encoder-licence <licence file>]
 
 Everything is derived from <run>/run.json "config" (no encoder or recipe is named here):
   recipe   config "model" and "v2" (variant "v2"). "model" must have exactly the keys of
@@ -26,8 +27,12 @@ Contents:
   encoders_common.py      copy of roadseg/encoders/common.py (its dinov2 import rewritten to the bundled copy)
   submission/{__init__,model,refiner,v2}.py                       copy of cli/submission/
   weights/{encoder,h0,refiner}.safetensors, weights/package.json  (encoder spec + tensor hash, recipe, source)
-  LICENSE_encoder.txt   the encoder's licence file from the local HF cache ($HF_HOME/hub) if there is one;
-                        otherwise a WARNING is printed (nothing is downloaded)
+  LICENSE_encoder.txt   --encoder-licence PATH if given, else the encoder's licence file from the local HF
+                        cache ($HF_HOME/hub) if there is one; otherwise a WARNING is printed (nothing is
+                        downloaded). A DINOv3 encoder (module NAME or VIT_NAME contains "dinov3") REQUIRES
+                        --encoder-licence: without it SystemExit, nothing written (KL-125/144: the DINOv3
+                        licence demands a copy of itself with every redistribution). The package README then
+                        also gets the line "Built with DINOv3" under its title.
   SHA256SUMS            sha256 of every file above
 """
 
@@ -63,6 +68,8 @@ PACKAGE_FILES = ("infer.py", "encoder.py", "README.md", "requirements.txt")
 # encoder module -> the encode function its baseline adapter calls (handin/final/encoder.py encode_features)
 ENCODER_MODULES = (("roadseg.active_encoder", "dinov2"), ("roadseg.encoders.side_v3l", "common"))
 COMMON_IMPORT = "from roadseg.encoders import dinov2\n"
+BUILT_WITH_DINOV3 = ("**Built with DINOv3.** The frozen encoder is a DINOv3 model; its licence is "
+                     "`LICENSE_encoder.txt`.")
 STRIDE = 16  # pixels per token: the refiner's stride and the adapters' grid check (side // 16)
 
 
@@ -175,6 +182,16 @@ def licence_file(vit_name):
     return (found[0] if found else None), snaps
 
 
+def is_dinov3(module):
+    return any("dinov3" in str(getattr(module, a, "")).lower() for a in ("NAME", "VIT_NAME"))
+
+
+def dinov3_readme(text):
+    """README text with the DINOv3 licence attribution line under its first line (the title)."""
+    title, _, rest = text.partition("\n")
+    return f"{title}\n\n{BUILT_WITH_DINOV3}\n{rest}"
+
+
 def load_package_encoder(out):
     """handin/final/encoder.py from the built folder (so the hash is computed by the code infer.py runs)."""
     sys.path.insert(0, str(out))
@@ -187,13 +204,20 @@ def load_package_encoder(out):
     return mod
 
 
-def build(run, out, baseline=None, checkpoint_sha=None, report=None, encoders=None, make_zip=True):
+def build(run, out, baseline=None, checkpoint_sha=None, report=None, encoders=None, make_zip=True,
+          encoder_licence=None):
     run = Path(run)
     if out.exists():
         raise SystemExit(f"{out} exists; choose a new folder")
     cfg = json.loads((run / "run.json").read_text())["config"]
     recipe = package_recipe(cfg)
     module, kind = find_encoder(cfg.get("encoder"), encoders)
+    encoder_licence = Path(encoder_licence) if encoder_licence is not None else None
+    if encoder_licence is not None and not (encoder_licence.is_file() and encoder_licence.stat().st_size):
+        raise SystemExit(f"licence check: --encoder-licence {encoder_licence} is not a non-empty file")
+    if is_dinov3(module) and encoder_licence is None:
+        raise SystemExit(f"licence check: encoder {module.NAME} is a DINOv3 model, whose licence requires "
+                         "shipping a copy of it; pass --encoder-licence PATH (nothing written)")
     report = Path(report) if report else run / "eval_dev" / "report.json"
     rep = json.loads(report.read_text()) if report.is_file() else {}
     if rep and rep.get("baseline_sha256") != cfg["baseline_sha256"]:
@@ -220,12 +244,17 @@ def build(run, out, baseline=None, checkpoint_sha=None, report=None, encoders=No
     if common_src.count(COMMON_IMPORT) != 1:
         raise SystemExit(f"copy check: roadseg/encoders/common.py must contain {COMMON_IMPORT!r} exactly "
                          "once")
-    licence, snaps = licence_file(module.VIT_NAME)
+    if encoder_licence:
+        licence, snaps = encoder_licence, "--encoder-licence"
+    else:
+        licence, snaps = licence_file(module.VIT_NAME)
 
     (out / "weights").mkdir(parents=True)
     (out / "submission").mkdir()
     for name in PACKAGE_FILES:
         shutil.copy2(SRC / name, out / name)
+    if is_dinov3(module):
+        (out / "README.md").write_text(dinov3_readme((SRC / "README.md").read_text()))
     shutil.copy2(REPO / "roadseg" / "encoders" / "dinov2.py", out / "dinov2_core.py")
     bundled = common_src.replace(COMMON_IMPORT, "import dinov2_core as dinov2\n")
     (out / "encoders_common.py").write_text(bundled)
@@ -269,8 +298,10 @@ def main(argv=None):
     p.add_argument("--baseline", type=Path, help="E+H0 file (default: the report's, else the module's)")
     p.add_argument("--checkpoint-sha256", help="evaluated sha256 of refiner_ema (default: from --report)")
     p.add_argument("--report", type=Path, help="evaluation report.json (default <run>/eval_dev/report.json)")
+    p.add_argument("--encoder-licence", type=Path, help="licence file of the encoder weights, copied to "
+                   "LICENSE_encoder.txt; required when the encoder is a DINOv3 model")
     a = p.parse_args(argv)
-    build(a.run, a.out, a.baseline, a.checkpoint_sha256, a.report)
+    build(a.run, a.out, a.baseline, a.checkpoint_sha256, a.report, encoder_licence=a.encoder_licence)
 
 
 if __name__ == "__main__":
