@@ -575,6 +575,19 @@ def build_wave5e(ref):
         # (run with ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l, as v2s_w5g_prog16_v3l_*)
         "w6_lr5e4_hole2": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4,
                                                "interior_w": {"lam": 2.0, "r": 2}})),
+        # owner 2026-11-22: architecture re-test on the current recipe (research-architecture-retest.md)
+        # and the always-active grad clip (pre-clip norm > 1.0 on 85-99% of logged steps). All on the
+        # w5g_prog16 base; the same arms run on DINOv3-L with
+        # ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l.
+        "w7_arch_win4": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                            "model": {"window": 4}})),
+        "w7_arch_win16": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                             "model": {"window": 16},
+                                             "grad_accum": 2})),  # ga2 keeps window 16 under 32 GiB
+        "w7_arch_gate": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                            "v2": {"gate": True}})),
+        "w7_clip3": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "grad_clip": 3.0})),
+        "w7_clip10": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "grad_clip": 10.0})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

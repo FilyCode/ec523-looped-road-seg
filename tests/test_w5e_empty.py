@@ -302,6 +302,12 @@ ARMS = {
     "w6_hole05": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
     "w6_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
     "w6_lr5e4_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr", "interior_w"}),
+    # architecture re-test and grad clip on the current recipe (owner 2026-11-22)
+    "w7_arch_win4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model"}),
+    "w7_arch_win16": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model", "grad_accum"}),
+    "w7_arch_gate": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "v2"}),
+    "w7_clip3": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
+    "w7_clip10": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
 }
 
 
