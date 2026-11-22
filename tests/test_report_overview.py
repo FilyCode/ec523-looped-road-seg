@@ -152,3 +152,59 @@ def test_tick_label_wraps_long_arm_names_under_the_stage():
     assert "".join(lines[1:]) == "w4_rgb_enrich_color_e60s33", "wrapping must not drop or reorder characters"
     assert all(len(line) <= 15 for line in lines[1:]), "each wrapped line stays within width + trailing '_'"
     assert len(lines) > 2, "a long name must be wrapped onto several lines"
+
+
+def test_removal_adopted_and_addition_stays_change_adopted(tmp_path, monkeypatch):
+    monkeypatch.setattr(ro, "MILESTONES", (("v2s_m0", "m0"), ("v2s_m1", "m1")))
+    make_run(tmp_path, "v2s_m0_s11", cfg(edge_w=30.0), 50.0, t=1000.0)
+    make_run(tmp_path, "v2s_m1_s11", cfg(grad_clip=1.0, lr=1e-4), 51.0, t=3000.0)  # edge_w gone
+    make_run(tmp_path, "v2s_noedge_s11", cfg(), 50.5, t=2000.0)  # removes edge_w (m0 -> arm)
+    make_run(tmp_path, "v2s_clip_s11", cfg(edge_w=30.0, grad_clip=1.0), 50.5, t=2000.0)  # adds grad_clip
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_noedge"]["control"] == "v2s_m0"
+    assert rows["v2s_noedge"]["verdict"] == "removal adopted"
+    assert rows["v2s_clip"]["verdict"] == "change adopted"
+
+
+def test_removal_not_adopted_when_component_back_in_later_milestone(tmp_path, monkeypatch):
+    monkeypatch.setattr(ro, "MILESTONES", (("v2s_m0", "m0"), ("v2s_m1", "m1")))
+    make_run(tmp_path, "v2s_m0_s11", cfg(edge_w=30.0), 50.0, t=1000.0)
+    make_run(tmp_path, "v2s_m1_s11", cfg(edge_w=30.0, grad_clip=1.0, lr=1e-4), 51.0, t=3000.0)  # edge_w kept
+    make_run(tmp_path, "v2s_noedge_s11", cfg(), 50.5, t=2000.0)
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_noedge"]["verdict"] == "not adopted"
+
+
+def test_adopted_recipe_then_same_schedule_else_current(tmp_path, monkeypatch):
+    monkeypatch.setattr(ro, "MILESTONES", (("v2s_m0", "m0"), ("v2s_m1", "m1"), ("v2s_m2", "m2")))
+    make_run(tmp_path, "v2s_m0_s11", cfg(), 50.0, t=1000.0)  # 30 ep
+    make_run(tmp_path, "v2s_m1_s11", cfg(epochs=60, lr=1e-4), 52.0, t=3000.0)
+    make_run(tmp_path, "v2s_m2_s11", cfg(epochs=60, lr=2e-4), 53.0, t=9000.0)  # later than the arms
+    make_run(tmp_path, "v2s_a30_s11", cfg(grad_clip=1.0), 51.0, t=4000.0)  # 30 ep: m0 same schedule
+    make_run(tmp_path, "v2s_a15_s11", cfg(epochs=15), 51.5, t=4000.0)  # no 15-ep milestone: current = m1
+    make_run(tmp_path, "v2s_a60_s11", cfg(epochs=60, lr=1e-4, grad_clip=1.0), 52.5, t=4000.0)
+    rows, _ = rows_by_arm(tmp_path)
+    assert (rows["v2s_a30"]["ref"], rows["v2s_a30"]["ref_same_schedule"]) == ("v2s_m0", True)
+    assert rows["v2s_a30"]["delta_ref"] == pytest.approx(1.0)
+    assert (rows["v2s_a15"]["ref"], rows["v2s_a15"]["ref_same_schedule"]) == ("v2s_m1", False)
+    assert rows["v2s_a15"]["delta_ref"] == pytest.approx(-0.5)
+    assert ro.cells(rows["v2s_a15"])["ref"] == "v2s_m1 (other schedule)"
+    assert rows["v2s_a60"]["ref"] == "v2s_m1"  # m2 started after the arm
+
+
+def test_steps_confound_from_copies_and_epochs(tmp_path):
+    make_run(tmp_path, "v2s_m0_s11", cfg(), 50.0, t=1000.0)
+    make_run(tmp_path, "v2s_dup_s11", cfg(copies={"n": 2}), 50.5, t=1000.0)
+    make_run(tmp_path, "v2s_short_s11", cfg(epochs=15, copies={"n": 2}), 50.5, t=1000.0)  # same 30 units
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_m0"]["steps"] == 30 and rows["v2s_m0"]["confound"] == ""
+    assert rows["v2s_dup"]["steps"] == 60
+    assert "vs control 2.0x steps" in rows["v2s_dup"]["confound"]
+    assert rows["v2s_short"]["confound"] == ""
+
+
+def test_steps_taken_from_loss_log(tmp_path):
+    d = make_run(tmp_path, "v2s_m0_s11", cfg(), 50.0)
+    (d / "loss_log.json").write_text(json.dumps([{"step": 50}, {"step": 9400}]))
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_m0"]["steps"] == 9400

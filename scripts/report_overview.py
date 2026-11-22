@@ -16,10 +16,19 @@ EXTRA_CANDIDATES) of the same (epochs, stop_epoch), first trained no later than 
 arm, whose recipe config differs in the fewest keys (ties: the later candidate; no same-schedule candidate:
 any schedule). "change vs control" = the differing config keys (run.json config, flattened; NON_RECIPE keys
 ignored). Theme = NAME_THEMES, else the first THEMES entry whose pattern matches a changed key. Verdict:
-adopted (milestone), control (reference or placebo), pending (no dev report), change adopted (every changed
-key/value is one a scored milestone introduced and no later milestone overwrote), else not adopted. Decision
-ref = the DECISIONS.md sections whose text names the arm (stem without "v2s_", word-bounded): first match
-with its title line, later matches by number.
+adopted (milestone), control (reference or placebo), pending (no dev report), removal adopted (every changed
+key turns a component off, set -> None/False/0/absent, and the latest scored milestone that started after
+the arm has it absent/off: scored_removal), change adopted (every changed key/value is one a scored
+milestone introduced and no later milestone overwrote; removals that a milestone made count), else not
+adopted.
+Reference recipe (adopted_then): the scored milestone, other than the arm, current at the arm's first start
+(latest first start not after it), the latest one with the arm's (epochs, stop_epoch) if there is one,
+else the current one (the column says which; a row older than every milestone uses the earliest).
+"Δ vs adopted recipe then" = mean(arm) - mean(reference).
+Steps = last step of loss_log.json (mean over seeds), else (stop_epoch or epochs) x copies.n;
+"steps confound" lists the references (control, adopted recipe then) that the arm trains more than STEP_TOL
+times as many steps as. Decision ref = the DECISIONS.md sections whose text names the arm (stem without
+"v2s_", word-bounded): first match with its title line, later matches by number.
 
 A_K = ordinary[K].overall.quality x 100 (staff quality, dev). G = A4 - A1. Score = report "score".
 CHAPTERS / RECIPES / FINAL_CANDIDATES below map arms to figure chapters; edit them, not the plotting code.
@@ -53,6 +62,7 @@ RUNS = Path("/projectnb/ec523kb/students/phitro/team_shared/runs")
 RUN_RE = re.compile(r"^(?P<arm>(?:v2s_|refiner_v1|tblst800_)[A-Za-z0-9_]*?)_s(?P<seed>\d+)$")
 NON_RECIPE = frozenset({"name", "seed", "val_every", "log_gnorm", "overfit", "max_steps"})
 KS = (0, 1, 2, 4, 8)
+STEP_TOL = 1.02  # loss_log is every 50 steps: ratios within 2 % are the same budget
 CHRONO_SLACK_S = 86400  # a control may start up to one day after the arm's last seed (same submission wave)
 
 # ---- arm -> role / chapter config (the only place to move arms) -------------------------------------
@@ -190,6 +200,7 @@ class Run:
     gpu_hours: float | None
     peak_gib: float | None = None
     t_start: float | None = None  # earliest run.json segments[].t_start
+    steps: int | None = None  # last step in loss_log.json
     report: dict | None = None
     report_src: str | None = None
     longk: dict = field(default_factory=dict)  # K -> A (fraction)
@@ -249,6 +260,9 @@ def load_runs(runs_dir):
             rj.get("peak_cuda_gib"),
             min(starts) if starts else None,
         )
+        state, ll = read(d / "loss_log.json")
+        if state == "ok" and isinstance(ll, list) and ll and isinstance(ll[-1], dict):
+            run.steps = ll[-1].get("step")
         state, rep = read(d / "eval_dev" / "report.json")
         if state == "ok" and isinstance(rep.get("score"), (int, float)):
             run.report, run.report_src, run.longk = rep, str(d / "eval_dev" / "report.json"), _longk(d)
@@ -340,6 +354,16 @@ class Arm:
         ts = [r.t_start for r in self.runs.values() if r.t_start is not None]
         return (min(ts), max(ts)) if ts else (None, None)
 
+    def steps(self):
+        """Optimizer steps: seed mean of the last loss_log step, else (stop_epoch or epochs) x copies.n."""
+        logged = [r.steps for r in self.runs.values() if isinstance(r.steps, (int, float))]
+        if len(logged) == len(self.runs):
+            return _mean(logged)
+        ep, stop = self.schedule()
+        copies = self.config.get("copies")
+        n = copies.get("n", 1) if isinstance(copies, dict) else 1
+        return (stop or ep or 0) * n or None
+
     def peak_gib(self):
         return _mean([r.peak_gib for r in self.runs.values() if isinstance(r.peak_gib, (int, float))])
 
@@ -368,6 +392,45 @@ def choose_control(arm, arms, candidates, same_schedule=True, chronological=True
         if best_key is None or key < best_key:
             best, best_key = c, key
     return best
+
+
+def adopted_then(arm, arms, ms):
+    """(reference milestone, same_schedule) for `arm`: among scored milestones other than arm that started
+    no later than the arm's first start (all of them if either time is unknown, the earliest if none),
+    the latest with the arm's schedule, else the latest. (None, False) if no scored milestone."""
+    cands = [m for m in ms if m != arm.name and arms[m].scores()]
+    t0 = arm.started()[0]
+    stamped = [m for m in cands if arms[m].started()[0] is not None]
+    if not cands:
+        return None, False
+    if t0 is None or len(stamped) < len(cands):
+        before = cands
+    else:
+        stamped.sort(key=lambda m: arms[m].started()[0])
+        before = [m for m in stamped if arms[m].started()[0] <= t0] or stamped[:1]
+    same = [m for m in before if arms[m].schedule() == arm.schedule()]
+    return (same or before)[-1], bool(same)
+
+
+def is_off(v):
+    return v is None or v is False or v == 0
+
+
+def scored_removal(diff, arm, arms, ms):
+    """True if diff is non-empty, every key goes from set to off (None/False/0/absent) and the latest scored
+    milestone that started after the arm's last seed has every key off or absent."""
+    if not diff or any(is_off(c) or not is_off(a) for c, a in diff.values()):
+        return False
+    last = arm.started()[1]
+    later = [
+        m
+        for m in ms
+        if arms[m].scores() and None not in (arms[m].started()[0], last) and arms[m].started()[0] > last
+    ]
+    if not later:
+        return False
+    final = recipe(arms[max(later, key=lambda m: arms[m].started()[0])].config)
+    return all(is_off(final.get(k)) for k in diff)
 
 
 def delta(arm_scores, ctrl_scores):
@@ -437,6 +500,7 @@ def build_rows(runs_dir, decisions_text):
     rows = []
     for name, arm in arms.items():
         is_ms = name in ms
+        ref, ref_same = adopted_then(arm, arms, ms)
         c = (
             ctrl.get(name)
             if is_ms
@@ -448,6 +512,12 @@ def build_rows(runs_dir, decisions_text):
         diff = config_diff(arms[c].config, arm.config) if c else {}
         scores = arm.scores()
         d, paired = delta(scores, arms[c].scores() if c else {})
+        dref, ref_paired = delta(scores, arms[ref].scores() if ref else {})
+        confound = [
+            f"{lab} {arm.steps() / arms[x].steps():.1f}x steps"
+            for lab, x in (("vs control", c), ("vs adopted then", ref))
+            if x and arm.steps() and arms[x].steps() and arm.steps() > STEP_TOL * arms[x].steps()
+        ]
         g, k84 = arm.a_diff(4, 1), arm.a_diff(8, 4)
         placebo = "placebo" in name
         if is_ms:
@@ -456,6 +526,8 @@ def build_rows(runs_dir, decisions_text):
             verdict, group = "pending", "D. pending (no dev report)"
         elif name in REF_ARMS or placebo:
             verdict, group = "control", "C. references and placebos"
+        elif scored_removal(diff, arm, arms, ms):
+            verdict, group = "removal adopted", "B. tried, change later adopted"
         elif diff and all(live.get(k) == repr(v) for k, (_, v) in diff.items()):
             verdict, group = "change adopted", "B. tried, change later adopted"
         else:
@@ -479,6 +551,12 @@ def build_rows(runs_dir, decisions_text):
                 "sd": _sd(list(scores.values())),
                 "delta": d,
                 "paired": paired,
+                "ref": ref or "",
+                "ref_same_schedule": ref_same,
+                "delta_ref": dref,
+                "paired_ref": ref_paired,
+                "steps": arm.steps(),
+                "confound": "; ".join(confound),
                 "A1": _mean(list(arm.a(1).values())),
                 "A4": _mean(list(arm.a(4).values())),
                 "A8": _mean(list(arm.a(8).values())),
@@ -551,6 +629,10 @@ COLUMNS = (
     ("score", "score mean (sd)"),
     ("per_seed", "per seed"),
     ("delta", "Δ vs control"),
+    ("ref", "reference recipe (adopted then)"),
+    ("delta_ref", "Δ vs adopted recipe then"),
+    ("steps", "steps"),
+    ("confound", "copies/steps confound"),
     ("A1", "A1"),
     ("A4", "A4"),
     ("G", "G=A4−A1"),
@@ -578,6 +660,10 @@ def cells(r):
         else "pending",
         "per_seed": " ".join(f"s{s}:{f(v)}" for s, v in r["per_seed"].items()),
         "delta": f(r["delta"], sign=True),
+        "ref": r["ref"] + ("" if r["ref_same_schedule"] or not r["ref"] else " (other schedule)"),
+        "delta_ref": f(r["delta_ref"], sign=True),
+        "steps": f(r["steps"], 0),
+        "confound": r["confound"],
         "A1": f(r["A1"], 2),
         "A4": f(r["A4"], 2),
         "G": f(r["G"], 2, True),
@@ -626,6 +712,7 @@ PALETTE = (
 VERDICT_COLOUR = {
     "adopted": OI["green"],
     "change adopted": OI["green"],
+    "removal adopted": OI["blue"],
     "not adopted": OI["grey"],
     "control": OI["black"],
     "pending": OI["sky"],
@@ -672,6 +759,10 @@ def plot_tests(chapter, rows, fig_dir, written):
         axes[0].scatter(list(paired.values()), [y] * len(paired), s=14, color=col, alpha=0.6)
         if d is not None:
             axes[0].scatter([d], [y], marker="D", s=36, color=col, edgecolor="black", linewidth=0.5)
+        if r["delta_ref"] is not None:
+            axes[0].scatter(
+                [r["delta_ref"]], [y], marker="s", s=44, facecolor="none", edgecolor=OI["verm"], linewidth=1.6
+            )
         sv = r["G_seed"] if second == "G" else r["K8-K4_seed"]
         axes[1].scatter(list(sv.values()), [y] * len(sv), s=14, color=col, alpha=0.6)
         if sv:
@@ -679,7 +770,9 @@ def plot_tests(chapter, rows, fig_dir, written):
                 [_mean(list(sv.values()))], [y], marker="D", s=36, color=col, edgecolor="black", linewidth=0.5
             )
     axes[0].set_yticks(
-        list(ys), [f"{r['arm'].removeprefix('v2s_')}  [{r['theme']}]" for r in sel], fontsize=9
+        list(ys),
+        [f"{r['arm'].removeprefix('v2s_')}{' *' if r['confound'] else ''}  [{r['theme']}]" for r in sel],
+        fontsize=9,
     )
     for ax in axes:
         ax.axvline(0, color=OI["black"], linewidth=0.8)
@@ -687,8 +780,14 @@ def plot_tests(chapter, rows, fig_dir, written):
     axes[1].set_xlabel("G = A4 − A1 (×100)" if second == "G" else "A8 − A4 (×100)")
     handles = [
         plt.Line2D([], [], marker="D", ls="", color=VERDICT_COLOUR[v], label=v)
-        for v in ("adopted", "not adopted", "control")
+        for v in ("adopted", "removal adopted", "not adopted", "control")
     ]
+    handles.append(
+        plt.Line2D(
+            [], [], marker="s", ls="", mfc="none", mec=OI["verm"], mew=1.6, label="Δ vs adopted recipe then"
+        )
+    )
+    handles.append(plt.Line2D([], [], ls="", label="* more steps than a reference"))
     axes[1].legend(handles=handles, loc="lower right", fontsize=9, frameon=False)
     stem = f"{chapter['key']}_a_tests"
     save(fig, fig_dir, stem, written)
@@ -934,7 +1033,11 @@ def render(rows, skipped, runs_dir, figs, sha):
         "`docs/figures/report/overview.csv`.",
         "",
         "Columns: score = staff dev score (report `score`); A_K = ordinary[K] quality ×100; G = A4 − A1; "
-        "Δ vs control = mean(arm) − mean(control) over the seeds each has; change vs control = differing "
+        "Δ vs control = mean(arm) − mean(control) over the seeds each has; "
+        "Δ vs adopted recipe then = the same against the adopted milestone current at the arm's first start "
+        "(same schedule if one exists; column reference recipe); steps = last logged optimizer step (seed "
+        "mean), copies/steps confound = more steps than the control or that reference; change vs control = "
+        "differing "
         "run.json config keys (control → arm). Control, theme and verdict rules: module docstring.",
         "",
     ]
@@ -992,7 +1095,11 @@ def make_figures(rows, arms, runs_dir, fig_dir):
                 (
                     stem,
                     f"left: Δ dev score vs {ref}, small dots = per-seed paired differences, diamond "
-                    f"= mean difference; right: {'G = A4 − A1' if ch['second'] == 'G' else 'A8 − A4'} per "
+                    f"= mean difference (Δ vs control), open red square = mean difference vs the adopted "
+                    f"recipe current at the arm's run date (table columns `reference recipe`, `Δ vs adopted "
+                    f"recipe then`; both are shown, neither replaces the other), * on the label = the arm "
+                    f"trains more steps than a reference (table column `copies/steps confound`); right: "
+                    f"{'G = A4 − A1' if ch['second'] == 'G' else 'A8 − A4'} per "
                     f"seed (×100) with mean; colour = verdict column. {len(sel)} arms (chapter regex "
                     f"`{ch['tests']}`), seeds per arm in the table.",
                 )
