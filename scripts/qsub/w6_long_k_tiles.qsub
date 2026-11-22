@@ -1,0 +1,37 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N w6_longk32
+#$ -l h_rt=01:00:00
+#$ -pe omp 6
+# cores: --workers 5 scoring processes + the main process feeding the GPU (as w5k_long_k.qsub)
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -t 1-9
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
+#$ -cwd
+# K = 0..32 evaluation with per-tile counts (tiles.npz) and fixed-point diagnostics, one task per run
+# (scripts/eval_long_k.py), for scripts/k_curve_ci.py. Writes <run>/eval_dev_longk32/{report.json,tiles.npz};
+# the existing <run>/eval_dev_longk is not touched. Aborts with no output if A at K 0,1,2,4,8 differs from
+# <run>/eval_dev/report.json by more than 1e-6.
+# h_rt: w5k K0..16 took 309 s per run (1112 tiles, report.json "seconds"); K0..32 is ~2x the scoring and forward
+# work, so ~11 min plus model load; 1 h leaves ~5x headroom.
+# Task 9 (v2s_w4_rgb_enrich_color_e60s33_s11) needs its eval_dev/report.json, so it exists only after training
+# job 8803861 and its eval finished: submit tasks 1-8 first, task 9 later:
+#   qsub -t 1-8 scripts/qsub/w6_long_k_tiles.qsub
+#   qsub -t 9-9 scripts/qsub/w6_long_k_tiles.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+RUNS=/projectnb/ec523kb/students/phitro/team_shared/runs
+NAMES=(v2s_w5g_prog16_s11 v2s_w5g_prog16_s12 v2s_w5g_prog16_s13
+       v2s_w5g_prog16_stay_s11 v2s_w5g_prog16_stay_s12 v2s_w5g_prog16_stay_s13
+       v2s_w4_rgb_enrich_color_e60s33_s12 v2s_w4_rgb_enrich_color_e60s33_s13
+       v2s_w4_rgb_enrich_color_e60s33_s11)
+# RUNS_LIST="name1 name2 ..." (space separated run directory names under $RUNS; qsub -v RUNS_LIST="...")
+# replaces the list above; then give -t 1-<number of names>. Unset = the list above.
+if [ -n "${RUNS_LIST:-}" ]; then read -r -a NAMES <<< "$RUNS_LIST"; fi
+RUN="$RUNS/${NAMES[$((SGE_TASK_ID - 1))]}"
+KS=$(seq -s, 0 32)
+$PY scripts/eval_long_k.py --run "$RUN" --ks "$KS" --out "$RUN/eval_dev_longk32" --device cuda --workers 5

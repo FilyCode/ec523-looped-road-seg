@@ -285,6 +285,17 @@ ARMS = {
     "w5g_prog16": ("addition", {"progress", "epochs", "stop_epoch"}),
     "w5g_prog16_stay": ("addition", {"progress", "epochs", "stop_epoch", "stay_w", "random_k", "p_k6",
                                      "grad_accum"}),
+    # optimisation settings (tests/test_w6_train_options.py)
+    "w6_wd02x": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "weight_decay", "wd_exclude"}),
+    "w6_wd05x": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "weight_decay", "wd_exclude"}),
+    "w6_lr2e4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr"}),
+    "w6_lr5e4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr"}),
+    "w6_ema9995": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "ema_decay"}),
+    "w6_cool5": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "cooldown_epochs"}),
+    # interior-hole loss (tests/test_w6_hole_loss.py)
+    "w6_hole05": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
+    "w6_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
+    "w6_lr5e4_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr", "interior_w"}),
 }
 
 

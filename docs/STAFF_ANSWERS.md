@@ -3,6 +3,35 @@
 Where every answer we have from course staff lives, with what it changes for us. Newest first. The handout is
 `handout/project_a.pdf` (source `handout/project_a.tex`; same text as the "Lec6_project_a.pdf" the team has).
 
+## 2026-11-20: final hand-in, as known to the owner (Philipp)
+
+The owner answered the open final-submission questions from staff statements and earlier
+conversations. These are not new written staff replies.
+
+| Topic | Answer | Consequence |
+|---|---|---|
+| How the final is run | Exactly as at the midway: our own inference script and our own weights, encoder included | `handin/final/` + `scripts/build_final_package.py` (bundles encoder weights; GPU check job 8804471 PACKAGE_OK, 0 differing pixels at K 0/1/2/4/8 on 10 dev tiles). Encoder weights may instead be shared in a public project directory |
+| K=0 | Our own first guess y0 (H0 is ours) | No staff baseline file at test time |
+| Scoring | Our model runs on the staff test set and must beat the staff baseline (about 28); our first submission scored about 45 | No separate comparison target beyond the leaderboard |
+| Resources | Must fit on one GPU; no hard time limit for inference | Handout L208: 32 GiB training peak, "proposed". DINOv3-L training peak is 31.2 GiB (run.json), close to that line |
+| Test tiles | Same format as the training tiles | No resize path needed |
+| Leaderboard | Unlimited submissions; upload open until 15 Dec | Nominate the final checkpoint by then |
+| Deadlines | Presentation on 10 Dec. Plan the report for 10 Dec too; if it is due on 15 Dec, that only adds time | Owner timeline: basic tests by end of Nov, model by 5 Dec |
+| Data | Professor confirmed in conversation: all labelled tiles may be used, and full CV runs are fine | D030/D033 stand; the final estimate is the CV score |
+| Contribution log | A contribution table in the final report | Report task, later |
+| Controls on the final architecture | Probably not required; decide when writing the report | Existing v1 controls are disclosed; a re-run stays optional |
+
+DINOv3 licence, checked on 20 Nov:
+- **Redistribution is allowed** with two conditions:
+  1. ship a copy of the DINOv3 License with the weights;
+  2. prominently display "Built with DINOv3" (README / report).
+  - Source: Meta's licence page https://ai.meta.com/resources/models-and-libraries/dinov3-license,
+    read via search summary.
+  - The same text is in timm's mirror,
+    https://huggingface.co/timm/vit_small_plus_patch16_dinov3.lvd1689m/blob/main/LICENSE.md.
+- **What to do if DINOv3 is chosen:** add that LICENSE.md to `handin/final/` and the notice to its
+  README. Bundle the weights; the midway-style run-time download does not work for gated weights.
+
 ## 2026-11-02: professor, all labelled data
 
 Owner asked the professor (2026-11-02): the data is only grouped into training and validation; we may use all of

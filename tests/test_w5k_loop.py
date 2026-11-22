@@ -138,7 +138,7 @@ def test_forward_backward_split_path_passes_the_window(monkeypatch):
     lab = torch.ones(2, 8, 8, dtype=torch.uint8)
     train.forward_backward(_Toy(), torch.zeros(2, 3, 8, 8), lab, torch.tensor([0, 1]), None, cfg,
                            torch.Generator().manual_seed(0), torch.Generator().manual_seed(1))
-    assert len(seen) == 2 and all(len(a) == 15 and a[14] == 4 and not kw for a, kw in seen)
+    assert len(seen) == 2 and all(len(a) == 17 and a[14] == 4 and not kw for a, kw in seen)
 
 
 # --- late fixed point ---------------------------------------------------------------------------------------

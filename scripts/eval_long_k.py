@@ -12,7 +12,11 @@ run_eval's evaluate does (float32 mask 0/1 gives the same counts as the probabil
 
 Guard: before anything is written, A at K in GUARD_KS (0,1,2,4,8, those present in --ks and in the report)
 must equal eval_dev/report.json ordinary[K].overall.quality to 1e-6, else LongKGuardError and no output.
-Output: <run>/eval_dev_longk/report.json (fresh directory).
+Output: <run>/eval_dev_longk/report.json (fresh directory), and tiles.npz beside it: counts int64
+[n_tiles, n_ks, len(pinholes.FIELDS)] (tile order = sorted ids, K order = report "ks"), ids, ks, fields (input
+of scripts/k_curve_ci.py). report.json K[k] also carries the fixed-point diagnostics for k > 0, from the full
+trace 0..max(ks): flip_frac (mean over tiles of the fraction of pixels whose mask differs from step k-1) and
+mean_abs_dp (mean over tiles of mean |p_k - p_(k-1)|, probabilities).
 
 Usage: eval_long_k.py --run RUN_DIR [--ks 0,1,...,16] [--out DIR] [--device cuda] [--workers 4]
 """
@@ -119,9 +123,13 @@ def evaluate_long_k(run, ks=DEFAULT_KS, out=None, device="cuda", workers=4, limi
         counts = {k: Counts() for k in ks}
         holes = dict.fromkeys(ks, 0)
         pending = deque()
+        tile_counts = []
+        flip = np.zeros(max(ks) + 1)  # sum over tiles, index k = step k vs k-1 (index 0 unused)
+        dp = np.zeros(max(ks) + 1)
 
         def take():
             cs, hs = pending.popleft().get()
+            tile_counts.append(cs)
             for k, c, h in zip(ks, cs, hs, strict=True):
                 counts[k] = counts[k] + Counts(**dict(zip(pinholes.FIELDS, c, strict=True)))
                 holes[k] += h
@@ -130,7 +138,11 @@ def evaluate_long_k(run, ks=DEFAULT_KS, out=None, device="cuda", workers=4, limi
                 array = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
             image = torch.from_numpy(array.copy()).permute(2, 0, 1)[None].to(device)
             trace, _ = predict_tensor(base, model, image, max(ks))
-            masks = [trace[k][0, 0].astype(np.float32) >= 0.5 for k in ks]
+            probs = [t[0, 0].astype(np.float32) for t in trace]
+            for k in range(1, len(probs)):
+                flip[k] += float(((probs[k] >= 0.5) != (probs[k - 1] >= 0.5)).mean())
+                dp[k] += float(np.abs(probs[k] - probs[k - 1]).mean())
+            masks = [probs[k] >= 0.5 for k in ks]
             pending.append(pool.apply_async(_score_tile, ((masks, row["label"]),)))
             while len(pending) > 2 * workers:  # bound the masks held in flight
                 take()
@@ -138,6 +150,7 @@ def evaluate_long_k(run, ks=DEFAULT_KS, out=None, device="cuda", workers=4, limi
             take()
     finally:
         pool.terminate()
+    tiles = np.asarray(tile_counts, dtype=np.int64)  # [n_tiles, n_ks, n_fields]
     summary = {k: summarize(counts[k]) for k in ks}
     guard = ({"status": "skipped_limit"} if limit else
              check_guard({k: s["quality"] for k, s in summary.items()}, report["ordinary"]))
@@ -147,9 +160,14 @@ def evaluate_long_k(run, ks=DEFAULT_KS, out=None, device="cuda", workers=4, limi
               "v2_options": report["v2_options"], "guard": guard, "seconds": round(time.time() - t0, 1),
               "hole_def": "background 4-connected component not touching the border; holes_le16: <= 16 px",
               "K": {str(k): {"A": s["quality"], "iou": s["road_iou"], "cldice": s["cldice"],
-                             "biou": s["boundary_iou"], "holes_le16": holes[k], "counts": s["counts"]}
+                             "biou": s["boundary_iou"], "holes_le16": holes[k], "counts": s["counts"],
+                             **({"flip_frac": float(flip[k] / len(rows)),
+                                 "mean_abs_dp": float(dp[k] / len(rows))} if k > 0 else {})}
                     for k, s in summary.items()}}
-    write_json(fresh_directory(out) / "report.json", result)
+    out = fresh_directory(out)
+    write_json(out / "report.json", result)
+    np.savez(out / "tiles.npz", counts=tiles, ids=np.array([r["id"] for r in rows]), ks=np.array(ks),
+             fields=np.array(pinholes.FIELDS))
     return result
 
 
