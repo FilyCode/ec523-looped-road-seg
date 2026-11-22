@@ -308,6 +308,7 @@ ARMS = {
     "w7_arch_gate": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "v2"}),
     "w7_clip3": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
     "w7_clip10": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
+    "w7_stress50": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "stress_fraction"}),
 }
 
 
