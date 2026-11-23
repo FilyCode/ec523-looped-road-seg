@@ -55,11 +55,42 @@ criterion even if the score itself is higher -- report explicitly regardless of 
 
 ## Sanity checks (same T8/D046-D049 checklist)
 
-- [ ] `report.json`'s `baseline` path is the new v3l val_like file (this entry's own Stage-1 artifact).
-- [ ] A(0) matches this entry's own measured val_like H0 dev_A (0.5164) exactly, every seed.
-- [ ] `git_dirty: False`, checkpoint/train_run match per seed.
+- [x] `report.json`'s `baseline` path is the new v3l val_like file -- every seed, after a baseline-
+      bundling bug was found and fixed (see Result; the first eval attempt crashed loudly on a
+      preprocess mismatch before any wrong number was produced).
+- [x] A(0) matches this entry's own measured val_like H0 dev_A (0.5164) exactly, bit-identical across
+      all 3 seeds.
+- [x] `git_dirty: False`, checkpoint/train_run match per seed; `v2_options` exactly matches the recipe.
 
 ## Cost
 
 Stage-1 (already done): 2 cheap H0 jobs, well under 1 GPU-h combined. 3 training jobs at roughly the
 same cost as D046/D047/D049 (~3.4-4 GPU-h each) + 3 light eval jobs.
+
+---
+
+## Result (measured 2026-11-21, jobs 8846593-95 train, 8867439-41 eval)
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.5164 | 0.5341 | 0.5405 | 0.5432 | 0.5395 | 0.5352 | 54.015 |
+| 12 | 0.5164 | 0.5299 | 0.5364 | 0.5391 | 0.5346 | 0.5306 | 53.627 |
+| 13 | 0.5164 | 0.5325 | 0.5386 | 0.5381 | 0.5344 | 0.5307 | 53.635 |
+| **mean** | 0.5164 | 0.5321 | 0.5385 | **0.5401** | 0.5362 | 0.5322 | **53.759** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 54.7 [54.0, 55.4] | 53.759 | **No -- below range** |
+
+**Exactly the "what would count against this" scenario registered above.** Paired against D049
+(53.809): s11 +0.290, s12 -0.144, s13 -0.297 -- only 1 of 3 seeds beats the control. Loop gain G = A4-A1:
+0.0091 / 0.0092 / 0.0057 (mean 0.0080) vs D049's 0.0113 / 0.0139 / 0.0126 (mean 0.0126) -- **lower on
+every seed.**
+
+**Verdict: fails the audit's own switch criterion on both counts** (3/3 seeds on score, loop gain not
+lower). One real bug caught and fixed along the way (baseline-bundling's hardcoded DINOv2 PREPROCESS,
+third instance of the T8 redirect gap) -- the first eval attempt failed loudly, not silently, before
+producing a wrong number. val_like H0 and the DINOv3-L encoder gain appear to target largely the same
+underlying weakness (dev-rural recall), so once one is in place the other has little left to add, while
+its own cost (higher false-road rate, Stage-1) is not offset here. Contrasts with D046/D047, where
+DINOv3-L won clearly against the Train-only H0 baseline. Full writeup: `DECISIONS.md` D050.

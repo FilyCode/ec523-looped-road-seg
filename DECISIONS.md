@@ -1577,3 +1577,72 @@ combination on this schedule) lands, to see whether this is a genuine shared cei
 
 **Does not reopen the shipped recipe by itself.** Closes the "matching control" gap the audit identified;
 D050 (same day) is the paired comparison this entry exists to support.
+
+## D050 — DINOv3-L/16 val_like H0 + the final recipe: fails the audit's own switch criterion (2026-11-21)
+
+Requested by the research-wave audit (PR #33): the likely final model's own cell -- DINOv3-L/16
+(D046/D047, Train-only H0) combined with D042's val_like H0 fix, never tested together. Stage-1 gate
+passed (still-missed 36/207, well under the kill threshold of 60; false-road cost 98/231 = 42.4%,
+higher than DINOv2's 36.2% but not itself a kill criterion). Paired against D049 (same config, same
+schedule, DINOv2 + val_like H0).
+
+**One real bug found and fixed along the way:** `scripts/train_h0_val_like_fold.py`'s baseline-bundling
+step called `dinov2.save_baseline` directly, which unconditionally stamps DINOv2's own PREPROCESS string
+regardless of the active encoder -- a third instance of the T8 encoder-redirect gap (after D046's
+`frozen_encode` and D048's `eval_long_k.py`). Caught the hard way: the first eval attempt crashed loudly
+with a preprocess mismatch inside `side_v3l.load_baseline` (a safe failure -- the training checkpoints
+were unaffected, only the bundled baseline artifact needed rebuilding). Fixed by building the tensors/
+metadata generically from whichever module `ae` resolves to; new test
+(`tests/test_train_h0_val_like_fold.py`) confirms the metadata follows `ae`, not `dinov2`, directly.
+
+Prediction registered first (`experiments/D050_v3l_val_like_e60s33.md`): score 54.7 (range [54.0, 55.4]),
+reasoning from D049's own result plus D046's measured encoder-level gain (+0.832), with explicit note
+that the audit's real decision criterion is score **and** loop gain (G), not score alone.
+
+**Measured 2026-11-21 (jobs 8846593-95 train, 8867439-41 eval, after the baseline rebuild;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_val_like_v3l_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_val_like_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.5164 | 0.5341 | 0.5405 | 0.5432 | 0.5395 | 0.5352 | 54.015 |
+| s12 | 0.5164 | 0.5299 | 0.5364 | 0.5391 | 0.5346 | 0.5306 | 53.627 |
+| s13 | 0.5164 | 0.5325 | 0.5386 | 0.5381 | 0.5344 | 0.5307 | 53.635 |
+| **mean** | 0.5164 | 0.5321 | 0.5385 | **0.5401** | 0.5362 | 0.5322 | **53.759** |
+
+A(0) is bit-identical across all three seeds and matches this entry's own measured val_like H0 dev_A
+exactly (0.5164, Stage 1). Each seed's `report.json` carries its own matching checkpoint/train_run, the
+new corrected baseline path, `v2_options` exactly matching the recipe, `git_dirty: False` -- no wiring
+mismatch. Own spread (score) 0.389.
+
+**Falls below the registered prediction range** (53.759 vs predicted 54.7, range [54.0, 55.4]) -- the
+"what would count against this" scenario registered in the prediction: *"a score at or below D049's own
+result would mean the DINOv3-L encoder gain does not survive once val_like H0 is already providing most
+of the recall benefit."* That is what happened:
+
+| | D049 (DINOv2 + val_like) | D050 (DINOv3-L + val_like) | paired delta |
+|---|---:|---:|---:|
+| s11 score | 53.725 | 54.015 | +0.290 |
+| s12 score | 53.771 | 53.627 | -0.144 |
+| s13 score | 53.932 | 53.635 | -0.297 |
+| **mean score** | **53.809** | **53.759** | **-0.050** |
+| loop gain G (A4-A1), s11/s12/s13 | 0.0113 / 0.0139 / 0.0126 | 0.0091 / 0.0092 / 0.0057 | lower on 3/3 |
+
+**Fails the audit's own switch criterion on both counts.** Only 1 of 3 seeds beats the paired D049
+control on score (s11 only); the loop gain G is lower on every seed (mean 0.0080 vs D049's 0.0126).
+Per the audit's own decision rule ("switch only if 3/3 seeds beat the paired cell and loop gain is not
+lower"), this cell does not support switching encoders when val_like H0 is already in the recipe.
+
+**Reading, consistent with the Stage-1 gate's own caveat:** val_like H0 and the DINOv3-L encoder gain
+both work by improving recall on the same underlying weakness (dev-rural tiles the Train-only head
+missed) -- val_like does it by adding real other-region training data, DINOv3-L does it by producing
+richer features from the same (Train-only) data. Once val_like H0 is already supplying most of the
+recall benefit, the additional encoder-level improvement has less left to contribute, and its own cost
+(higher false-road rate, 42.4% vs 36.2%, Stage-1) is not offset by a clear quality gain here. This
+contrasts with D046/D047, where DINOv3-L clearly won paired against the Train-only H0 baseline -- the
+gain there is largely redundant with, not additive to, val_like H0's own fix.
+
+**Does not reopen D046/D047's own results** (those remain the best encoder-level and loss-shaping
+results on record respectively, each independently verified). **Does** answer the audit's own open
+question directly: for the specific combination the owner is most likely to ship (val_like H0 + the
+final recipe), DINOv3-L does not clear its own switch bar. The decision is the owner's; this entry
+reports the number the decision rule asks for.
