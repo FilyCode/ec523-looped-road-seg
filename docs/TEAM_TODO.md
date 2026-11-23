@@ -38,10 +38,17 @@ and its runs into its own plan section.
 - [ ] **Rocio:** encoder improvements (own track; last result D035) and the first-guess head H0 (T7).
 - [ ] **Rocio (21 Nov, from Philipp): read `/projectnb/ec523kb/students/phitro/team_shared/messages/2026-11-21_philipp_to_rocio.md`.**
   It asks for four things:
-  1. Run DINOv3-L + val_like H0 + prog16 at the final schedule, seeds 11–13 (likely final model).
-  2. Run DINOv3-L + arm `w6_lr5e4_hole2`, seeds 11–13.
-  3. Copy the v3l baseline file (and the val_like heads) to `team_shared/weights/`.
-  4. Clean up about 116 GB of unused files in `team_shared`; the class disk is 96 % full.
+  1. **Done 2026-11-23 (D051):** DINOv3-L + val_like H0 + prog16 at the final schedule, 3 seeds -- **does not
+     beat prog16 alone.** Mean score 53.961 vs D047's 53.939 (paired +0.816/-0.494/-0.255, only 1/3 seeds
+     improve, mean delta inside the 0.976 own-spread noise); loop gain G=A4-A1 **lower on every seed**
+     (0.0080 mean vs D047's 0.0189). Third measurement on this track (with D050) where val_like H0 adds no
+     value once a DINOv3-L-side recall fix is already present -- consistent, not a one-off. **Practical
+     reading: the evidence favours DINOv3-L + prog16 without val_like H0 (D047, 53.939) over the three-way
+     "likely final model."** Does not decide the recipe (your call); full writeup `DECISIONS.md` D051.
+     Open gap: the matching DINOv2 three-way control (val_like + prog16) has never been run.
+  2. Run DINOv3-L + arm `w6_lr5e4_hole2`, seeds 11–13. **Not yet done.**
+  3. Copy the v3l baseline file (and the val_like heads) to `team_shared/weights/`. **Not yet done.**
+  4. Clean up about 116 GB of unused files in `team_shared`; the class disk is 96 % full. **Not yet done.**
   Part B of that file has the research ideas for the encoder and first-guess head.
 - [ ] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
   at import time; other accounts get PermissionError, so `tests/test_w3_arms.py` and `tests/test_train_h0_shard.py`
@@ -114,6 +121,20 @@ and its runs into its own plan section.
   (owner decision) or clear D035's switch-rule conditions (2)/(3). Worth a longer K-sweep
   (`scripts/eval_long_k.py`) given the rising-not-falling K8 pattern before concluding where the ceiling sits.
   Full writeup: `DECISIONS.md` D047.
+  **Long K-sweep done (D048, 2026-11-21, jobs 8833440-42):** ran K=0..16 on D047's seeds -- each seed actually
+  peaks at a different K (3, 5, 7-8) then decays like every recipe on record (pinholes growing 3-4x peak to
+  K16). The "rising K8" look was a sampling artifact of the 5-point curve, not unbounded improvement; prog16
+  genuinely shifts the peak later/higher and slows the decay, a real but more modest property. Found and fixed
+  a second encoder-redirect gap (`scripts/eval_long_k.py`). Full writeup: `DECISIONS.md` D048.
+  **The paired val_like comparison requested by the research-wave audit (PR #33), done (D049/D050,
+  2026-11-21):** D049 (DINOv2 + val_like, final schedule): 53.809, confirms the schedule gap D044 itself
+  flagged. D050 (DINOv3-L + val_like, final schedule): 53.759 -- **fails the audit's own switch criterion**
+  (only 1/3 seeds beat the paired D049 control; loop gain lower on 3/3 seeds). Found and fixed a third
+  encoder-redirect gap along the way (`train_h0_val_like_fold.py`'s baseline bundling hardcoded DINOv2's
+  PREPROCESS string -- caught via a loud, safe crash, not a wrong number). Full writeups: `DECISIONS.md`
+  D049, D050.
+  **val_like + prog16 together, done (D051, 2026-11-23):** see hand-off item 1 above -- does not beat prog16
+  alone either. Full writeup: `DECISIONS.md` D051.
 - [x] **Rocio (from Philipp, 12 Nov):** H0 and encoder track: your tasks, ranked, with commands, bars and what not to retry
   are in `docs/H0_ENCODER_TASKS.md` section 2 (H0: first J1, the per-origin empties of the 5 CV heads, then Val-like
   imagery and colour augmentation) and section 3 (encoder harness owner; Tony runs the encoder arms). Read the D038 lesson first. Why: the
