@@ -23,6 +23,20 @@ Before a final model, the team tests loop improvements, other architectures, enc
 and stress/adversarial robustness (owner 2026-11-09). Each track writes its findings into `docs/IMPROVEMENT_IDEAS.md`
 and its runs into its own plan section.
 
+- [ ] **Tzu-tong (Tony) (22 Nov, from Philipp): read `/projectnb/ec523kb/students/phitro/team_shared/messages/2026-11-22_philipp_to_tony.md`.**
+  It updates the items below and ranks the hand-in tasks:
+  - Part A, open items:
+    1. Push the core-dropout code and run the prefix test on a cdrop checkpoint.
+    2. Run cdrop10 seeds 12 and 13.
+    3. Run the G2 check.
+    4. Write the ranked loop-improvement list.
+  - Part B, hand-in tasks:
+    1. State-reset and mask-feedback ablations on the val_like e60s33 checkpoints (inference only).
+    2. Stress scores per corruption family, K and domain.
+    3. Failure gallery.
+    4. One loop arm (cdrop30 on prog16, or step-skip) if a GPU is free.
+    5. Optional: state noise working with the RGB readout.
+    6. Clean environment rebuild (KL-027).
 - [ ] **Tzu-tong (Tony): stress tests.** Score the current recipe checkpoints (`v2s_w4_rgb_enrich_color_s1{1,2,3}`,
   `refiner_ema.safetensors`) under the staff stress corruptions (shadow, occlusion, blur; `cli/make_stress.py`) and
   further perturbations (JPEG, gamma, noise, rotation, scale), per domain (urban/rural) and per K. Question: where
