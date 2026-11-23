@@ -588,6 +588,11 @@ def build_wave5e(ref):
                                             "v2": {"gate": True}})),
         "w7_clip3": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "grad_clip": 3.0})),
         "w7_clip10": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "grad_clip": 10.0})),
+        # owner 2026-11-22: stress50 was positive on 3/3 seeds vs k_final (wave 3) and never re-tested.
+        # Its wave-3 sibling w3_znoise cannot be re-tested: check_signals refuses state_noise with
+        # rgb_readout (z is a LoopState there), so it needs code first.
+        "w7_stress50": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                           "stress_fraction": 0.5})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
