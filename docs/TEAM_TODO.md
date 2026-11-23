@@ -1,4 +1,4 @@
-# Team to-do (updated 11 Nov 2026)
+# Team to-do (updated 23 Nov 2026)
 
 Tick a box and add your name when you finish something. Wave 4 is closed (plan
 `docs/superpowers/plans/2026-11-02-wave4.md`, sections "Results" and "Wave close"); ideas with status per item:
@@ -12,7 +12,7 @@ Tick a box and add your name when you finish something. Wave 4 is closed (plan
   (dev 51.693 / 51.611 / 51.724). Cross-validation over all 4191 tiles: D033, `$TEAM/runs/cv5_table.json`.
 - A 60-epoch cosine helps on held-out folds (+0.97 CV at epoch 45; +0.66 without fold 0, KL-128); the stop rule is
   open (KL-127, KL-129). No final all-data model yet (owner 2026-11-09).
-- Encoder: no switch, DINOv2 stays (Rocio, D035). Not shown better: pixel rotations/mirrors, extra copies per tile,
+- Encoder (9 Nov, superseded): no switch, DINOv2 stays (Rocio, D035). Since D046/D047 DINOv3-L/16 is the leading candidate; the staff-answer conditions (licence, D035 switch rule 2/3) are in `docs/STAFF_ANSWERS.md` (2026-11-20). Not shown better: pixel rotations/mirrors, extra copies per tile,
   window-4 attention, step counter, post-processing (plan Results).
 - Wave-1 runs (main 3 seeds, controls A/B/2c/C, avgpool) and their folders: `docs/REPORT_FACTS.md` and
   `docs/RESULTS_TABLES.md`.
@@ -50,28 +50,40 @@ and its runs into its own plan section.
 - [ ] **Tzu-tong:** G2 setup check from your own clone: `qsub scripts/qsub/g2_smoke.qsub`; pass = log ends with
   `G2_OK` (`docs/GETTING_STARTED.md` §6).
 - [ ] **Rocio:** encoder improvements (own track; last result D035) and the first-guess head H0 (T7).
+- [ ] **Rocio (23 Nov, from Philipp): read `/projectnb/ec523kb/students/phitro/team_shared/messages/2026-11-23_philipp_to_rocio.md`.**
+  It asks for three things:
+  - A. Training and files:
+    1. All-data DINOv3-L H0 plus baseline (blocks the final run).
+    2. Copy the DINOv3-L baseline, the val_like fold heads and the all-data head to `team_shared/weights/`, group-readable.
+    3. DINOv3-L + prog16 + hole loss (arm `w6_hole2`), seeds 11-13.
+    4. Disk cleanup status.
+  - B. Check the rural anomaly: the loop removes rural road on DINOv3-L + val_like.
+  - C. One correction entry for D046-D051: the 52.317 control, the existing DINOv2 three-way run `w6b_vl_prog16_hole2`,
+    the Welch-SE yardstick, and loop gain across different H0s.
 - [ ] **Rocio (21 Nov, from Philipp): read `/projectnb/ec523kb/students/phitro/team_shared/messages/2026-11-21_philipp_to_rocio.md`.**
   It asks for four things:
   1. **Done 2026-11-23 (D051):** DINOv3-L + val_like H0 + prog16 at the final schedule, 3 seeds -- **does not
      beat prog16 alone.** Mean score 53.961 vs D047's 53.939 (paired +0.816/-0.494/-0.255, only 1/3 seeds
      improve, mean delta inside the 0.976 own-spread noise); loop gain G=A4-A1 **lower on every seed**
-     (0.0080 mean vs D047's 0.0189). Third measurement on this track (with D050) where val_like H0 adds no
+     (0.0080 mean vs D047's 0.0189). Second measurement on this track (D050, D051) where val_like H0 adds no
      value once a DINOv3-L-side recall fix is already present -- consistent, not a one-off. **Practical
      reading: the evidence favours DINOv3-L + prog16 without val_like H0 (D047, 53.939) over the three-way
      "likely final model."** Does not decide the recipe (your call); full writeup `DECISIONS.md` D051.
-     Open gap: the matching DINOv2 three-way control (val_like + prog16) has never been run.
+     Open gap: the matching DINOv2 three-way control (val_like + prog16) has not been run exactly; the nearest
+     cell, `w6b_vl_prog16_hole2` (DINOv2 + val_like H0 + prog16 + interior-hole loss lam 2 + log_gnorm, 3 seeds, post-PR #35
+     code), scored 53.765 (53.889/53.582/53.826) vs D049 53.809 and D051 53.961; the extra levers confound the comparison.
   2. Run DINOv3-L + arm `w6_lr5e4_hole2`, seeds 11–13. **Not yet done.**
   3. Copy the v3l baseline file (and the val_like heads) to `team_shared/weights/`. **Not yet done.**
-  4. Clean up about 116 GB of unused files in `team_shared`; the class disk is 96 % full. **Not yet done.**
+  4. Clean up about 116 GB of unused files in `team_shared`; quota 3000 GB, 74 % used on 23 Nov (KL-143). **Not yet done.**
   Part B of that file has the research ideas for the encoder and first-guess head.
-- [ ] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
+- [x] **Rocio (done, commit 35e899c: lazy-load, import no longer reads the file):** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
   at import time; other accounts get PermissionError, so `tests/test_w3_arms.py` and `tests/test_train_h0_shard.py`
   stop the full suite for everyone else (job 8543481). Move the file to the team folder or read it lazily.
 - [ ] **Philipp:** review follow-ups from wave 4: KL-127 (which 1-SE rule), KL-128 (fold 0: refiner below its first
   guess on rural tiles, per-tile check), KL-129 (dev loss rise, per-tile loss split, ~20 min GPU), the schedule
   test (epochs 30, stop at 15/22 vs the 60-epoch run, ~3 GPU-h; anomaly findings F2), post-processing of the K4
   holes (about 111 enclosed holes per tile, KL-094).
-- [ ] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11). Three files conflict
+- [x] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11; done: the branch is an ancestor of `main` via PRs #40/#41, one KL-126 row remains). Three files conflict
   (`docs/superpowers/plans/2026-11-02-wave4.md`, `tests/test_screen.py`, `tests/test_train_refiner_cli.py`), and
   `docs/KNOWN_LIMITATIONS.md` has two different rows numbered KL-126 (main: CV `val_every` row; your branch: the
   D038 clDice-mix refiner result). Renumber yours to the next free number on `main` at merge time (KL-132 once
@@ -109,6 +121,8 @@ and its runs into its own plan section.
   long progress loss `w5g_prog16` 52.754 / 52.322 / 52.706 (mean 52.594, +0.15; K8-K4 +0.0017, rising);
   with stay-put `w5g_prog16_stay` 52.513 / 52.673 / 52.493 (+0.11; K8-K4 -0.0008). Sources:
   `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
+- [ ] **Owner (23 Nov): recipe direction DINOv3-L + prog16 (hole loss open); waiting on Rocio's all-data DINOv3-L head.**
+  New cell `v2s_w6b_vl_prog16` (DINOv2 + val_like H0 + prog16, jobs 8899331-33) is training.
 - [ ] **Owner (18 Nov): final recipe not decided yet**, more tests may come first. Leading candidate: current recipe +
   long progress loss on the final schedule (above). Hand-in path ready (KL-131 closed, PR #30).
 - [x] **Rocio (owner 18 Nov): DINOv3-L/16 on the current recipe.** Likely final encoder, but test more first, incl.
