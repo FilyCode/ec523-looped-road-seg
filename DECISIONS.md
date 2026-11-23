@@ -1646,3 +1646,63 @@ results on record respectively, each independently verified). **Does** answer th
 question directly: for the specific combination the owner is most likely to ship (val_like H0 + the
 final recipe), DINOv3-L does not clear its own switch bar. The decision is the owner's; this entry
 reports the number the decision rule asks for.
+
+## D051 — DINOv3-L/16: val_like H0 + prog16 together fails to beat prog16 alone (2026-11-23)
+
+Requested directly by Philipp's 21 Nov hand-off (request 1): the "likely final model," DINOv3-L +
+val_like H0 + prog16 together, at the final schedule. D050 had only tested val_like H0 without prog16
+(failed the switch criterion there too); this entry adds prog16 on top, reusing D050's already-built
+val_like H0 and bundled baseline (no new H0 training).
+
+Prediction registered first (`experiments/D051_v3l_val_like_prog16.md`): score 54.2 (range
+[53.7, 54.8]), reasoning from two single-lever deltas measured on DINOv3-L (val_like +0.480, prog16
++0.660, naive-additive estimate ~54.42), with an explicit flag that the matching DINOv2 three-way
+control does not exist yet and that D050's own result already warned against assuming stacking.
+
+**Measured 2026-11-23 (jobs 8889499-501 train, 8896439-41 eval;
+`$TEAM/runs/{v2s_w5g_prog16_val_like_v3l_s1{1,2,3},eval_w5g_prog16_val_like_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.5164 | 0.5377 | 0.5444 | 0.5483 | 0.5483 | 0.5479 | 54.463 |
+| s12 | 0.5164 | 0.5297 | 0.5367 | 0.5364 | 0.5368 | 0.5369 | 53.486 |
+| s13 | 0.5164 | 0.5351 | 0.5392 | 0.5418 | 0.5440 | 0.5441 | 53.934 |
+| **mean** | 0.5164 | 0.5342 | 0.5401 | **0.5422** | 0.5430 | 0.5429 | **53.961** |
+
+A(0) is bit-identical across all three seeds and matches D050's own measured val_like dev_A exactly
+(0.5164). Each seed's `report.json` carries its own matching checkpoint/train_run, the correct baseline,
+`v2_options` exactly matching the recipe, `git_dirty: False` -- no wiring mismatch. Own spread (score)
+0.976.
+
+**Inside the registered prediction range** (53.961 vs 54.2, [53.7, 54.8]) but at the low end, and the
+comparison that actually matters -- against D047 (DINOv3-L + prog16 alone, no val_like) -- is a wash,
+not a gain:
+
+| | D047 (prog16 alone) | D051 (+ val_like H0) | paired delta |
+|---|---:|---:|---:|
+| s11 score | 53.647 | 54.463 | +0.816 |
+| s12 score | 53.980 | 53.486 | -0.494 |
+| s13 score | 54.190 | 53.934 | -0.255 |
+| **mean score** | **53.939** | **53.961** | **+0.022** |
+| loop gain G (A4-A1), s11/s12/s13 | 0.0137 / 0.0202 / 0.0229 | 0.0106 / 0.0067 / 0.0068 | lower on 3/3 |
+
+**Verdict: val_like H0 does not reliably help once prog16 is already in the recipe, and may mildly
+hurt.** Mean score delta (+0.022) is an order of magnitude smaller than the own-spread noise (0.976) and
+has mixed sign across seeds (only 1 of 3 improves) -- not a confirmed gain by this project's own
+sign-consistency standard. Loop gain is lower on every seed, the same pattern D050 showed without
+prog16. This is now the third measurement on this track (D050, D051) in which val_like H0 fails to add
+value once a DINOv3-L-side improvement (richer features alone in D050, richer features + prog16 here)
+is already present -- consistent, not a one-off.
+
+**Practical reading for the "likely final model" question:** the evidence so far points toward
+**DINOv3-L + prog16 without val_like H0** (D047, 53.939, the best clean result on record, no extra H0
+training/bundling/licence-disclosure overhead) rather than the three-way combination Philipp's hand-off
+hypothesized. val_like H0 remains a real, useful fix *on DINOv2* (D042/D044/D049) where there is no
+competing encoder-level recall improvement to overlap with -- the overlap specifically appears once
+DINOv3-L's own richer features are already addressing the same dev-rural recall weakness.
+
+**Does not decide the final recipe** (owner's call) and does not reopen D047's own result. **Open gap
+still standing from D051's own registered prediction:** the matching DINOv2 three-way control
+(val_like + prog16, no encoder change) has still never been run, so the audit's own switch criterion
+cannot yet be checked for the *best* available cell on each encoder (DINOv2+val_like+prog16 vs
+DINOv3-L+prog16) -- only for the specific three-way DINOv3-L cell tested here.

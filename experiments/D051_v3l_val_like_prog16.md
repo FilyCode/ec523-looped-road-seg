@@ -51,14 +51,42 @@ match, git clean) before trusting the number.
 
 ## Sanity checks (same T8/D046-D050 checklist)
 
-- [ ] `report.json`'s `baseline` path is D050's val_like v3l file.
-- [ ] A(0) matches D050's own measured val_like H0 dev_A (0.5164) exactly, every seed.
-- [ ] `git_dirty: False`, checkpoint/train_run match per seed; `v2_options`/`progress` match the config.
+- [x] `report.json`'s `baseline` path is D050's val_like v3l file -- every seed.
+- [x] A(0) matches D050's own measured val_like H0 dev_A (0.5164) exactly, bit-identical across seeds.
+- [x] `git_dirty: False`, checkpoint/train_run match per seed; `v2_options` matches the recipe.
 
 ## Cost
 
 3 training jobs at roughly the same cost as D046/D047/D049/D050 (~3.4-4 GPU-h each) + 3 light eval jobs.
 No new H0 training (reuses D050's Stage-1 baseline), no new cache build.
+
+---
+
+## Result (measured 2026-11-23, jobs 8889499-501 train, 8896439-41 eval)
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.5164 | 0.5377 | 0.5444 | 0.5483 | 0.5483 | 0.5479 | 54.463 |
+| 12 | 0.5164 | 0.5297 | 0.5367 | 0.5364 | 0.5368 | 0.5369 | 53.486 |
+| 13 | 0.5164 | 0.5351 | 0.5392 | 0.5418 | 0.5440 | 0.5441 | 53.934 |
+| **mean** | 0.5164 | 0.5342 | 0.5401 | **0.5422** | 0.5430 | 0.5429 | **53.961** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 54.2 [53.7, 54.8] | 53.961 | **Yes, low end** |
+
+**Technically in range, but the comparison that matters -- against D047 (prog16 alone, no val_like) --
+is a wash, not a gain:** paired by seed, +0.816 / -0.494 / -0.255 (only 1/3 improves), mean +0.022
+(an order of magnitude smaller than the 0.976 own-spread noise). Loop gain G = A4-A1 is **lower on every
+seed** (0.0106/0.0067/0.0068 vs D047's 0.0137/0.0202/0.0229) -- exactly the scenario this file's own
+"what would count against this prediction" paragraph named.
+
+**Verdict: val_like H0 does not reliably help once prog16 is already in the recipe on DINOv3-L, and may
+mildly hurt the loop gain.** This is the third measurement on this track (with D050) where val_like H0
+fails to add value once a DINOv3-L-side recall improvement is already present. Practical reading: the
+evidence favours **DINOv3-L + prog16 without val_like H0** (D047, 53.939) over the three-way combination
+as the "likely final model" -- val_like H0 remains a genuine win on DINOv2 (D042/D044/D049), where
+nothing else is already fixing the same dev-rural recall weakness. Full writeup: `DECISIONS.md` D051.
 
 ## Open follow-up (not this entry)
 
