@@ -75,15 +75,75 @@ def test_control_started_after_arm_is_excluded(tmp_path):
     assert rows["v2s_arm"]["control"] == "v2s_m0"
 
 
-def test_delta_mean_difference_and_paired_seeds(tmp_path):
+def test_delta_is_mean_of_paired_differences_on_shared_seeds(tmp_path):
     for s in (11, 12, 13):
         make_run(tmp_path, f"v2s_refA_s{s}", cfg(), 50.0 + (s == 13))
     make_run(tmp_path, "v2s_arm_s11", cfg(lr=1e-4), 51.0)
     make_run(tmp_path, "v2s_arm_s12", cfg(lr=1e-4), 52.0)
     rows, _ = rows_by_arm(tmp_path)
     r = rows["v2s_arm"]
-    assert r["delta"] == pytest.approx(51.5 - 151.0 / 3)
     assert r["paired"] == {11: 1.0, 12: 2.0}
+    assert r["delta"] == pytest.approx(1.5)  # not 51.5 - 151/3 = 1.167 over different seed sets
+    assert ro.cells(r)["delta_basis"] == "2/2 seeds shared"
+
+
+def test_single_seed_arm_is_not_credited_with_its_seeds_deviation(tmp_path):
+    for s, v in ((11, 52.0), (12, 50.0), (13, 50.0)):  # s11 sits 1.33 above the control mean
+        make_run(tmp_path, f"v2s_refA_s{s}", cfg(), v)
+    make_run(tmp_path, "v2s_arm_s11", cfg(lr=1e-4), 52.0)  # identical to the control on s11
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_arm"]["delta"] == pytest.approx(0.0)  # unpaired mean difference would be +1.333
+
+
+def test_delta_without_shared_seed_is_flagged_unpaired(tmp_path):
+    make_run(tmp_path, "v2s_refA_s11", cfg(), 50.0)
+    make_run(tmp_path, "v2s_arm_s12", cfg(lr=1e-4), 53.0)
+    rows, _ = rows_by_arm(tmp_path)
+    r = rows["v2s_arm"]
+    assert r["delta"] == pytest.approx(3.0) and r["paired"] == {}
+    assert ro.cells(r)["delta_basis"] == "UNPAIRED (no shared seed)"
+
+
+def test_delta_vs_adopted_then_uses_shared_seeds_and_flags_basis(tmp_path):
+    for s, v in ((11, 52.0), (12, 50.0), (13, 50.0)):
+        make_run(tmp_path, f"v2s_m0_s{s}", cfg(), v, t=1000.0)
+    make_run(tmp_path, "v2s_arm_s11", cfg(lr=1e-4), 53.0, t=2000.0)
+    make_run(tmp_path, "v2s_other_s14", cfg(lr=2e-4), 53.0, t=2000.0)
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_arm"]["ref"] == "v2s_m0"
+    assert rows["v2s_arm"]["delta_ref"] == pytest.approx(1.0)  # unpaired would be +2.333
+    assert ro.cells(rows["v2s_arm"])["delta_ref_basis"] == "1/1 seeds shared"
+    assert ro.cells(rows["v2s_other"])["delta_ref_basis"] == "UNPAIRED (no shared seed)"
+
+
+def test_w7_arms_get_wave_7_stage_and_chapter_4():
+    for arm in ("v2s_w7_arch_win4", "v2s_w7_clip3", "v2s_w7_stress50"):
+        assert ro.stage_of(arm) == "wave 7"
+        assert ro.chapter_of(arm) == "ch4"
+    assert ro.stage_of("v2s_w6b_vl_prog16") == "wave 6b"
+
+
+def test_recipe_ranking_is_labelled_highest_dev_mean_not_final(tmp_path, monkeypatch):
+    monkeypatch.setattr(ro, "FINAL_CANDIDATES", ("v2s_c1", "v2s_c2", "v2s_c3"))
+    for arm, vals in (("v2s_c1", (50.0, 50.2)), ("v2s_c2", (50.1, 50.3)), ("v2s_c3", (60.0,))):
+        for s, v in zip((11, 12), vals, strict=False):
+            make_run(tmp_path, f"{arm}_s{s}", cfg(lr=len(arm) * 1e-5 + int(arm[-1]) * 1e-5), v)
+    rows, _ = rows_by_arm(tmp_path)
+    rec = ro.recipe_arms(list(rows.values()))
+    assert rec["highest dev mean"] == "v2s_c2"  # c3 has n=1: not eligible
+    assert "final" not in rec
+
+
+def test_planned_arm_is_pending_row_until_runs_exist(tmp_path, monkeypatch):
+    monkeypatch.setattr(ro, "PLANNED_ARMS", (("v2s_plan", "ablation of x"),))
+    make_run(tmp_path, "v2s_m0_s11", cfg(), 50.0)
+    rows, _ = rows_by_arm(tmp_path)
+    r = rows["v2s_plan"]
+    assert (r["verdict"], r["n"], r["group"][:2]) == ("pending", 0, "D.")
+    assert ro.cells(r)["score"] == "pending" and r["change"] == "ablation of x"
+    make_run(tmp_path, "v2s_plan_s11", cfg(lr=1e-4))  # training started: real row replaces it
+    rows, _ = rows_by_arm(tmp_path)
+    assert rows["v2s_plan"]["change"] != "ablation of x" and rows["v2s_plan"]["verdict"] == "pending"
 
 
 def test_pending_rows(tmp_path, monkeypatch):
