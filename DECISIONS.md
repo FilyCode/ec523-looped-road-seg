@@ -1229,3 +1229,480 @@ this is an H0-level, not encoder-level, change). **Does** directly answer H1's o
 (does Val-like imagery in H0 training help) with a clear, replicated, mechanistically-correct yes at
 the H0-recall and full-refiner level alike, now with the leakage-vs-generalization question checked
 and resolved toward generalization.
+
+## D043 — H2: colour-jitter H0 augmentation, negative on the D036 bar (2026-11-14)
+
+`docs/H0_ENCODER_TASKS.md` H2 (rank 2): test the same suspected dev-rural colour-cast cause H1 (D042)
+partly fixed, but without touching any Val label -- shift Train images toward Val's measured blue-red
+statistic, re-encode, train H0 on originals + the shifted copy. Independently re-measured the cited
+external statistic first (`scripts/measure_bluered_shift.py`, job 8672942: Train-rural-road mean
+blue-red 0.0106, dev 0.0436, dev share above 0.04 is 49.5% -- reproduces the external report almost
+exactly), then calibrated the shift delta (0.03) against the measured gap rather than the external
+report's unexplained "+0.17" figure. `roadseg/enrich.py:blue_red_shift` + `COLOUR_VARIANTS`,
+`scripts/build_cache.py --variant aug_bluered` (Train-only, isolated cache key, same guarantee
+`AUG_VARIANTS` already gives), `scripts/train_h0_colour.py` (3 seeds, D036-compliant: never writes
+`ae.BASELINE_FILE`/`ae.h0_file("fold0"/"fold1"/"mix")`).
+
+Unlike H1 step B, this head is genuinely Train-only (no real Val pixels, only a synthetic colour-shifted
+copy of Train's own images), so the D036 bar (K0 dev A mean over 3 seeds > 0.4778) directly applies and
+dev stays a clean held-out set throughout -- the comparison to H1 is apples-to-apples on method, not
+just outcome.
+
+**Measured 2026-11-14 (job 8687469, prediction `experiments/H2_colour_jitter_h0.md` registered first,
+D009):**
+
+| | dev_A_mean | dev_A_mean_rural | recall on 198 missed | false-road cost (/224) |
+|---|---:|---:|---:|---:|
+| H2 (this entry) | 0.4666 | 0.3647 | 22.6% | 34.0 (15.2%) |
+| H1 (D042, for comparison) | n/a (not Train-only) | n/a | 78.3% | 81 (36%) |
+
+**Does not clear the D036 bar** (0.4666 vs 0.4778). A real but modest recall gain (22.6%, vs H1's
+78.3%) at a modest false-road cost (15.2%, vs H1's 36%) -- direction and rough magnitude matched the
+registered prediction (which predicted a smaller, more uncertain effect than H1, and did not expect the
+bar to clear). Two secondary numbers missed their predicted ranges on the pessimistic side (rural
+dev_A 0.3647 just under the predicted [0.37, 0.41]; false-road cost 34 tiles above the predicted
+[10, 25]) -- the recall-to-cost trade here (roughly 1.5:1) is less favourable than H1's (roughly 2.2:1).
+
+**Why this result is informative despite not clearing the bar:** it isolates how much of H1's gain the
+colour statistic alone explains. H1 added real Val-origin tiles (texture, content, acquisition
+conditions, and colour, all at once) and got a 78.3% recall gain that survived a full refiner retrain
+with region-held-out validation (+0.0198 mean A(4), D042). H2 isolates just the colour statistic and
+recovers only 22.6% -- confirming colour is a real but minor contributor, consistent with H1's own
+step-A finding that "the Train-like colour tercile still misses 20.5% of road, about 10x the Train OOF
+rate" even with real tiles present. Most of H1's gain is not explained by colour alone.
+
+**Not pursuing further:** a second, larger-delta colour copy (the task doc's "1 to 2 copies") given the
+wave-4 "extra copies per tile gave no gain for the refiner" precedent and this result's already-weak
+showing -- a stronger shift risks moving further from Train's real distribution without a correspondingly
+larger gain. **Does not reopen** the shipped recipe or any encoder decision (H0-level, Train-only
+change, no Val labels touched).
+
+## D044 — Combine D042's val_like H0 with the team's best recipe: gains stack, larger than predicted (2026-11-18)
+
+D042's val_like H0 fix (+0.0198 mean A(4) on plain `refiner_v1`, no RGB/enrichment) and the team's best
+recipe `w4_rgb_enrich_color` (RGB readout + colour/grid-flip enrichment, D031/D032; historical dev scores
+51.693/51.611/51.724, mean 51.676) were independently confirmed gains from different mechanisms -- an
+H0-level data fix vs a refiner-level architecture change -- never tested together. Retrained
+`w4_rgb_enrich_color` unchanged except `fold_heads` pointed at D042's `val_like_fold` OOF heads
+(`scripts/make_w4_rgb_enrich_color_val_like_config.py` -> `configs/w4_rgb_enrich_color_val_like.json`),
+evaluated with `--baseline` pointed at D042's bundled `baseline_val_like.safetensors`. No refiner-trainer
+or eval code change needed: `fold_heads` and `--baseline` were already generic (same mechanism as D038's
+`make_w3_gridd4_mixh0_config.py` and D042's own `make_refiner_v1_val_like_config.py`). Prediction
+registered first (`experiments/D044_combined_h0_recipe.md`): K4 dev A mean 0.527 (score ~52.7, range
+52.5-53.0), "mostly additive."
+
+**Measured 2026-11-18 (jobs 8732819-21 train, 8749452-54 eval; `$TEAM/runs/{v2s_w4_rgb_enrich_color_val_like_s1{1,2,3},eval_w4_rgb_enrich_color_val_like_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4873 | 0.5268 | 0.5324 | 0.5326 | 0.5272 | 0.5221 | 53.102 |
+| s12 | 0.4873 | 0.5251 | 0.5340 | 0.5344 | 0.5301 | 0.5238 | 53.173 |
+| s13 | 0.4873 | 0.5250 | 0.5347 | 0.5367 | 0.5312 | 0.5253 | 53.299 |
+| **mean** | 0.4873 | 0.5256 | 0.5337 | **0.5346** | 0.5295 | 0.5237 | **53.191** |
+
+A(0) is bit-identical across all three seeds (0.48727739576353607) and matches D042's own A(0) exactly --
+same bundled baseline, no train/eval y0 mismatch. Own spread (max-min) of the official score is 0.197,
+dwarfed by the delta against both reference points: **+1.515 vs the recipe alone** (53.191 - 51.676) and
+**+1.40 vs D042 alone** (53.191 - ~51.79) -- positive and far outside own-spread noise on 3 of 3 seeds,
+same sign-consistency-plus-own-spread standard as D035/D041/D042.
+
+**Exceeds the registered prediction** (0.527 / score ~52.7, range 52.5-53.0; measured 0.5346 / 53.191, a
+larger stack than expected per the prediction's own "what would count against this" note). Checked for a
+wiring bug before trusting it, per that same note: each seed's `report.json` records its own matching
+checkpoint and `run.json`, the shared `baseline_val_like.safetensors` path, `rgb_features: true`, and
+`v2_options` exactly matching the recipe (`ffn: mixffn, local: dw7, rgb_readout: true, smooth: true`) --
+no mismatch found. The two mechanisms appear to be closer to fully additive than "mostly additive":
+RGB-readout/enrichment improves how the loop refines whatever first guess it is handed, and does not
+depend on which head produced that guess, so a better H0 and a better refiner architecture compound
+rather than trade off.
+
+**This is the best dev score on record for this project at the time of writing**, ahead of the production
+recipe (51.676), D042's plain-refiner result (~51.79), and the 60-epoch/stop-33 final-schedule candidates
+being evaluated in parallel on `docs/w5-final-schedule` (reference 52.447, long-progress-loss 52.594) --
+though that comparison is not apples-to-apples: this run is the plain 30-epoch schedule, not the final
+60-epoch/stop-33 one, so a like-for-like comparison needs D044's combination re-run on that schedule
+before any recipe decision.
+
+**Does not reopen the shipped recipe by itself** -- this is Rocio's own H0 track result, not a team
+decision; the final recipe (schedule, long-progress-loss, encoder) is still open (`docs/TEAM_TODO.md`,
+18 Nov). **Does** strongly suggest the val_like H0 fix should be part of whatever recipe ships, and that
+testing it should extend to the actual final-schedule candidate, not just the 30-epoch baseline tested
+here.
+
+## D045 — KL-135: the all-data H0 head for the final model (2026-11-18)
+
+The final all-data model must ship with an H0 head trained on **every** labelled tile, not the
+Train-only `baseline_h0_v1` (KL-135). Investigation found most of the mechanism already built: the
+refiner-training side (`scripts/train_refiner.py`, `data.y0_head_folds(scheme, "final")`) already
+consumes the 15 existing CV heads (`h0_cv5_v1_x0`..`x4`+pairs, job 8473232, D033) correctly over all
+5 folds -- no code change needed there. The one genuinely missing artifact was a head trained on all
+4191 tiles with **no** fold excluded at all, for the K0 the hand-in reads at inference; `cv_head_sets`
+only ever produces heads that exclude at least one fold.
+
+Added `scripts/train_h0.py:all_data_head` (`--fold-scheme cv5_v1 --all-data`), a new function parallel
+to (not inside) `cv_heads()` -- that function's 15 artifacts are untouched. New tag `cv5_v1_all`, new
+seed 35 (`CV_SEED0` + the 15 existing heads, never reused, never 523), bundled via `dinov2.save_baseline`
+directly to a new file `baseline_h0_cv5_v1_all.safetensors` (never `ae.save_baseline`/`ae.BASELINE_FILE`,
+D036). 7 new tests (`tests/test_cv_heads.py`): CLI wiring (`--all-data` requires a CV `--fold-scheme`),
+the training-tile scope (all 5 tiles, no exclusion, correct tag/seed, never touches the production
+baseline), and the duplicated diagnostic helpers (same convention as every other `train_h0_*.py` script
+this track has used).
+
+**Measured 2026-11-18 (job 8756239, commit 955c290; 0.218 GPU-h, peak 37.9 GiB host / 0.37 GiB CUDA --
+trivially cheap, a single head on cached features):**
+
+| | value |
+|---|---:|
+| dev_A ("descriptive only" -- see caveat below) | 0.7013 |
+| recall on the 198 fully-missed dev road tiles (descriptive only) | 89.4% (n=198) |
+| false-road cost on the 224 correctly-empty dev tiles (descriptive only) | 62/224 (27.7%) |
+
+**These numbers are not a held-out estimate and must never be quoted as one.** This head's own training
+set includes every dev tile by construction (that is the entire point of KL-135), so its high dev_A and
+high recall are partly genuine out-of-distribution generalization and partly the head having literally
+seen these exact tiles' labels during training -- the two are not separable from this number alone. The
+project's real generalization estimate for this track remains the CV number on record (D033); this run's
+numbers are reported only as a sanity check (the head is not obviously broken) and as a point of
+comparison against the Train-only production head's own well-known dev_A (0.4646) and recall (0%, KL-018)
+on the same descriptive terms -- not as a replacement for the CV estimate.
+
+**Closes the artifact gap in KL-135.** Updating KL-135's status: the one missing piece (the all-data
+head itself) is built; the actual final-model training run (which recipe, which schedule, whether the
+long-progress-loss candidate is adopted) remains a separate, larger, not-yet-decided team step -- this
+entry does not take that step and does not reopen the final-recipe decision.
+
+**Alternatives considered:** reusing one of the existing 4-fold heads (`baseline_h0_cv5_v1_x{k}`) as a
+stand-in for "all data" -- rejected (confirmed with the user): it still withholds one fold's tiles, which
+is not actually all-data and arbitrary in which fold to pick. **Revisit:** once the final recipe/schedule
+is decided, a `cv_round: "final"` smoke run against this new baseline should be run before the real
+all-data training commits GPU-hours (not yet done in this entry).
+
+**Sequencing caveat, flagged after the fact:** this head (`cv5_v1_all`) and its bundled baseline are
+built on the DINOv2 feature cache and the `cv5_v1` fold scheme as they stand today -- the *mechanism*
+verified here (`cv_round: "final"` already correctly consumes out-of-fold heads over all 5 folds) holds
+regardless of encoder, but the specific artifact does not. D046 (same day) measured DINOv3-L/16 beating
+the DINOv2 reference by a real margin on the team's final recipe; if the team adopts it, this entry's
+all-data head is stale and a DINOv3-L equivalent must be built before the real final-model run (same
+cheap cost, ~0.2 GPU-h, just not yet done). In hindsight, resolving the encoder question (D046) before
+building an encoder-specific artifact (this entry) would have avoided the possible rebuild -- noted here
+for future sequencing, not as a correction of this entry's own result.
+
+## D046 — DINOv3-L/16 on the final recipe: beats the DINOv2 reference, inside the predicted range (2026-11-19)
+
+Owner assignment (18 Nov): test DINOv3-L/16 on the team's actual final recipe/schedule
+(`w4_rgb_enrich_color_e60s33`, D040), compared against the DINOv2 reference score 52.447. T8/D041 had
+only measured the encoder swap on a plain, stripped-down `refiner_v1` (K4 +0.0099) -- never on the real
+final architecture (RGB readout + enrichment) at its real schedule (60-epoch cosine, stop 33).
+
+**One real code gap found and fixed:** `roadseg/train.py:frozen_encode` (used only when `config["enrich"]`
+is set, to re-encode augmented RGB on the fly) hardcoded `from roadseg import active_encoder`, bypassing
+the T8 `ROADSEG_ENCODER_MODULE` redirect (`roadseg/encoder_select.py`). Never caught before because no
+prior T8/D041 config ever set `enrich` -- `w4_rgb_enrich_color_e60s33` is the first config on this track
+that does. Fixed to import from `roadseg.encoder_select` instead (behaviour-preserving when the env var
+is unset, confirmed identity-equal via `sys.modules`); new test confirms the redirect is honoured. New
+committed config `configs/w4_rgb_enrich_color_e60s33.json` (`scripts/make_v3l_final_config.py`,
+unchanged from `make_config` -- the encoder swap is a pure env-var redirect, not a config key). Everything
+else needed (feature cache covering all splits, DINOv3-L fold heads from D041's Stage 1, RGB-readout's
+already-parameterized channel math) was already in place.
+
+Prediction registered first (`experiments/D046_v3l_final_recipe.md`): score 53.4, range [52.8, 54.0],
+reasoning from two measured reference points (the matched-architecture encoder gain, +1.498 score on
+plain `refiner_v1`, vs D041's own H0-to-K4 attenuation ratio ~0.42) pulling toward full additivity
+(~53.95) and partial attenuation respectively.
+
+**Measured 2026-11-19 (jobs 8772248-50 train, 8791830-32 eval;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4883 | 0.5235 | 0.5329 | 0.5343 | 0.5304 | 0.5262 | 53.121 |
+| s12 | 0.4883 | 0.5235 | 0.5349 | 0.5387 | 0.5356 | 0.5324 | 53.459 |
+| s13 | 0.4883 | 0.5226 | 0.5345 | 0.5365 | 0.5355 | 0.5346 | 53.256 |
+| **mean** | 0.4883 | 0.5232 | 0.5341 | **0.5365** | 0.5338 | 0.5311 | **53.279** |
+
+A(0) is bit-identical across all three seeds (0.48830750907373255) and matches D041 Stage 1's measured
+`dev_A` exactly -- confirms the v3l baseline loaded correctly, no mismatch. Each seed's `report.json`
+carries its own matching `checkpoint`/`train_run`, `git_dirty: False`, `rgb_features: True`. Own spread
+(score, max-min) is 0.339, far smaller than the delta against the DINOv2 reference (+0.832), positive
+on 3 of 3 seeds -- same sign-consistency-plus-own-spread standard as D035/D041/D042/D044/D045.
+
+**Falls inside the registered prediction range** (53.279 vs predicted 53.4, range [52.8, 54.0]), closer
+to the "partial attenuation" reading than the "full additivity" one: the naive full-additivity estimate
+(52.447 + 1.498 ≈ 53.95) overshoots the measured result by about 0.67, while the matched-architecture
+encoder gain (+1.498 on plain `refiner_v1`) only partly carries through onto the richer recipe (+0.832
+measured here) -- a pass-through ratio of about 0.56, between D041's own H0-to-K4 ratio (0.42) and full
+carry-through (1.0). Consistent with the recipe's own architecture (RGB readout, enrichment) being
+tuned around DINOv2's feature space, as flagged as a risk in the prediction's reasoning.
+
+**DINOv3-L/16 beats the DINOv2 final recipe by a real, replicated margin** (+0.832 score, 3/3 seeds,
+own spread 0.339). This is a stronger, more directly relevant result than D041's plain-`refiner_v1`
+test, since it is measured on the team's actual locked-in architecture and schedule, not a stripped-down
+control. **Does not itself clear D035's switch-rule conditions (2)/(3)** (staff Q3 licence/multi-layer-
+features still genuinely unasked; the "other teams use it" observation logged in `docs/STAFF_ANSWERS.md`
+this session is explicitly not a substitute for that) and **does not reopen the owner's final-recipe
+decision by itself** -- this is Rocio's own encoder-track result, handed off for the team to weigh
+alongside the long-progress-loss candidate and the final-schedule decision still open as of 18 Nov.
+
+**Not yet tested (confirmed scope with the user, cost-bounded):** the long-progress-loss candidate
+(`w5g_prog16`, DINOv2 reference 52.594) on DINOv3-L, and resolution/downsampling adjustments to the
+DINOv3-L cache the owner's note also flagged -- both cheap, natural follow-ups now that this result is
+in, not committed to upfront.
+
+## D047 — w5g_prog16 (long-progress-loss) on DINOv3-L/16: beats both references by a larger margin than predicted (2026-11-20)
+
+Follow-up to D046 (DINOv3-L/16 beats the DINOv2 final-recipe reference, +0.832). Tests the second
+owner comparison point: `w5g_prog16` (Philipp's long-progress-loss candidate, PR #29, merged; "leading
+candidate" per `docs/TEAM_TODO.md` 18 Nov, not yet a formally adopted recipe) on the same DINOv3-L/16
+encoder. No new code -- confirmed `w5g_prog16` differs from D046's arm only in `progress`
+(`{"m": 16, "window": 4}` vs `{"m": 6}`) and `name`; `progress_loss` is pure loss-shaping over model
+outputs, no encoder-specific path, so D046's `frozen_encode` fix already covers it.
+
+Prediction registered first (`experiments/D047_v3l_prog16.md`): score 53.43 (range 53.0-53.9), reasoning
+that a loop-dynamics loss change should transfer more cleanly across encoders than D046's architecture
+gain did (0.56 pass-through ratio), landing closer to full additivity (52.594 DINOv2 reference + 0.147
+own gain applied to D046's 53.279 base).
+
+**Measured 2026-11-20 (jobs 8810863-65 train, 8820883-85 eval;
+`$TEAM/runs/{v2s_w5g_prog16_v3l_s1{1,2,3},eval_w5g_prog16_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4883 | 0.5261 | 0.5397 | 0.5398 | 0.5393 | 0.5389 | 53.647 |
+| s12 | 0.4883 | 0.5251 | 0.5408 | 0.5453 | 0.5453 | 0.5447 | 53.980 |
+| s13 | 0.4883 | 0.5260 | 0.5404 | 0.5489 | 0.5511 | 0.5513 | 54.190 |
+| **mean** | 0.4883 | 0.5257 | 0.5403 | **0.5447** | 0.5452 | 0.5450 | **53.939** |
+
+A(0) is bit-identical across all three seeds and matches D041/D046's known value (0.4883) exactly.
+Each seed's `report.json` carries its own matching `checkpoint`/`train_run`, `v2_options` exactly
+matching the recipe, and `run.json`'s training config confirms `progress: {"m": 16, "window": 4,
+"alpha": 0.5}` loaded correctly -- no wiring mismatch, checked directly per the prediction's own
+"what would count against this" flag (a score above 53.9 was named as needing this check).
+
+**Exceeds the registered prediction** (53.939 vs 53.43, range [53.0, 53.9] -- just above the upper
+bound). Own spread (score, max-min) is 0.543, far smaller than either delta below, positive on 3 of 3
+seeds -- same sign-consistency-plus-own-spread standard as D035/D041/D042/D044/D045/D046.
+
+| comparison | value | delta |
+|---|---:|---:|
+| vs DINOv2 `w5g_prog16` reference (52.594) | +1.345 | |
+| vs D046 (DINOv3-L, no progress loss, 53.279) | +0.660 | |
+| vs the progress-loss's own DINOv2-only gain (0.147) | | **ratio ~4.5x** |
+
+**The long-progress-loss gain is roughly 4.5x larger on DINOv3-L/16 than on DINOv2** -- a substantially
+stronger interaction than predicted, not just "closer to full additivity" as reasoned. A likely
+mechanism, visible directly in the K-curve: on DINOv3-L, A(6) and A(8) are flat-to-rising relative to
+A(4) (s13: 0.5489 -> 0.5511 -> 0.5513), the opposite of the falling K8-K4 pattern every other recipe on
+record shows (including D046's own plain final-recipe run on this same encoder, A(8) 0.5311 < A(4)
+0.5365). The richer DINOv3-L features combined with supervision out to 16 steps appear to let the loop
+keep improving past K4 rather than degrade -- consistent with `w5g_prog16`'s own documented DINOv2-level
+effect (K8-K4 rising, +0.0017) but far more pronounced here.
+
+**This is the best dev score on record for this project.** Does not clear D035's switch-rule conditions
+(2)/(3) (licence/multi-layer-features still genuinely unasked) and does not itself adopt `w5g_prog16` as
+the final recipe -- that remains the owner's decision, now with a second, larger data point in its
+favour specifically on DINOv3-L. **Open next step:** given the K8-K4 rising pattern here is stronger
+than on DINOv2, a longer K-sweep (K up to 16, `scripts/eval_long_k.py`) on this specific run would be
+worth running before concluding where this combination's own quality ceiling sits.
+
+## D048 — Long K-sweep on D047: the "rising K8" pattern is a later, higher peak, not unbounded improvement (2026-11-21)
+
+D047 noted A(6)/A(8) flat-to-rising relative to A(4) on the standard 5-point K curve (0,1,2,4,8) and
+flagged a longer sweep as the open next step before drawing conclusions. This entry runs it
+(`scripts/eval_long_k.py`, K=0..16) on all 3 of D047's seeds.
+
+**Second instance of the encoder-redirect gap found and fixed:** `scripts/eval_long_k.py` also hardcoded
+`from roadseg import active_encoder` (used to call `load_baseline` on the run's baseline file), the same
+family of bug D046 found in `roadseg/train.py:frozen_encode`. On a v3l run this would call DINOv2's
+`load_baseline_file` on a v3l-format file -- a loud preprocess-string mismatch, not silent corruption,
+but it blocked this sweep entirely until fixed. Fixed to import from `roadseg.encoder_select`
+(module-level import is correct here, since `ROADSEG_ENCODER_MODULE` is already set by qsub before the
+process starts -- same pattern `scripts/train_refiner.py` already used correctly). New identity test
+(`tests/test_w5k_longk.py`).
+
+**Measured 2026-11-21 (jobs 8833440-42; guard check: every seed's A at K=0,1,2,4,8 matches
+`eval_dev/report.json` to `abs_diff: 0.0` exactly, confirming the sweep scores the same model through
+the same path):**
+
+| seed | peak K | peak A | A(16) | peak -> K16 delta | holes<=16px at peak | holes<=16px at K16 |
+|---|---:|---:|---:|---:|---:|---:|
+| s11 | 3 | 0.5410 | 0.5333 | -0.0077 | 75,484 | 198,747 |
+| s12 | 5 | 0.5455 | 0.5397 | -0.0058 | 64,595 | 146,926 |
+| s13 | 7-8 | 0.5513 | 0.5473 | -0.0040 | ~64,500 | 118,226 |
+
+**Every seed eventually decays** -- the same pinhole-driven mechanism documented throughout this
+project (holes growing 3-4x from peak to K16 in every seed here too). D047's "rising K8" observation
+was real but was a sampling artifact of the 5-point curve (0,1,2,4,8): each seed's actual peak sits at a
+different K (3, 5, or 7-8), so A(8) alone looked like it was still rising for seeds whose peak falls at
+or after K8 (s12, s13), while s11's peak (K3) had already passed by K4. **Refined reading: this
+combination (DINOv3-L/16 + long-progress-loss) does not break the decay pattern every other recipe on
+record shows -- it shifts the peak later and higher, and makes the post-peak decay slower and shallower**
+(s13's peak-to-K16 delta, -0.0040, is noticeably smaller than D046's own plain-recipe decay rate on the
+same encoder). This is still a genuinely favourable property (a wider, more forgiving K-window around
+the loop's chosen operating point, K4), just not the "unbounded improvement" framing D047 raised as an
+open question.
+
+**Does not change D047's own K4-level result or verdict** (score 53.939, best on record) -- this entry
+only refines the *interpretation* of the K6/K8 behaviour noted there, using the fuller sweep the file
+itself flagged as the next step. Does not reopen the final-recipe decision.
+
+## D049 — val_like H0 + the final recipe, on the final schedule: the DINOv2 control (2026-11-21)
+
+Requested by the research-wave audit (PR #33): the matching DINOv2 control for D050 (DINOv3-L x
+val_like). D044 already proved val_like H0 stacks with the recipe architecture (score 53.191), but only
+on the plain 30-epoch base -- never on the actual final schedule (`w4_rgb_enrich_color_e60s33`, D040).
+No new H0 training: reuses D042's existing `val_like_fold0/1` heads and `baseline_val_like.safetensors`
+unchanged, combined with the new committed config `configs/w4_rgb_enrich_color_e60s33_val_like.json`
+(= D040's schedule + D042's `fold_heads` override, identical mechanism to D044/D046).
+
+**Measured 2026-11-21 (jobs 8845290-92 train, 8848895/897/899 eval;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_val_like_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_val_like_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.4873 | 0.5292 | 0.5390 | 0.5406 | 0.5368 | 0.5335 | 53.725 |
+| s12 | 0.4873 | 0.5277 | 0.5394 | 0.5416 | 0.5383 | 0.5338 | 53.771 |
+| s13 | 0.4873 | 0.5307 | 0.5397 | 0.5433 | 0.5390 | 0.5339 | 53.932 |
+| **mean** | 0.4873 | 0.5292 | 0.5394 | **0.5418** | 0.5380 | 0.5337 | **53.809** |
+
+A(0) is bit-identical across all three seeds and matches D042's own val_like A(0) exactly (0.4873) --
+no train/eval y0 mismatch. Own spread (score, max-min) 0.208, far smaller than the delta vs D044's
+30-epoch result (53.191): **+0.618**, roughly D040's own schedule effect, consistent with the prediction.
+Loop gain G = A4-A1 per seed: 0.0113 / 0.0139 / 0.0126, mean **0.0126** -- the number D050 must be
+compared against for the audit's own switch-decision criterion (score **and** loop gain not lower).
+
+**Inside the registered prediction range** (53.809 vs 53.9, range [53.4, 54.4]). Notably close to D047's
+own result (53.939, DINOv3-L + prog16, same schedule): two different H0/loss-level fixes, on different
+encoders, land within 0.13 of each other -- worth watching once D050 (DINOv3-L + val_like, the third
+combination on this schedule) lands, to see whether this is a genuine shared ceiling or coincidence.
+
+**Does not reopen the shipped recipe by itself.** Closes the "matching control" gap the audit identified;
+D050 (same day) is the paired comparison this entry exists to support.
+
+## D050 — DINOv3-L/16 val_like H0 + the final recipe: fails the audit's own switch criterion (2026-11-21)
+
+Requested by the research-wave audit (PR #33): the likely final model's own cell -- DINOv3-L/16
+(D046/D047, Train-only H0) combined with D042's val_like H0 fix, never tested together. Stage-1 gate
+passed (still-missed 36/207, well under the kill threshold of 60; false-road cost 98/231 = 42.4%,
+higher than DINOv2's 36.2% but not itself a kill criterion). Paired against D049 (same config, same
+schedule, DINOv2 + val_like H0).
+
+**One real bug found and fixed along the way:** `scripts/train_h0_val_like_fold.py`'s baseline-bundling
+step called `dinov2.save_baseline` directly, which unconditionally stamps DINOv2's own PREPROCESS string
+regardless of the active encoder -- a third instance of the T8 encoder-redirect gap (after D046's
+`frozen_encode` and D048's `eval_long_k.py`). Caught the hard way: the first eval attempt crashed loudly
+with a preprocess mismatch inside `side_v3l.load_baseline` (a safe failure -- the training checkpoints
+were unaffected, only the bundled baseline artifact needed rebuilding). Fixed by building the tensors/
+metadata generically from whichever module `ae` resolves to; new test
+(`tests/test_train_h0_val_like_fold.py`) confirms the metadata follows `ae`, not `dinov2`, directly.
+
+Prediction registered first (`experiments/D050_v3l_val_like_e60s33.md`): score 54.7 (range [54.0, 55.4]),
+reasoning from D049's own result plus D046's measured encoder-level gain (+0.832), with explicit note
+that the audit's real decision criterion is score **and** loop gain (G), not score alone.
+
+**Measured 2026-11-21 (jobs 8846593-95 train, 8867439-41 eval, after the baseline rebuild;
+`$TEAM/runs/{v2s_w4_rgb_enrich_color_e60s33_val_like_v3l_s1{1,2,3},eval_w4_rgb_enrich_color_e60s33_val_like_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.5164 | 0.5341 | 0.5405 | 0.5432 | 0.5395 | 0.5352 | 54.015 |
+| s12 | 0.5164 | 0.5299 | 0.5364 | 0.5391 | 0.5346 | 0.5306 | 53.627 |
+| s13 | 0.5164 | 0.5325 | 0.5386 | 0.5381 | 0.5344 | 0.5307 | 53.635 |
+| **mean** | 0.5164 | 0.5321 | 0.5385 | **0.5401** | 0.5362 | 0.5322 | **53.759** |
+
+A(0) is bit-identical across all three seeds and matches this entry's own measured val_like H0 dev_A
+exactly (0.5164, Stage 1). Each seed's `report.json` carries its own matching checkpoint/train_run, the
+new corrected baseline path, `v2_options` exactly matching the recipe, `git_dirty: False` -- no wiring
+mismatch. Own spread (score) 0.389.
+
+**Falls below the registered prediction range** (53.759 vs predicted 54.7, range [54.0, 55.4]) -- the
+"what would count against this" scenario registered in the prediction: *"a score at or below D049's own
+result would mean the DINOv3-L encoder gain does not survive once val_like H0 is already providing most
+of the recall benefit."* That is what happened:
+
+| | D049 (DINOv2 + val_like) | D050 (DINOv3-L + val_like) | paired delta |
+|---|---:|---:|---:|
+| s11 score | 53.725 | 54.015 | +0.290 |
+| s12 score | 53.771 | 53.627 | -0.144 |
+| s13 score | 53.932 | 53.635 | -0.297 |
+| **mean score** | **53.809** | **53.759** | **-0.050** |
+| loop gain G (A4-A1), s11/s12/s13 | 0.0113 / 0.0139 / 0.0126 | 0.0091 / 0.0092 / 0.0057 | lower on 3/3 |
+
+**Fails the audit's own switch criterion on both counts.** Only 1 of 3 seeds beats the paired D049
+control on score (s11 only); the loop gain G is lower on every seed (mean 0.0080 vs D049's 0.0126).
+Per the audit's own decision rule ("switch only if 3/3 seeds beat the paired cell and loop gain is not
+lower"), this cell does not support switching encoders when val_like H0 is already in the recipe.
+
+**Reading, consistent with the Stage-1 gate's own caveat:** val_like H0 and the DINOv3-L encoder gain
+both work by improving recall on the same underlying weakness (dev-rural tiles the Train-only head
+missed) -- val_like does it by adding real other-region training data, DINOv3-L does it by producing
+richer features from the same (Train-only) data. Once val_like H0 is already supplying most of the
+recall benefit, the additional encoder-level improvement has less left to contribute, and its own cost
+(higher false-road rate, 42.4% vs 36.2%, Stage-1) is not offset by a clear quality gain here. This
+contrasts with D046/D047, where DINOv3-L clearly won paired against the Train-only H0 baseline -- the
+gain there is largely redundant with, not additive to, val_like H0's own fix.
+
+**Does not reopen D046/D047's own results** (those remain the best encoder-level and loss-shaping
+results on record respectively, each independently verified). **Does** answer the audit's own open
+question directly: for the specific combination the owner is most likely to ship (val_like H0 + the
+final recipe), DINOv3-L does not clear its own switch bar. The decision is the owner's; this entry
+reports the number the decision rule asks for.
+
+## D051 — DINOv3-L/16: val_like H0 + prog16 together fails to beat prog16 alone (2026-11-23)
+
+Requested directly by Philipp's 21 Nov hand-off (request 1): the "likely final model," DINOv3-L +
+val_like H0 + prog16 together, at the final schedule. D050 had only tested val_like H0 without prog16
+(failed the switch criterion there too); this entry adds prog16 on top, reusing D050's already-built
+val_like H0 and bundled baseline (no new H0 training).
+
+Prediction registered first (`experiments/D051_v3l_val_like_prog16.md`): score 54.2 (range
+[53.7, 54.8]), reasoning from two single-lever deltas measured on DINOv3-L (val_like +0.480, prog16
++0.660, naive-additive estimate ~54.42), with an explicit flag that the matching DINOv2 three-way
+control does not exist yet and that D050's own result already warned against assuming stacking.
+
+**Measured 2026-11-23 (jobs 8889499-501 train, 8896439-41 eval;
+`$TEAM/runs/{v2s_w5g_prog16_val_like_v3l_s1{1,2,3},eval_w5g_prog16_val_like_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 0.5164 | 0.5377 | 0.5444 | 0.5483 | 0.5483 | 0.5479 | 54.463 |
+| s12 | 0.5164 | 0.5297 | 0.5367 | 0.5364 | 0.5368 | 0.5369 | 53.486 |
+| s13 | 0.5164 | 0.5351 | 0.5392 | 0.5418 | 0.5440 | 0.5441 | 53.934 |
+| **mean** | 0.5164 | 0.5342 | 0.5401 | **0.5422** | 0.5430 | 0.5429 | **53.961** |
+
+A(0) is bit-identical across all three seeds and matches D050's own measured val_like dev_A exactly
+(0.5164). Each seed's `report.json` carries its own matching checkpoint/train_run, the correct baseline,
+`v2_options` exactly matching the recipe, `git_dirty: False` -- no wiring mismatch. Own spread (score)
+0.976.
+
+**Inside the registered prediction range** (53.961 vs 54.2, [53.7, 54.8]) but at the low end, and the
+comparison that actually matters -- against D047 (DINOv3-L + prog16 alone, no val_like) -- is a wash,
+not a gain:
+
+| | D047 (prog16 alone) | D051 (+ val_like H0) | paired delta |
+|---|---:|---:|---:|
+| s11 score | 53.647 | 54.463 | +0.816 |
+| s12 score | 53.980 | 53.486 | -0.494 |
+| s13 score | 54.190 | 53.934 | -0.255 |
+| **mean score** | **53.939** | **53.961** | **+0.022** |
+| loop gain G (A4-A1), s11/s12/s13 | 0.0137 / 0.0202 / 0.0229 | 0.0106 / 0.0067 / 0.0068 | lower on 3/3 |
+
+**Verdict: val_like H0 does not reliably help once prog16 is already in the recipe, and may mildly
+hurt.** Mean score delta (+0.022) is an order of magnitude smaller than the own-spread noise (0.976) and
+has mixed sign across seeds (only 1 of 3 improves) -- not a confirmed gain by this project's own
+sign-consistency standard. Loop gain is lower on every seed, the same pattern D050 showed without
+prog16. This is now the third measurement on this track (D050, D051) in which val_like H0 fails to add
+value once a DINOv3-L-side improvement (richer features alone in D050, richer features + prog16 here)
+is already present -- consistent, not a one-off.
+
+**Practical reading for the "likely final model" question:** the evidence so far points toward
+**DINOv3-L + prog16 without val_like H0** (D047, 53.939, the best clean result on record, no extra H0
+training/bundling/licence-disclosure overhead) rather than the three-way combination Philipp's hand-off
+hypothesized. val_like H0 remains a real, useful fix *on DINOv2* (D042/D044/D049) where there is no
+competing encoder-level recall improvement to overlap with -- the overlap specifically appears once
+DINOv3-L's own richer features are already addressing the same dev-rural recall weakness.
+
+**Does not decide the final recipe** (owner's call) and does not reopen D047's own result. **Open gap
+still standing from D051's own registered prediction:** the matching DINOv2 three-way control
+(val_like + prog16, no encoder change) has still never been run, so the audit's own switch criterion
+cannot yet be checked for the *best* available cell on each encoder (DINOv2+val_like+prog16 vs
+DINOv3-L+prog16) -- only for the specific three-way DINOv3-L cell tested here.

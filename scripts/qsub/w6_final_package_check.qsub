@@ -1,0 +1,107 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N w6_final_pkg
+#$ -l h_rt=01:00:00
+#$ -pe omp 2
+#$ -l mem_per_core=8G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# cores: 2 = one Python process at a time (builder, infer.py, staff runner) plus unzip (all single-threaded).
+# Final hand-in check (scripts/build_final_package.py, handin/final/): build a package from RUN into
+# $TEAM/handin/final_check_$JOB_ID/package (+ package.zip), unzip it into an empty folder on local scratch and run
+# its infer.py there with `python -I` (no repo on sys.path), HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1, proxy
+# variables unset and an empty HF_HOME, on 10 dev tiles (the first 5 rural + 5 urban of RUN/eval_dev/inputs):
+#  1. one run per K in 0 1 2 4 8: masks_K<K> vs RUN/eval_dev/pred_k<K>/masks (the staff runner via
+#     scripts/run_eval.py --variant v2 on cuda; 0/255 there, 1/0 here) -> pixels differing must be 0.
+#     Why they can be equal: same baseline file (encoder = its vit.* tensors), same dinov2/common encode on
+#     cuda (bf16 autocast, fp16 round-trip, so writing features to disk as fp16 is lossless), same head, and the
+#     submission build_refiner gives bit-equal logits to roadseg.v2.build_v2 (builder check; port check 8723253
+#     PORT_OK). Why they could still differ: the eval masks were written by an older commit (report.json git_head)
+#     or the kernels pick different algorithms for the same values. So a second reference is computed now:
+#  2. scripts/run_predict.py (staff predict.main + handin_loader, this commit) on the same 10 tiles, each K:
+#     printed separately. If (1) differs but (2) is 0, the package matches the current staff-runner path and
+#     the eval masks are stale: report it, do not hand in on PACKAGE_OK alone.
+#  3. one --steps 8 --all-rounds run: masks_K<k> (k = 0 1 2 4 8) vs the separate runs of (1), must be 0
+#     (prefix consistency through the package).
+# Verdict line: PACKAGE_OK (1) and (3) all 0 differing pixels on 10 tiles at every K, and mask values only {0,1};
+# else PACKAGE_FAIL with the counts. Artifact: $DEST/CHECK_RESULT.json.
+# Usage (from the worktree root):
+#   qsub scripts/qsub/w6_final_package_check.qsub
+#   optional: -v RUN=<run dir>  (default $TEAM/runs/v2s_w4_rgb_enrich_color_e60s33_s12; needs RUN/eval_dev)
+set -euo pipefail
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache  # the builder looks for the encoder licence here
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+RUN=${RUN:-$TEAM/runs/v2s_w4_rgb_enrich_color_e60s33_s12}
+DEST=$TEAM/handin/final_check_$JOB_ID
+KS="0 1 2 4 8"
+[ -e "$DEST" ] && { echo "PACKAGE_FAIL $DEST exists" >&2; exit 2; }
+for k in $KS; do
+  [ -d "$RUN/eval_dev/pred_k$k/masks" ] || { echo "PACKAGE_FAIL missing $RUN/eval_dev/pred_k$k/masks" >&2; exit 2; }
+done
+W=${TMPDIR:-/scratch/$USER}/final_pkg_$JOB_ID
+mkdir -p "$W/in" "$W/hf_empty" "$W/cwd" "$DEST"
+trap 'rm -rf "$W"' EXIT
+for d in rural urban; do
+  mkdir -p "$W/in/$d"
+  ls "$RUN/eval_dev/inputs/$d" | sort | head -5 | while read -r f; do
+    ln -s "$(readlink -f "$RUN/eval_dev/inputs/$d/$f")" "$W/in/$d/$f"
+  done
+done
+echo "commit $(git rev-parse --short HEAD) run $RUN host $(hostname) start $(date)"
+
+BASE=$($PY -c 'import json, sys; print(json.load(open(sys.argv[1]))["baseline"])' "$RUN/eval_dev/report.json")
+$PY scripts/build_final_package.py --run "$RUN" --out "$DEST/package"
+mkdir "$W/unzipped" && (cd "$W/unzipped" && unzip -q "$DEST/package.zip")
+PKG=$W/unzipped/package
+offline() {  # infer.py from the unzipped copy, run from an empty folder with no network-related environment
+  (cd "$W/cwd" && env -u PYTHONPATH -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy \
+     -u ALL_PROXY HF_HOME="$W/hf_empty" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+     "$PY" -I "$PKG/infer.py" --device cuda "$@")
+}
+for k in $KS; do
+  offline --input "$W/in" --output "$DEST/pkg_k$k" --steps "$k"
+  $PY scripts/run_predict.py --checkpoint "$RUN/refiner_ema.safetensors" \
+    --baseline "$BASE" --input "$W/in" --output "$DEST/staff_k$k" --steps "$k" --device cuda
+done
+offline --input "$W/in" --output "$DEST/pkg_all8" --steps 8 --all-rounds
+[ -z "$(ls -A "$W/hf_empty")" ] || echo "NOTE: the empty HF_HOME is not empty after the runs: $(ls -A "$W/hf_empty")"
+
+$PY - "$DEST" "$RUN/eval_dev" "$W/in" $KS <<'PYEOF'
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+dest, ev, inp = (Path(p) for p in sys.argv[1:4])
+ks = [int(k) for k in sys.argv[4:]]
+ids = sorted(p.relative_to(inp).with_suffix("").as_posix() for p in inp.rglob("*.png"))
+read = lambda p: np.asarray(Image.open(p))  # noqa: E731
+res = {"n_tiles": len(ids), "ks": ks, "vs_eval_dev": {}, "vs_run_predict_now": {}, "all_rounds_vs_separate": {},
+       "mask_values": []}
+vals = set()
+for k in ks:
+    mine = {i: read(dest / f"pkg_k{k}" / f"masks_K{k}" / f"{i}.png") for i in ids}
+    vals |= {int(v) for m in mine.values() for v in np.unique(m)}
+    for tag, ref in (("vs_eval_dev", ev / f"pred_k{k}" / "masks"), ("vs_run_predict_now", dest / f"staff_k{k}" / "masks")):
+        res[tag][k] = sum(int(((mine[i] == 1) != (read(ref / f"{i}.png") == 255)).sum()) for i in ids)
+    res["all_rounds_vs_separate"][k] = sum(
+        int((read(dest / "pkg_all8" / f"masks_K{k}" / f"{i}.png") != mine[i]).sum()) for i in ids)
+res["mask_values"] = sorted(vals)
+res["pixels_per_k"] = sum(read(dest / f"pkg_k{ks[0]}" / f"masks_K{ks[0]}" / f"{i}.png").size for i in ids)
+ok = (len(ids) == 10 and vals <= {0, 1} and not any(res["vs_eval_dev"].values())
+      and not any(res["all_rounds_vs_separate"].values()))
+res["verdict"] = "PACKAGE_OK" if ok else "PACKAGE_FAIL"
+(dest / "CHECK_RESULT.json").write_text(json.dumps(res, indent=2) + "\n")
+print(json.dumps(res))
+print(f"{res['verdict']} tiles {len(ids)} pixels/K {res['pixels_per_k']} differing vs eval_dev {res['vs_eval_dev']} "
+      f"vs run_predict now {res['vs_run_predict_now']} all-rounds vs separate {res['all_rounds_vs_separate']} "
+      f"mask values {res['mask_values']}")
+sys.exit(0 if ok else 1)
+PYEOF

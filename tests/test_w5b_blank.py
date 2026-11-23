@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import torch
 from PIL import Image
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import blank, cache, data, train
 from roadseg.aux import targets_from_labels
@@ -235,7 +235,7 @@ def _fit(tmp_path, extra, monkeypatch, epochs=2):
     run = tmp_path / "run"
     run.mkdir()
     cfg = {**CFG, "epochs": epochs, "y0_noise": {"p": 0.5}, **extra}
-    train.fit(cfg, ts, heads, "cpu", run, lambda: build_refiner(8),
+    train.fit(cfg, ts, heads, "cpu", run, lambda: build_refiner(8, K_FINAL),  # PIN_OFF measured on K_FINAL
               encode=lambda rgb: seen.append(rgb.clone()) or enc(rgb))
     return ts, seen, torch.load(run / "resume.pt", weights_only=False)
 
@@ -256,7 +256,12 @@ PIN_OFF = ("f057429d514c64ac", 2113.988229, 6)
 
 
 def test_fit_without_the_options_reproduces_the_pinned_run(tmp_path, monkeypatch):
-    assert _signature(*_fit(tmp_path, {}, monkeypatch)[1:]) == PIN_OFF
+    # KL-137: the hash (input batches + generator states) and the step count are exact; the EMA weight sum is
+    # a float sum from CPU kernels, compared at rel 1e-5 (observed node-to-node noise was ~3e-8; an option
+    # left on moved it by far more, see the KL-137 row).
+    digest, ema, step = _signature(*_fit(tmp_path, {}, monkeypatch)[1:])
+    assert (digest, step) == (PIN_OFF[0], PIN_OFF[2])
+    assert ema == pytest.approx(PIN_OFF[1], rel=1e-5)
 
 
 def test_fit_empty_sampler_changes_the_order_not_the_steps_or_signal_draws(tmp_path, monkeypatch):

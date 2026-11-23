@@ -8,7 +8,7 @@ plain model's keys, so it is evaluated like any v2 run:
     scripts/run_eval.py --variant v2 --train-run <run>/run.json --checkpoint <run>/refiner_ema.safetensors
 
 --resume is refused when p > 0: resume.pt does not hold the CUDA generator the masks draw from (KL-014), so
-a resumed run would not continue the run it claims to continue (KL-138).
+a resumed run would not continue the run it claims to continue (KL-149).
 """
 import argparse
 import json
@@ -30,7 +30,7 @@ def check_args(argv):
     drop = core_dropout.parse(json.loads(Path(a.config).read_text()))
     if a.resume and drop > 0:
         raise SystemExit(f"refusing --resume with core_dropout p={drop}: resume.pt lacks the CUDA generator "
-                         "state the dropout masks draw from (KL-014, KL-138); start a new run instead")
+                         "state the dropout masks draw from (KL-014, KL-149); start a new run instead")
     return drop
 
 

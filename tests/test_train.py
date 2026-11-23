@@ -826,3 +826,29 @@ def test_loader_workers_follows_sge_slots():
     assert loader_workers({"NSLOTS": "1"}) == 0
     assert loader_workers({"NSLOTS": "16"}) == 4
     assert loader_workers({}) == 2
+
+
+def test_frozen_encode_follows_the_encoder_select_redirect(monkeypatch):
+    """D046: enrich re-encodes raw pixels on the fly, so a side-track job's ROADSEG_ENCODER_MODULE
+    redirect (T8, roadseg/encoder_select.py) must reach this path too, not just the cache-reading one."""
+    from roadseg import encoder_select
+
+    calls = []
+
+    class _StandIn:
+        @staticmethod
+        def load_encoder(device):
+            calls.append(("load_encoder", device))
+            return "stand-in-encoder"
+
+        @staticmethod
+        def encode(enc, rgb):
+            calls.append(("encode", enc, rgb))
+            return "stand-in-features"
+
+    monkeypatch.setattr(encoder_select, "active_encoder", _StandIn)
+    encode_fn = train.frozen_encode("cpu")
+    assert calls == [("load_encoder", "cpu")]
+    out = encode_fn("rgb-tensor")
+    assert out == "stand-in-features"
+    assert calls[-1] == ("encode", "stand-in-encoder", "rgb-tensor")

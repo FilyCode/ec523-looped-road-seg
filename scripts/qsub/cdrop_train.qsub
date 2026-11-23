@@ -29,7 +29,7 @@ echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untr
 $PY -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["pass"] else 1)' "$CHECK" \
   || { echo "CDROP_FAIL pre-check $CHECK did not pass"; exit 1; }
 grep -q '^SUITE_OK' "$SUITE_LOG" || { echo "CDROP_FAIL test suite $SUITE_LOG is not SUITE_OK"; exit 1; }
-[ -e "$RUN_DIR" ] && { echo "CDROP_FAIL $RUN_DIR exists (a dropout run cannot resume: KL-138)"; exit 1; }
+[ -e "$RUN_DIR" ] && { echo "CDROP_FAIL $RUN_DIR exists (a dropout run cannot resume: KL-149)"; exit 1; }
 
 $PY scripts/train_refiner_dropout.py --config "$CFG" --name "$RUN" --seed "$SEED"
 [ -s "$RUN_DIR/refiner_ema.safetensors" ] || { echo "CDROP_FAIL no refiner_ema.safetensors"; exit 3; }

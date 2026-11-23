@@ -133,6 +133,20 @@ def neg_topk_loss(logits, gt, valid, frac=0.001):
     return out / lg.shape[0]
 
 
+def interior_hole_loss(logits, gt, valid, r=2):
+    """False-negative penalty on the interior of true road (pinhole lattice, wave 6): the BCE road term
+    softplus(-logit) at every valid pixel whose whole (2r+1) x (2r+1) neighbourhood is GT road (GT road
+    eroded by r px; a max-pool of 1 - gt, so ignore pixels and background both erode, the image border does
+    not), summed and divided by the number of valid pixels. That divisor makes lam = 1 the same per-pixel
+    weight as masked_bce (a tile or batch with little road does not get a larger per-pixel gradient, as a
+    divisor of the interior count would give). Zero value and zero gradient outside the interior, so road
+    edges (and so BIoU / boundary placement) are not pushed; zero on an image without road."""
+    gt = gt.float()
+    interior = (1.0 - F.max_pool2d(1.0 - gt, 2 * r + 1, stride=1, padding=r)) * valid.float()
+    fn = F.softplus(-logits.float())
+    return (interior * fn).sum() / valid.float().sum().clamp(min=1)
+
+
 def stay_put_loss(y, y0, gt, valid, floor=-4.0):
     """Stay-put anchor on images without road: per such image the mean over valid pixels of
     relu(y - max(y0, floor)) (y may not rise above its first guess, nor above `floor` where y0 is lower);
@@ -142,3 +156,13 @@ def stay_put_loss(y, y0, gt, valid, floor=-4.0):
     v = (valid & empty).float()
     rise = F.relu(y.float() - torch.clamp(y0.detach().float(), min=floor))
     return ((rise * v).flatten(1).sum(1) / v.flatten(1).sum(1).clamp(min=1)).sum() / y.shape[0]
+
+
+def settle_loss(y, y_in, valid):
+    """Change of the answer one step makes, in probability: mean over valid pixels of
+    (sigmoid(y) - sigmoid(y_in))^2, y_in detached. Zero iff the step leaves every valid pixel's probability
+    unchanged; at most 1 per pixel. A move from a confident answer towards the other side costs nearly its
+    full square (logit 4 -> -4: 0.93), more confidence on the same side nearly nothing (4 -> 8: 3e-4)."""
+    v = valid.float()
+    d = torch.sigmoid(y.float()) - torch.sigmoid(y_in.detach().float())
+    return (d * d * v).sum() / v.sum().clamp(min=1)

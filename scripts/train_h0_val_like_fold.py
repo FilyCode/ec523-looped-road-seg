@@ -88,9 +88,16 @@ def main():
     sd = load_file(a.full_head)
     full_head = dinov2.H0Head(ae.CHANNELS)
     full_head.load_state_dict({n[5:]: v for n, v in sd.items() if n.startswith("head.")}, strict=True)
-    dinov2.save_baseline(a.out_baseline, vit, full_head,
-                         {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
-                          "encoder_sha256": data.sha256(ae.ENCODER_FILE), "source": "train_h0_val_like.py"})
+    # Not dinov2.save_baseline: that hardcodes dinov2's own PREPROCESS string regardless of what's
+    # passed in, wrong for a redirected encoder (e.g. side_v3l, patch 16 not 14). Built generically from
+    # whichever module ae resolves to, mirroring active_encoder.save_baseline/side_v3l.save_baseline's
+    # own tensor layout but with a caller-supplied path (D036: never ae.BASELINE_FILE).
+    tensors = {f"vit.{k}": v.contiguous() for k, v in vit.state_dict().items()}
+    tensors.update({f"head.{k}": v.contiguous() for k, v in full_head.cpu().state_dict().items()})
+    meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE), "patch": str(getattr(ae, "PATCH", 14)),
+            "encoder_sha256": data.sha256(ae.ENCODER_FILE), "preprocess": ae.PREPROCESS,
+            "source": "train_h0_val_like.py"}
+    save_file(tensors, str(a.out_baseline), metadata=meta)
 
     files = {TAG_PREFIX + str(k): str(ae.h0_file(TAG_PREFIX + str(k))) for k in (0, 1)}
     print(f"H0_VAL_LIKE_FOLD_DONE oof_A={[overall_a(oof[k]) for k in (0, 1)]} files={files} "

@@ -126,6 +126,14 @@ count in z and post-processing allowed, TA 2026-11-01). Work packages N1–N4, W
   stronger on the region with zero training exposure, the opposite of what same-source leakage predicts.
   **Resolves the open question toward generalization, not leakage** (one fold tested, n=30). Does not
   reopen any encoder decision (H0-level change, not encoder-level).
+- Tested (H2, D043, 2026-11-14, Rocio's track, `docs/H0_ENCODER_TASKS.md` §2): colour-jitter H0 on Train
+  originals + a blue-red-shifted copy (`roadseg/enrich.py:blue_red_shift`, delta 0.03, calibrated against
+  an independent re-measurement -- `scripts/measure_bluered_shift.py` reproduces the external report's
+  cited 0.011/0.044 Train/dev blue-red means almost exactly). Genuinely Train-only (no real Val pixels),
+  so the D036 bar applies: dev_A_mean **0.4666, does not clear 0.4778**. Recall on the 198 missed tiles
+  22.6% (vs H1's 78.3%); false-road cost 15.2% (vs H1's 36%) -- a real but much smaller effect than H1,
+  confirming the colour statistic is a minor contributor, not the main driver of H1's gain. Not pursuing
+  a second, larger-delta copy (wave-4 "extra copies" precedent plus this result's already-weak showing).
 - Considering: LoRA fine-tuning of the encoder (not asked yet).
 - Tested (tokeniser ceiling, n 1112): the 16 px token grid caps A at 0.81 even with a perfect answer.
 

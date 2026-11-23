@@ -48,6 +48,11 @@ LIMITS = {"brightness": 1.0, "contrast": 1.0, "saturation": 1.0, "hue": 0.5,
 MIRRORS = (0, 1, 2, 6, 7)  # signals.DIHEDRAL indices: identity and the four mirror axes
 # config copies geometry -> the signals.DIHEDRAL ids a copy c >= 1 draws t from (uniformly)
 COPY_GEOMETRY = {"none": (0,), "mirror": (1, 2, 6, 7), "rotate": (3, 4, 5), "grid_mirror": (1, 2, 6, 7)}
+# H2 (docs/H0_ENCODER_TASKS.md): cache-build-time colour variant -> blue_red_shift delta. 0.03 is the
+# measured Train-rural-road-to-dev-rural-road mean (blue - red) gap (scripts/measure_bluered_shift.py,
+# job 8672942: train mean 0.0106, dev mean 0.0436, gap 0.033), not the external report's unverified
+# "+0.17" figure -- push Train toward dev's mean, not an unexplained tail statistic.
+COLOUR_VARIANTS = {"aug_bluered": 0.03}
 NO_CHANGE = {"t": 0, "brightness": 1.0, "contrast": 1.0, "saturation": 1.0, "hue": 0.0, "blur": 0.0,
              "noise": 0.0, "noise_seed": 0}  # apply() returns its input unchanged
 LUMA = (0.299, 0.587, 0.114)
@@ -131,6 +136,20 @@ def _blur(rgb, sigma):
     out = F.pad(rgb[None], (r, r, r, r), mode="reflect")
     out = F.conv2d(out, k.view(1, 1, 1, -1).expand(3, 1, 1, -1), groups=3)
     return F.conv2d(out, k.view(1, 1, -1, 1).expand(3, 1, -1, 1), groups=3)[0]
+
+
+def blue_red_shift(rgb, delta):
+    """H2 (docs/H0_ENCODER_TASKS.md): shifts blue (+delta/2) and red (-delta/2), clamped to [0, 1], so
+    the net per-pixel (blue - red) delta is `delta` while total luma is approximately preserved (a
+    symmetric split rather than blue-only, to avoid confounding the shift with a brightness change).
+    Channel dim -3 (not 0): works on unbatched [3, H, W] or a batched [..., 3, H, W], matching
+    signals.dihedral's "last two dims" convention one dim further in. A cache-build-time, deterministic
+    transform (like signals.dihedral for AUG_VARIANTS) -- not part of the per-epoch random `apply` chain
+    above, and not threaded through `check`/`draw`/`draw_copy`."""
+    out = rgb.clone()
+    out.select(-3, 2).add_(delta / 2)
+    out.select(-3, 0).sub_(delta / 2)
+    return out.clamp(0, 1)
 
 
 def apply(rgb, labels, p):

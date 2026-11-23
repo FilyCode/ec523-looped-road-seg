@@ -1,0 +1,16 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_bluered
+#$ -l h_rt=00:30:00
+#$ -pe omp 1
+#$ -l mem_per_core=8G
+#$ -l avx2
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# H2 step 1 (docs/H0_ENCODER_TASKS.md): CPU-only, no GPU, no encode.
+set -euo pipefail
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+$PY scripts/measure_bluered_shift.py

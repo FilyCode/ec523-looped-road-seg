@@ -19,7 +19,21 @@ stored once per unroll, not once per step; each step adds Conv3x3(g * delta) (no
 update delta: a learned RGB-guided, spatially varying 3x3 filter of delta (Deep Guided Filter: guidance
 learned). It is zero wherever delta is zero, so the RGB never writes logits on its own (no segmentation
 bypass), and an untrained option returns today's logits. RGB never becomes a token: the core does not see
-it.
+it. Plain encoder features (no RGBFeatures, e.g. the staff demo runner) are accepted only while the RGB term
+is identically zero (its last conv all zero, as untrained), where the logits equal those with any RGB; a
+trained model raises on them.
+
+RGB detail (option rgb_detail = {"width", "res", "dilations"}, wave 5 w5r; needs rgb_readout, whose RGB input
+and LoopState carry it reuses, and replaces its `RGBGuide` with `RGBDetail`): a wider-field, state-conditioned
+detail module. The stem runs once per image at 1/res resolution (stride-res 3x3 conv, then one dilated 3x3 per
+entry of dilations; receptive field 3 + 2 res sum(dilations) full-res px before the per-step convs). Each step
+it reads the update delta (avg-pooled to 1/res) and the core output c (Linear(d, 8, no bias) per token,
+bilinearly upsampled to 1/res), maps them to `width` channels with a bias-free 1x1 conv, multiplies them into
+the guide, then two bias-free 3x3 convs (the last zero-init) and a bilinear x res upsample give the term added
+to delta. Every layer on the state path is bias-free and GELU(0) = 0, so the term is exactly zero wherever
+delta and c are both zero: the RGB is a multiplicative gain on the core's own output and cannot write a mask
+alone (handout: "convolutions for ... state-conditioned detail recovery are allowed"). Untrained, it returns
+today's logits (zero-init last conv).
 
 Step counter (option step_count, wave 4 T4; a step count in z is allowed, docs/STAFF_ANSWERS.md 2026-11-01):
 z carries t, the number of steps taken (0 after initialize; the runner still never passes K), and each step
@@ -156,9 +170,61 @@ class RGBGuide(nn.Module):
         return self.mix(guide * delta)
 
 
+DETAIL_RES = (1, 2, 4)  # rgb_detail res: the guide's resolution divisor
+DETAIL_C = 8  # rgb_detail: channels of the per-token projection of the core output c
+
+
+def detail_spec(spec):
+    """Validate an rgb_detail option {"width": int >= 1, "res": 1 | 2 | 4, "dilations": non-empty list of ints
+    >= 1}; return (width, res, dilations tuple). ValueError names the key that fails."""
+    if not isinstance(spec, dict) or set(spec) != {"width", "res", "dilations"}:
+        raise ValueError(f"rgb_detail must be a dict with exactly the keys width, res, dilations, "
+                         f"got {spec!r}")
+    width, res, dil = spec["width"], spec["res"], spec["dilations"]
+    if isinstance(width, bool) or not isinstance(width, int) or width < 1:
+        raise ValueError(f"rgb_detail width (guide channels) must be an int >= 1, got {width!r}")
+    if isinstance(res, bool) or res not in DETAIL_RES:
+        raise ValueError(f"rgb_detail res (guide resolution divisor) must be one of {DETAIL_RES}, "
+                         f"got {res!r}")
+    if (not isinstance(dil, (list, tuple)) or not dil
+            or any(isinstance(r, bool) or not isinstance(r, int) or r < 1 for r in dil)):
+        raise ValueError(f"rgb_detail dilations must be a non-empty list of ints >= 1, got {dil!r}")
+    return width, res, tuple(dil)
+
+
+class RGBDetail(nn.Module):
+    """rgb_detail (see the module docstring). stem(rgb) -> guide [B, width, H/res, W/res], once per image;
+    forward(delta [B,1,H,W], guide, c [B,d,h,w]) -> the detail term [B,1,H,W], zero when delta and c are
+    both zero."""
+
+    def __init__(self, d, width, res, dilations):
+        super().__init__()
+        self.res = res
+        layers = [nn.Conv2d(3, width, 3, stride=res, padding=1), nn.GELU()]
+        for r in dilations:
+            layers += [nn.Conv2d(width, width, 3, padding=r, dilation=r), nn.GELU()]
+        self.stem = nn.Sequential(*layers[:-1])  # no GELU after the last conv (as RGBGuide.stem)
+        self.cproj = nn.Linear(d, DETAIL_C, bias=False)
+        self.inp = nn.Conv2d(1 + DETAIL_C, width, 1, bias=False)
+        self.mid = nn.Conv2d(width, width, 3, padding=1, bias=False)
+        self.out = nn.Conv2d(width, 1, 3, padding=1, bias=False)
+        nn.init.zeros_(self.out.weight)
+        self.act = nn.GELU()
+
+    def forward(self, delta, guide, c):
+        size = guide.shape[-2:]
+        d = F.avg_pool2d(delta, self.res) if self.res > 1 else delta
+        c8 = self.cproj(c.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)
+        c8 = F.interpolate(c8, size=size, mode="bilinear", align_corners=False)
+        m = self.out(self.act(self.mid(guide * self.inp(torch.cat([d, c8], 1)))))
+        if self.res == 1:
+            return m
+        return F.interpolate(m, scale_factor=self.res, mode="bilinear", align_corners=False)
+
+
 class LoopState(NamedTuple):
-    """z when rgb_readout or step_count is on: grid + global tokens [B,N+G,d], the RGB guide [B,16,H,W] (None
-    without rgb_readout) and t, the number of steps taken."""
+    """z when rgb_readout or step_count is on: grid + global tokens [B,N+G,d], the RGB guide [B,16,H,W] (with
+    rgb_detail [B,width,H/res,W/res]; None without rgb_readout) and t, the number of steps taken."""
     tokens: torch.Tensor
     guide: torch.Tensor | None
     t: int
@@ -173,9 +239,17 @@ class LoopExtras:
     """Mixin (before `LoopRefiner`) for the options that need more than tokens in z: rgb_readout, step_count.
     With both off it adds no parameter and z stays the token tensor: the model is bit-identical to today."""
 
-    def _init_extras(self, feature_channels, rgb_readout, step_count=False):
+    def _init_extras(self, feature_channels, rgb_readout, step_count=False, rgb_detail=None):
         self.enc_channels = feature_channels
         self.rgb = RGBGuide() if rgb_readout else None
+        if rgb_detail is not None:
+            spec = detail_spec(rgb_detail)
+            if not rgb_readout:
+                raise ValueError("rgb_detail replaces the rgb_readout guide and reads its RGB input: it "
+                                 "needs rgb_readout=True")
+            if self.stride % spec[1]:  # H = h * stride must divide by res for the x res upsample to give H
+                raise ValueError(f"rgb_detail res {spec[1]} must divide the token stride {self.stride}")
+            self.rgb = RGBDetail(self.d, *spec)
         self.step_embed = None
         if step_count:
             if self.global_tokens.shape[0] == 0:
@@ -186,13 +260,22 @@ class LoopExtras:
     def structured(self):
         return self.rgb is not None or self.step_embed is not None
 
+    def _rgb_in(self, features):
+        """True if features carry the RGB tile (RGBFeatures). False for plain encoder features, accepted only
+        while the RGB term is identically zero (its bias-free last conv is all zero, as untrained: the staff
+        demo runner), where the logits equal those with any RGB. ValueError otherwise."""
+        want = self.enc_channels + 3 * self.stride * self.stride
+        if features.shape[1] == want:
+            return True
+        last = self.rgb.mix if isinstance(self.rgb, RGBGuide) else self.rgb.out
+        if features.shape[1] == self.enc_channels and not last.weight.any():
+            return False
+        raise ValueError(f"rgb_readout needs features with {self.enc_channels} encoder + "
+                         f"{want - self.enc_channels} RGB channels (RGBFeatures), got {features.shape[1]} "
+                         "(plain encoder features only while the RGB term is zero, i.e. untrained)")
+
     def _context(self, features):
-        if self.rgb is not None:
-            want = self.enc_channels + 3 * self.stride * self.stride
-            if features.shape[1] != want:
-                raise ValueError(f"rgb_readout needs features with {self.enc_channels} encoder + "
-                                 f"{want - self.enc_channels} RGB channels (RGBFeatures), "
-                                 f"got {features.shape[1]}")
+        if self.rgb is not None and self._rgb_in(features):
             features = features[:, :self.enc_channels]
         return super()._context(features)
 
@@ -201,7 +284,7 @@ class LoopExtras:
         if not self.structured:
             return z
         guide = None
-        if self.rgb is not None:
+        if self.rgb is not None and self._rgb_in(features):
             guide = self.rgb.stem(self.shuffle(features[:, self.enc_channels:]))
         return LoopState(z, guide, 0)
 
@@ -223,20 +306,26 @@ class LoopExtras:
             return x
         return torch.cat([x[:, :n], x[:, n:] + self.step_embed[min(t, STEP_CAP)]], 1)
 
-    def _rgb_update(self, delta, guide):
-        return delta if self.rgb is None else delta + self.rgb(delta, guide)
+    def _rgb_update(self, delta, guide, c, hw):
+        """delta + the RGB term; c = the core output's grid tokens [B,N,d] (read by rgb_detail only). No guide
+        (plain features, see _rgb_in): the term is zero, so delta."""
+        if self.rgb is None or guide is None:
+            return delta
+        if isinstance(self.rgb, RGBDetail):
+            return delta + self.rgb(delta, guide, grid(c, c.shape[1], hw))
+        return delta + self.rgb(delta, guide)
 
 
 class V2Refiner(LoopExtras, LoopRefiner):
     """`LoopRefiner` with a `V2Core` (if ffn or local is set), the optional smoother and the `LoopExtras`."""
 
     def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
-                 ffn="mlp", local="none", smooth=False, rgb_readout=False, step_count=False):
+                 ffn="mlp", local="none", smooth=False, rgb_readout=False, step_count=False, rgb_detail=None):
         super().__init__(feature_channels, d, depth, heads, window, n_global, stride)
         if ffn != "mlp" or local != "none":
             self.core = V2Core(d, depth, heads, window, ffn, local)
         self.smooth = zero_conv(3) if smooth else None
-        self._init_extras(feature_channels, rgb_readout, step_count)
+        self._init_extras(feature_channels, rgb_readout, step_count, rgb_detail)
 
     def step(self, features, state, previous_logits):
         self._check(features, previous_logits)
@@ -251,5 +340,5 @@ class V2Refiner(LoopExtras, LoopRefiner):
         delta = self.shuffle(self.readout(z[:, :n]).transpose(1, 2).reshape(z.shape[0], -1, h, w))
         if self.smooth is not None:
             delta = delta + self.smooth(delta)
-        delta = self._rgb_update(delta, guide)
+        delta = self._rgb_update(delta, guide, z[:, :n], (h, w))
         return self._close(z, guide, t), previous_logits + 4.0 * torch.tanh(delta / 4.0)

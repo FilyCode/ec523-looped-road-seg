@@ -6,7 +6,7 @@ import math
 
 import pytest
 import torch
-from submission.model import build_refiner
+from submission.model import K_FINAL, build_refiner
 
 from roadseg import losses, signals, train
 from roadseg.encoders.dinov2 import H0Head
@@ -159,7 +159,7 @@ def _forward_backward(extra, empty_tiles=2, y0_stats=None, parts=None):
     """forward_backward on 4 tiles (the first 4 - empty_tiles with road), fixed model, heads, generators."""
     torch.manual_seed(0)
     heads = [H0Head(8).eval().requires_grad_(False) for _ in range(2)]
-    model = build_refiner(8).train()
+    model = build_refiner(8, K_FINAL).train()  # PINS measured on K_FINAL (RECIPE before 2026-11-17)
     model.readout.weight.data.normal_(0, 0.05)
     g = torch.Generator().manual_seed(7)
     lab = torch.ones(4, 64, 64, dtype=torch.uint8)
@@ -192,7 +192,13 @@ def test_options_off_reproduce_the_pinned_loss_and_gradient(name, explicit_off):
     extra, want = PINS[name]
     if explicit_off:
         extra = {**extra, **OFF, "y0_noise": {**extra["y0_noise"], "p_wipe_road": None}}
-    assert _forward_backward(extra) == want
+    loss, k, grad_sum = _forward_backward(extra)
+    # KL-137: the pins are float sums from CPU kernels; exact equality broke between nodes (observed relative
+    # difference ~3e-8). rel 1e-5 is far above that and below the effect of an option left on (fail proof in
+    # the KL-137 row); the step count k is an integer and stays exact.
+    assert k == want[1]
+    assert loss == pytest.approx(want[0], rel=1e-5)
+    assert grad_sum == pytest.approx(want[2], rel=1e-5)
 
 
 @pytest.mark.parametrize("extra", [{"neg_topk": {"lam": 1.0}}, {"stay_w": 1.0}, {"cldice_per_image": True},
@@ -266,11 +272,43 @@ ARMS = {
     "w5s_sam": ("short_addition", {"sam"}),
     "w5s_asam": ("short_addition", {"sam"}),
     "w5s_distill": ("short_addition", {"self_distill"}),
+    # RGB detail readout (tests/test_rgb_detail.py)
+    "w5r_detail": ("short_addition", {"v2"}),
+    "w5r_detail_small": ("short_addition", {"v2"}),
+    # loop shaping (tests/test_w5k_loop.py)
+    "w5k_prog16": ("short_addition", {"progress"}),
+    "w5k_latefp": ("short_addition", {"late_fixed_point"}),
+    "w5k_prog16_latefp": ("short_addition", {"progress", "late_fixed_point"}),
+    "w5k_damp": ("short_addition", {"v2"}),
+    "w5k_convex": ("short_addition", {"v2"}),
     "w5f_cldice_img": ("addition", {"cldice_per_image", "epochs"}),
     "w5f_lovasz_last": ("addition", {"lovasz_last", "epochs"}),
     "w5f_cldice_lovasz": ("addition", {"cldice_per_image", "lovasz_last", "epochs"}),
     "w5f_negtopk03": ("addition", {"neg_topk", "epochs"}),
     "w5f_stay_k8": ("addition", {"stay_w", "random_k", "p_k6", "grad_accum", "epochs"}),
+    "w5f_asam": ("addition", {"sam", "epochs"}),
+    "w5f_prog16": ("addition", {"progress", "epochs"}),
+    "w5g_prog16": ("addition", {"progress", "epochs", "stop_epoch"}),
+    "w5g_prog16_stay": ("addition", {"progress", "epochs", "stop_epoch", "stay_w", "random_k", "p_k6",
+                                     "grad_accum"}),
+    # optimisation settings (tests/test_w6_train_options.py)
+    "w6_wd02x": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "weight_decay", "wd_exclude"}),
+    "w6_wd05x": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "weight_decay", "wd_exclude"}),
+    "w6_lr2e4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr"}),
+    "w6_lr5e4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr"}),
+    "w6_ema9995": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "ema_decay"}),
+    "w6_cool5": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "cooldown_epochs"}),
+    # interior-hole loss (tests/test_w6_hole_loss.py)
+    "w6_hole05": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
+    "w6_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
+    "w6_lr5e4_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr", "interior_w"}),
+    # architecture re-test and grad clip on the current recipe (owner 2026-11-22)
+    "w7_arch_win4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model"}),
+    "w7_arch_win16": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model", "grad_accum"}),
+    "w7_arch_gate": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "v2"}),
+    "w7_clip3": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
+    "w7_clip10": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
+    "w7_stress50": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "stress_fraction"}),
 }
 
 
