@@ -293,7 +293,9 @@ def test_seed_row_and_decision_rules():
     assert cdrop.decide(rows(0.1, 0.2, 0.05), ref)["verdict"] == "not excluded"
     assert cdrop.decide(rows(0.1, -0.3, -0.1), ref)["verdict"] == "removable (not worse, no gain)"
     assert cdrop.decide(rows(0.3, 0.2, -0.6), ref)["verdict"] == "fails"
-    assert cdrop.decide(rows(-0.3, -0.3, -0.3), ref)["verdict"] == "fails"
+    assert cdrop.decide(rows(-0.2, -0.5, -0.4), ref)["verdict"] == "fails"  # promoted, mean below -0.25
+    all_low = cdrop.decide(rows(-0.3, -0.3, -0.3), ref)  # seed 11 below the bar: the gate decides
+    assert (all_low["verdict"], all_low["three_seed_rule"]) == ("dropped at s11", "fails")
 
 
 def test_curve_compares_common_epochs_and_finds_the_best():
