@@ -28,7 +28,10 @@
            against a validated reference curve. Report only, added 2026-11-18 after the p = 0.1 seed-11
            result (for the p = 0.3 arm's prediction; the decision is unchanged): d_s split into the four
            leaderboard components, arm - reference quality per domain and K, and the epoch-mean training loss
-           against the reference curve.
+           against the reference curve. Since 2026-11-23 (KL-149 (6)) a seed 11 below the bar gives "dropped
+           at s11" even when seeds 12 and 13 are present, as the pinned rule says, and the three-seed rule
+           is reported beside it as `three_seed_rule`; before, `verdict` applied the three-seed rule whenever
+           all three seeds were present (the p = 0.5 arm's JSON reads "fails" for that reason).
 Every command writes JSON (--out) and prints one summary line.
 """
 import argparse
@@ -177,13 +180,16 @@ def decide(rows, ref_scores):
         out.update({"mean_d_s": mean, "seeds_d_s_positive": sum(d > 0 for d in ds),
                     "seeds_G_above_ref": sum(rows[s]["d_G"] > 0 for s in SEEDS)})
         if all(d > 0 for d in ds):
-            out["verdict"] = "not excluded"
+            out["three_seed_rule"] = "not excluded"
         elif mean >= -MARGIN and min(ds) >= -SEED_FLOOR:
-            out["verdict"] = "removable (not worse, no gain)"
+            out["three_seed_rule"] = "removable (not worse, no gain)"
         else:
-            out["verdict"] = "fails"
+            out["three_seed_rule"] = "fails"
+    # the seed-11 gate decides first, also when seeds 12 and 13 ran before it (three_seed_rule: report only)
+    if out.get("s11_promoted") is False:
+        out["verdict"] = "dropped at s11"
     else:
-        out["verdict"] = "incomplete"
+        out["verdict"] = out.get("three_seed_rule", "incomplete")
     return out
 
 

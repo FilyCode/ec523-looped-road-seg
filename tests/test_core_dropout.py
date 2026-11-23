@@ -199,7 +199,8 @@ def test_make_config_changes_only_the_keys_it_sets():
 @pytest.mark.skipif(not (CONTROL / "run.json").exists(), reason="needs the team runs folder")
 @pytest.mark.parametrize("name,p", [("w4_rgb_enrich_color_cdrop10", 0.1),
                                     ("w4_rgb_enrich_color_cdrop30", 0.3),
-                                    ("w4_rgb_enrich_color_cdrop50", 0.5)])
+                                    ("w4_rgb_enrich_color_cdrop50", 0.5),
+                                    ("w4_rgb_enrich_color_cdrop30_rerun", 0.3)])
 def test_committed_config_is_the_control_plus_dropout_and_validation(name, p):
     committed = json.loads((REPO / "configs" / f"{name}.json").read_text())
     control = json.loads((CONTROL / "run.json").read_text())["config"]
@@ -283,7 +284,12 @@ def test_seed_row_and_decision_rules():
     s11 = cdrop.decide({11: rows(-0.2, 0, 0)[11]}, ref)
     assert s11["promotion_threshold"] == pytest.approx(51.4166667)
     assert (s11["s11_promoted"], s11["verdict"]) == (True, "incomplete")
-    assert cdrop.decide({11: rows(-0.3, 0, 0)[11]}, ref)["s11_promoted"] is False
+    s11_low = cdrop.decide({11: rows(-0.3, 0, 0)[11]}, ref)
+    assert (s11_low["s11_promoted"], s11_low["verdict"]) == (False, "dropped at s11")
+    # seeds 12 and 13 run before the gate: the gate still decides, the three-seed rule is report only
+    out_of_order = cdrop.decide(rows(-0.3, 0.4, 0.4), ref)
+    assert (out_of_order["verdict"], out_of_order["three_seed_rule"]) == ("dropped at s11",
+                                                                          "removable (not worse, no gain)")
     assert cdrop.decide(rows(0.1, 0.2, 0.05), ref)["verdict"] == "not excluded"
     assert cdrop.decide(rows(0.1, -0.3, -0.1), ref)["verdict"] == "removable (not worse, no gain)"
     assert cdrop.decide(rows(0.3, 0.2, -0.6), ref)["verdict"] == "fails"
