@@ -108,6 +108,21 @@ earlier bases, −0.61 to +0.33, `docs/SCREEN_RESULTS.md`).
 Suite about 0.25 GPU-h, pre-check about 0.2 GPU-h, three seeds about 3.6 GPU-h each plus 0.16 for evaluation:
 about 11.8 GPU-h in all.
 
+## Gates and jobs (2026-11-23)
+
+- **Pre-check passed** (job 8898364, commit 9b7d5da clean, `$TEAM/runs/tblst800_cdrop_check_8898364/result.json`).
+  The p = 0 losses equal the reference's at steps 0 and 50 (relative difference 0 at both). The p = 0.3 loss
+  differs at step 0 (6.05e-5). Report only: largest difference over the epoch 6.39e-3 at p = 0 and 1.57e-2 at
+  p = 0.3. The merged code therefore reproduces the reference's start for this config.
+- **First suite failed** (job 8898363, commit 9b7d5da). One test failed, my own `test_seed_row_and_decision_rules`:
+  its old assertion expected "fails" for a case whose seed 11 is below the bar, which `decide` now reports as
+  "dropped at s11". The training jobs 8898365–8898367 refused at the gate and created no run directory.
+  `tests/test_w5b_blank.py::test_fit_without_the_options_reproduces_the_pinned_run` (KL-148) has no skip marker
+  and was not among the failures, so it passed in this job.
+- The test was fixed in commit 1a4b9b5, which changes only `tests/test_core_dropout.py`. Suite 8899224 and
+  training jobs 8899225 / 8899226 / 8899227 (seeds 11 / 12 / 13) run from 1a4b9b5. The training jobs are held
+  on that suite and use pre-check 8898364: the code it ran is unchanged in 1a4b9b5.
+
 ## Result
 
 Not yet evaluated.
