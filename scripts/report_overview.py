@@ -83,9 +83,9 @@ MILESTONES = (
     ("v2s_w4_rgb_enrich_color_e60s33_val_like", "v1 + val_like H0"),
     ("v2s_w4_rgb_enrich_color_e60s33_v3l", "v1 + DINOv3-L"),
     ("v2s_w5g_prog16_v3l", "v2 + DINOv3-L"),
-    ("v2s_w4_rgb_enrich_color_e60s33_val_like_v3l", "v1 + val_like + DINOv3-L"),
-    ("v2s_w6b_vl_prog16_hole2", "v2 + val_like + hole2"),
 )
+# Not milestones (2026-11-23): v1 + val_like + DINOv3-L failed its switch rule (D050), and
+# v2 + val_like + hole2 was never adopted; both stay FINAL_CANDIDATES, shown as tested arms.
 # Cells that are queued/training and have no run folder yet: shown as pending rows (name, what it tests).
 PLANNED_ARMS = (("v2s_w6b_vl_prog16", "hole-loss ablation: DINOv2 + val_like + prog16, no hole loss"),)
 REF_ARMS = ("v2s_base", "v2s_w4s_ref", "v2s_w5e_ref", "v2s_w5s_ref")

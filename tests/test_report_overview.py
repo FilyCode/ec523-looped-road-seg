@@ -39,6 +39,7 @@ def roles(monkeypatch):
     monkeypatch.setattr(ro, "MILESTONES", (("v2s_m0", "m0"),))
     monkeypatch.setattr(ro, "REF_ARMS", ("v2s_refA", "v2s_refB", "v2s_refC"))
     monkeypatch.setattr(ro, "EXTRA_CANDIDATES", ())
+    monkeypatch.setattr(ro, "PLANNED_ARMS", ())  # the live queue must not leak a pending row into unit tests
 
 
 def rows_by_arm(runs, text=""):
