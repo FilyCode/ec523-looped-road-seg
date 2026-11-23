@@ -42,7 +42,7 @@ from predict import predict_tensor  # staff
 from safetensors.torch import load_file
 from submission.v2 import RGBFeatures
 
-from roadseg import active_encoder
+from roadseg.encoder_select import active_encoder
 from roadseg.runlog import git_state
 from roadseg.v2 import build_v2
 
