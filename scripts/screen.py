@@ -571,6 +571,17 @@ def build_wave5e(ref):
                                           "interior_w": {"lam": 0.5, "r": 2}})),
         "w6_hole2": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
                                          "interior_w": {"lam": 2.0, "r": 2}})),
+        # owner 2026-11-24 ("60 epochs ... not fixing epoch 33 but the behaviour behind it"): re-choose the
+        # stop epoch by 5-fold CV, repeating the DECISIONS D040 procedure (scripts/cv_epoch.py --arm). Run
+        # rounds 0..4 on DINOv3-L (ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l); the config itself is
+        # encoder-agnostic. No stop_epoch: all 60 epochs run so the whole curve is seen; val_every 1. Round
+        # "final" has no held-out tile (train_refiner.dev_validator refuses val_every), so the all-data arm
+        # is added once the stop epoch is known. The no-hole twin keeps the hole-loss question open.
+        "w8_cv_prog16_hole2": ("diagnostic", full({"progress": W5K_PROG16, "log_gnorm": True,
+                                                    "interior_w": {"lam": 2.0, "r": 2},
+                                                    "epochs": 60, "val_every": 1})),
+        "w8_cv_prog16": ("diagnostic", full({"progress": W5K_PROG16, "log_gnorm": True,
+                                              "epochs": 60, "val_every": 1})),
         # owner 2026-11-21: the two best w6 candidates combined, meant for the DINOv3-L base
         # (run with ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l, as v2s_w5g_prog16_v3l_*)
         "w6_lr5e4_hole2": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4,

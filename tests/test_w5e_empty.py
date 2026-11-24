@@ -301,6 +301,10 @@ ARMS = {
     # interior-hole loss (tests/test_w6_hole_loss.py)
     "w6_hole05": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
     "w6_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "interior_w"}),
+    # 5-fold CV of the stop epoch (owner 2026-11-24, D040): no stop_epoch, val_every. The differing set is
+    # against w5e_ref, which has neither, so only val_every is new.
+    "w8_cv_prog16_hole2": ("diagnostic", {"progress", "epochs", "log_gnorm", "interior_w", "val_every"}),
+    "w8_cv_prog16": ("diagnostic", {"progress", "epochs", "log_gnorm", "val_every"}),
     "w6_lr5e4_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr", "interior_w"}),
     # architecture re-test and grad clip on the current recipe (owner 2026-11-22)
     "w7_arch_win4": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "model"}),
@@ -362,3 +366,17 @@ def test_fit_prints_the_empty_first_guess_share_once_per_epoch(tmp_path, capsys,
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("Y0_EMPTY")]
     assert lines == [f"Y0_EMPTY epoch={e} tiles=4 y0_empty=4 y0_empty_gt_road=4 p_road_given_empty=1.0000"
                      for e in (1, 2)]
+
+
+def test_w8_cv_arms():
+    """The CV arms run all 60 epochs with per-epoch validation (no stop_epoch); not in any dev wave list."""
+    hole, plain = screen.make_cv_config("w8_cv_prog16_hole2", 0), screen.make_cv_config("w8_cv_prog16", 0)
+    assert (hole["epochs"], hole["val_every"]) == (60, 1) and "stop_epoch" not in hole
+    assert hole["interior_w"]["lam"] == 2.0 and hole["progress"]["m"] == 16
+    assert (hole["fold_scheme"], hole["cv_round"]) == ("cv5_v1", 0)
+    assert "interior_w" not in plain and "stop_epoch" not in plain
+    assert _differing(hole, plain) == {"name", "interior_w"}
+    for arm in ("w8_cv_prog16_hole2", "w8_cv_prog16"):
+        assert screen.KINDS5E[arm] == "diagnostic"
+        assert not any(arm in w for w in (screen.WAVE2, screen.WAVE3, screen.WAVE4, screen.WAVE5))
+        assert arm not in screen._wave_arms(5)
