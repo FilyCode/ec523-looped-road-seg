@@ -313,6 +313,8 @@ ARMS = {
     "w7_clip3": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
     "w7_clip10": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
     "w7_stress50": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "stress_fraction"}),
+    # recall-leaning Tversky loss (owner 2026-11-24; tests/test_tversky.py)
+    "w9_tversky": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "tversky"}),
 }
 
 

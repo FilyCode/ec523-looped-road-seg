@@ -604,6 +604,12 @@ def build_wave5e(ref):
         # rgb_readout (z is a LoopState there), so it needs code first.
         "w7_stress50": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
                                            "stress_fraction": 0.5})),
+        # owner 2026-11-24: weak-point analysis of the best model has false negatives dominating (FN/union
+        # 0.262 vs FP/union 0.133, n=70 dev tiles; findings/2026-11-24/weakpoints/CONTROLLER.md), mostly wide
+        # urban roads predicted at about half the GT width. Recall-leaning soft Tversky (Salehi et al. 2017,
+        # alpha 0.3 FP, beta 0.7 FN) added to every step loss and to L_prog, on the w5g_prog16 base.
+        "w9_tversky": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                          "tversky": {"w": 1.0, "alpha": 0.3, "beta": 0.7}})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 

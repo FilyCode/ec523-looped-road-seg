@@ -147,6 +147,18 @@ def interior_hole_loss(logits, gt, valid, r=2):
     return (interior * fn).sum() / valid.float().sum().clamp(min=1)
 
 
+def tversky_loss(logits, gt, valid, alpha, beta):
+    """Soft Tversky loss (Salehi et al. 2017, arXiv 1706.05721): 1 - TP / (TP + alpha * FP + beta * FN) on
+    sigmoid probabilities over valid pixels, pooled over the batch. TP = sum p * gt, FP = sum p * (1 - gt),
+    FN = sum (1 - p) * gt. beta > alpha makes a missed road pixel cost more than a false one (recall-leaning);
+    alpha = beta = 0.5 is soft Dice. A batch with no road and p = 0 has denominator 0: the loss is then 1."""
+    p, g, v = torch.sigmoid(logits.float()), gt.float(), valid.float()
+    tp = (p * g * v).sum()
+    fp = (p * (1 - g) * v).sum()
+    fn = ((1 - p) * g * v).sum()
+    return 1 - tp / (tp + alpha * fp + beta * fn).clamp(min=1e-6)
+
+
 def stay_put_loss(y, y0, gt, valid, floor=-4.0):
     """Stay-put anchor on images without road: per such image the mean over valid pixels of
     relu(y - max(y0, floor)) (y may not rise above its first guess, nor above `floor` where y0 is lower);

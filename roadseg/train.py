@@ -29,6 +29,7 @@ from roadseg.losses import (
     stay_put_loss,
     step_loss,
     targets,
+    tversky_loss,
 )
 
 # Every config key read by fit / unroll_loss / pick_weights / TileSet (via scripts/train_refiner.py).
@@ -62,6 +63,7 @@ CONFIG_KEYS = frozenset({
     # wave 5 empty tiles (each absent = the behaviour before, bit for bit)
     "neg_topk",  # {"lam", optional "frac"}: lam * losses.neg_topk_loss per weighted step, times w_i
     "interior_w",  # {"lam", "r"}: lam * losses.interior_hole_loss per weighted step AND on the L_prog step
+    "tversky",  # {"w", "alpha", "beta"} (w9): w * losses.tversky_loss per weighted step AND on L_prog
     "stay_w",  # float: stay_w * losses.stay_put_loss(y_i, y0) per weighted step, times w_i
     "cldice_per_image",  # bool: soft_cldice per image, then the batch mean (every step_loss of the unroll)
     # wave 5b road blanking (each absent = the behaviour before, bit for bit; roadseg/blank.py)
@@ -98,6 +100,7 @@ SIGNAL_SUBKEYS = {
     "resid_focus": frozenset({"lam"}), "flip_cache": frozenset({"p"}), "rot_cache": frozenset({"p"}),
     "enrich": frozenset(enrich.KEYS) | {"d4"}, "copies": frozenset({"n", "geometry", "colour"}),
     "neg_topk": frozenset({"lam", "frac"}), "interior_w": frozenset({"lam", "r"}),
+    "tversky": frozenset({"w", "alpha", "beta"}),
     "logit_ceiling": frozenset({"lam", "c"}),
     "empty_sampler": frozenset({"share"}),
     "blank": frozenset({"mode", "p", "types", "cell"}),
@@ -107,7 +110,8 @@ SIGNAL_SUBKEYS = {
 REQUIRED_SUBKEYS = {"random_k": {"kmax"}, "aux": {"orient_w", "conn_w"}, "flip_cache": {"p"},
                     "rot_cache": {"p"}, "state_noise": {"p", "sigma"}, "resid_focus": {"lam"},
                     "enrich": set(enrich.KEYS), "copies": {"n", "geometry", "colour"}, "neg_topk": {"lam"},
-                    "interior_w": {"lam", "r"}, "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
+                    "interior_w": {"lam", "r"}, "tversky": {"w", "alpha", "beta"},
+                    "logit_ceiling": {"lam", "c"}, "empty_sampler": {"share"},
                     "blank": {"mode", "p", "types", "cell"}, "sam": {"rho"}, "self_distill": {"lam"},
                     "late_fixed_point": {"lam", "nmax"}}
 # Augmentations that cannot be combined with enrich. flip_cache/rot_cache read cached features, enrich encodes
@@ -151,6 +155,13 @@ def check_signals(config):
     iw = config.get("interior_w")
     if iw is not None and not (iw["lam"] >= 0 and isinstance(iw["r"], int) and iw["r"] >= 1):
         raise ValueError(f"config interior_w needs lam >= 0 and an integer r >= 1, got {iw!r}")
+    tv = config.get("tversky")
+    if tv is not None and not (all(isinstance(tv[k], (int, float)) and not isinstance(tv[k], bool)
+                                   for k in ("w", "alpha", "beta"))
+                               and tv["w"] > 0 and tv["alpha"] >= 0 and tv["beta"] >= 0
+                               and tv["alpha"] + tv["beta"] > 0):
+        raise ValueError(f"config tversky needs numeric w > 0, alpha >= 0, beta >= 0, alpha + beta > 0, "
+                         f"got {tv!r}")
     lc = config.get("logit_ceiling")
     if lc is not None and not (lc["lam"] >= 0 and lc["c"] > 0):
         raise ValueError(f"config logit_ceiling needs lam >= 0 and c > 0, got {lc!r}")
@@ -517,6 +528,7 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
     cldice_from = int(cfg.get("cldice_from_step", 0))
     aux_cfg, hw = cfg.get("aux"), f.shape[-2:]
     neg, stay_w, interior = cfg.get("neg_topk"), float(cfg.get("stay_w", 0)), cfg.get("interior_w")
+    tversky = cfg.get("tversky")
     cl_kw = {"cldice_per_image": True} if cfg.get("cldice_per_image", False) else {}
     ls = float(cfg.get("label_smoothing", 0.0))
     if ls:
@@ -574,6 +586,11 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
                 il = float(interior["lam"]) * interior_hole_loss(y, gt, valid, int(interior["r"]))
                 _add(parts, "interior", w * il)
                 term = term + il
+            if tversky is not None:
+                tl = float(tversky["w"]) * tversky_loss(y, gt, valid, float(tversky["alpha"]),
+                                                        float(tversky["beta"]))
+                _add(parts, "tversky", w * tl)
+                term = term + tl
             if ceil is not None and i != last:
                 cl = float(ceil["lam"]) * ceiling_loss(y, valid, float(ceil["c"]))
                 _add(parts, "ceiling", w * cl)
@@ -609,7 +626,7 @@ def unroll_loss(model, f, y0, gt, valid, weights, iters, loss_w, feedback="previ
         pp = {} if outer is not None else None
         lp = progress_loss(model, f, y0, gt, valid, iters, loss_w, int(prog.get("m", 6)), sig_gen, feedback,
                            prog.get("force"), noise, window=prog.get("window"), interior=interior, parts=pp,
-                           **cl_kw)
+                           tversky=tversky, **cl_kw)
         _merge(outer, parts, 1 - alpha)
         _merge(outer, pp, alpha)
         total = (1 - alpha) * total + alpha * lp
@@ -629,7 +646,7 @@ def _add(parts, name, value):
 
 def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="previous", force=None,
                   state_noise=None, cldice_per_image=False, label_smoothing=0.0, window=None,
-                  interior=None, parts=None):
+                  interior=None, parts=None, tversky=None):
     """Incremental-progress loss (Bansal et al. 2022, Alg. 1): n ~ U{0..m-1} steps without gradient
     from initialize, then k ~ U{1..min(m - n, window)} steps with gradient; step_loss on the last step only.
     window None (config progress without "window") = no cap, the draw before the window option; a window >= m
@@ -639,7 +656,8 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
     {"p", "sigma"} noises the initial state from `gen` (after the n, k draws). cldice_per_image,
     label_smoothing: step_loss's options. interior = config["interior_w"] ({"lam", "r"}) adds
     lam * interior_hole_loss on that same last step (the returned loss includes it). `parts` (optional dict)
-    gets the unscaled "progress" (step_loss alone) and, with interior, "interior_prog"."""
+    gets the unscaled "progress" (step_loss alone) and, with interior, "interior_prog". tversky =
+    config["tversky"] ({"w", "alpha", "beta"}) adds w * tversky_loss on that last step ("tversky_prog")."""
     cap = m if window is None else min(m, int(window))
     if force is not None:
         if (not isinstance(force, (list, tuple)) or len(force) != 2
@@ -667,6 +685,10 @@ def progress_loss(model, f, y0, gt, valid, iters, loss_w, m, gen, feedback="prev
         il = float(interior["lam"]) * interior_hole_loss(y, gt, valid, int(interior["r"]))
         _add(parts, "interior_prog", il)
         loss = loss + il
+    if tversky is not None:
+        tl = float(tversky["w"]) * tversky_loss(y, gt, valid, float(tversky["alpha"]), float(tversky["beta"]))
+        _add(parts, "tversky_prog", tl)
+        loss = loss + tl
     return loss
 
 
@@ -745,7 +767,7 @@ def forward_backward(model, f, lab, fold, fold_heads, config, gen, sig_gen, feed
                                sig_gen, feedback, prog.get("force"), config.get("state_noise"),
                                bool(config.get("cldice_per_image", False)),
                                float(config.get("label_smoothing", 0.0)), prog.get("window"),
-                               config.get("interior_w"), pp) * (alpha / ga)
+                               config.get("interior_w"), pp, config.get("tversky")) * (alpha / ga)
             lp.backward()
             _merge(parts, pp or {}, alpha / ga)
             total = total + lp.detach()
