@@ -241,27 +241,34 @@ def _fit(tmp_path, extra, monkeypatch, epochs=2):
 
 
 def _signature(seen, st):
+    """Split by what is host-independent. exact: generator states, step count and batch shapes (integers, the
+    same on every CPU). floats: per-batch double sums of the encoder inputs and the EMA weight sum; they go
+    through einsum / linalg.inv / conv kernels that differ in the last bits between AVX2 and AVX-512 hosts
+    (KL-148), so they are compared at a tolerance."""
     h = hashlib.sha256()
     for x in seen:
-        h.update(x.numpy().tobytes())
+        h.update(str(tuple(x.shape)).encode())
     h.update(st["gen"].numpy().tobytes())
     h.update(st["sig_gen"].numpy().tobytes())
     ema = sum(float(v.double().sum()) for v in st["ema"].values() if v.is_floating_point())
-    return h.hexdigest()[:16], round(ema, 6), st["step"]
+    return h.hexdigest()[:16], st["step"], [float(x.double().sum()) for x in seen], ema
 
 
-# Pinned at 324ffdb (before empty_sampler / blank) with this test's _fit and _signature: input batches, the
-# loader and signal generators after training, and the EMA weights.
-PIN_OFF = ("f057429d514c64ac", 2113.988229, 6)
+# Pinned on broadwell (job 8899485) with this test's _fit and _signature, options off; cascadelake (job
+# 8899487) gives the same digest and step, and sums within 1e-9 relative. The EMA sum equals the old pin
+# (2113.988229, set at 324ffdb), so the run itself did not change. Ivybridge cannot run the model on CPU
+# (FBGEMM unsupported, job 8899486). empty_sampler 0.9 moves digest and sums (fail proof, same jobs).
+PIN_OFF = ("cf2fbf85bf61ff5d", 6,
+           [4798.656644, 9265.163052, 8204.386717, 4903.035355, 6297.894387, 7068.983254], 2113.988229)
 
 
 def test_fit_without_the_options_reproduces_the_pinned_run(tmp_path, monkeypatch):
-    # KL-137: the hash (input batches + generator states) and the step count are exact; the EMA weight sum is
-    # a float sum from CPU kernels, compared at rel 1e-5 (observed node-to-node noise was ~3e-8; an option
-    # left on moved it by far more, see the KL-137 row).
-    digest, ema, step = _signature(*_fit(tmp_path, {}, monkeypatch)[1:])
-    assert (digest, step) == (PIN_OFF[0], PIN_OFF[2])
-    assert ema == pytest.approx(PIN_OFF[1], rel=1e-5)
+    # KL-148: only integers are compared exactly; the float tensors are compared at rel 1e-5 (CPU kernels
+    # differ by ~1e-9 between host types; an option left on moves the batch sums by far more).
+    digest, step, sums, ema = _signature(*_fit(tmp_path, {}, monkeypatch)[1:])
+    assert (digest, step) == (PIN_OFF[0], PIN_OFF[1])
+    assert sums == pytest.approx(PIN_OFF[2], rel=1e-5)
+    assert ema == pytest.approx(PIN_OFF[3], rel=1e-5)
 
 
 def test_fit_empty_sampler_changes_the_order_not_the_steps_or_signal_draws(tmp_path, monkeypatch):

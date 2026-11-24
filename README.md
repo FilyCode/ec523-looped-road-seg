@@ -8,7 +8,7 @@ All training and evaluation scripts are written for the
 [Boston University Shared Computing Cluster (BU SCC)](https://www.bu.edu/tech/support/research/computing-resources/scc/)
 and run as SGE batch jobs on one NVIDIA L40S GPU.
 
-> **Status (21 Nov 2026):** the final recipe is being assembled. The midway model was submitted on 2 Nov.
+> **Status (23 Nov 2026):** the final recipe is being assembled. The midway model was submitted on 2 Nov.
 > The final model must be done by 5 Dec; the presentation is on 10 Dec. Live status:
 > [PROJECT_STATE.md](PROJECT_STATE.md) and [docs/TEAM_TODO.md](docs/TEAM_TODO.md).
 > Every design decision with its evidence: [DECISIONS.md](DECISIONS.md).
@@ -66,7 +66,15 @@ same tiles are the informative part.
 | Current recipe, 60 ep stopped at 33, DINOv2 | 3 | 52.317 | −0.007 (falls) |
 | + long progress loss (prog16) | 3 | 52.594 | +0.002 (rises, 3/3 seeds) |
 | DINOv3-L encoder | 3 | 53.279 | −0.005 (falls) |
-| **DINOv3-L + prog16** | 3 | **53.939** | ≈0 (holds) |
+| DINOv3-L + prog16 | 3 | 53.939 | ≈0 (holds) |
+| DINOv2 + val_like H0 | 3 | 53.809 | not tabulated |
+| DINOv3-L + val_like H0 | 3 | 53.759 | not tabulated |
+| DINOv3-L + val_like H0 + prog16 | 3 | 53.961 | not tabulated |
+| DINOv2 + val_like H0 + prog16 + hole loss | 3 | 53.765 | not tabulated |
+
+The last four rows use the val_like H0, trained on Train plus 86 holdout tiles (D042, KL-147). Differences among the
+rows from 53.759 to 53.961 are within seed noise (per-row seed sd 0.11 to 0.49, pooled 0.28 over the five
+3-seed DINOv3-L / val_like rows, from their `eval_dev/report.json` scores).
 
 **Score against K:** with prog16, quality rises from K0 to about K7 and stays nearly flat to K16. The late
 decline beyond that comes from pinholes inside predicted roads, not from the loop becoming unstable. See
