@@ -2,7 +2,8 @@
 
 **Author:** tblst800 (code and this file drafted with Claude Code at tblst800's request; AI use to be disclosed in the report, handout §11)
 **Written:** 2026-11-23
-**Status:** Preregistration. Committed before any job of the re-run was submitted (D009); not yet evaluated
+**Status:** Complete 2026-11-24: **removable (not worse, no gain)**, as the first p = 0.3 run (see Result). The
+preregistration below was committed before any job of the re-run was submitted (D009)
 
 ## Question
 
@@ -125,4 +126,54 @@ about 11.8 GPU-h in all.
 
 ## Result
 
-Not yet evaluated.
+Sources, under `$TEAM/runs/analysis_tblst800_cdrop/`:
+- `verdict_w4_rgb_enrich_color_cdrop30_rerun_after_s13_8899227.json`: all three seeds, written by the seed-13
+  job. Jobs 8899225–8899227 ran at commit 1a4b9b5 with a clean tree, under suite 8899224 (SUITE_OK) and
+  pre-check 8898364.
+- `compare_cdrop30_rerun_vs_first_9ce0441.json`: the re-run against the first p = 0.3 runs, from the
+  `scripts/cdrop.py verdict` call preregistered above. Its "decision" block does not apply.
+
+- **Verdict: removable (not worse, no gain).** Seed 11 was promoted (51.555 against the bar of 51.426). d_s was
+  −0.138 / +0.349 / −0.039 (seeds 11 / 12 / 13), mean +0.057, positive on 1 of 3; no seed was below −0.50.
+  The first p = 0.3 run gave the same verdict.
+- **Re-run against the first run**, same seed (report only): −0.628 / +0.169 / +0.090. Scores were
+  51.555 / 51.960 / 51.684 against the first run's 52.184 / 51.792 / 51.594.
+- **Report only:**
+  - d_G was > 0 on 3 of 3 (+0.0004 / +0.0024 / +0.0013).
+  - A(8) − A(4) was less negative than the reference's on 3 of 3 (arm −0.0046 / −0.0047 / −0.0054, reference
+    −0.0081 / −0.0075 / −0.0078).
+  - d_s parts:
+
+    | d_s part | Seed 11 | Seed 12 | Seed 13 |
+    |---|---:|---:|---:|
+    | A1 | −0.038 | +0.037 | −0.020 |
+    | A2 | −0.005 | +0.082 | +0.004 |
+    | A4 | −0.059 | +0.170 | +0.011 |
+    | Stress A4 | −0.035 | +0.060 | −0.034 |
+
+  - K4 quality against the reference: urban −0.0009 / +0.0012 / −0.0025, rural −0.0037 / +0.0107 / +0.0059.
+  - Seed-11 dev curve: above `_e30s22_s11` on 21 of 22 epochs. Best epoch 19 (a_k4 0.5265; reference epoch 16,
+    0.5245); epoch 30 − best −0.0067.
+  - Training took 3.56 / 3.57 / 3.64 GPU-h, plus 0.162 / 0.154 / 0.159 for evaluation, with peak memory
+    30.72 GiB on every seed.
+- **Prediction, held:**
+  - the pre-check passed;
+  - seed 11 scored below the first run's 52.184;
+  - seed 11 was promoted;
+  - seeds 12 and 13 fell inside their ranges;
+  - the mean d_s was +0.057 (predicted +0.07, range −0.25 – +0.35);
+  - the verdict was "removable";
+  - d_G was > 0 on 3 of 3 (predicted ≥ 2);
+  - best dev epoch 19 (range 18–22);
+  - training loss above the reference curve on 21 of 22 epochs (predicted ≥ 20);
+  - memory and GPU-h were as predicted.
+- **Prediction, missed:**
+  - d_s on seed 11 was −0.138 (predicted +0.15; inside the range −0.25 – +0.55);
+  - the re-run moved by less than 0.40 from the first run on seeds 12 and 13, but by 0.628 on seed 11. That was
+    listed above under "what would count against it".
+- **What this shows about noise.** Seed 11's two runs share their config, seed, initial weights and data order:
+  the pre-check matched the reference bit for bit at steps 0 and 50. They differ in GPU nondeterminism and in
+  the merged code, which the pre-check found inert at those steps. Their scores differ by 0.628, more than the
+  first run's +0.490 gain over the reference. A single seed-paired difference of this size is therefore not
+  evidence for or against a change (KL-150). Across the two p = 0.3 runs the per-seed d_s ranged from −0.138 to
+  +0.490, and both three-seed verdicts are "removable (not worse, no gain)".
