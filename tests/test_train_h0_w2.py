@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from roadseg.encoders.dinov2 import H0Head, H0HeadBig
+from roadseg.encoders.dinov2 import H0Head, H0HeadBig, H0HeadStd
 from scripts import train_h0_w2 as w2
 
 
@@ -45,6 +45,8 @@ def test_fit_kwargs_per_variant():
     assert w2.fit_kwargs("mix", 8, 16) == {"loss": "mix", "iters": 16}
     k = w2.fit_kwargs("bighead", 8, 16)
     assert isinstance(k["head"], H0HeadBig)
+    k = w2.fit_kwargs("std", 8, 16)
+    assert isinstance(k["head"], H0HeadStd)
     assert w2.fit_kwargs("gridflip", 8, 16) == {"grid_flip": {"p": 0.5, "group": "d4"}}
     assert w2.fit_kwargs("oversample", 8, 16) == {}
 
@@ -89,3 +91,36 @@ def test_default_variant_head_is_h0head_not_h0headbig():
     assert w2.fit_kwargs("gridflip", 8, 16).get("head") is None
     # (bighead is the only variant that overrides the head; H0Head import kept to document the contrast)
     assert H0Head is not H0HeadBig
+
+
+def test_h0headstd_removes_a_per_tile_channel_offset():
+    """H4: InstanceNorm2d at the front must actually strip a per-tile, per-channel mean offset -- the
+    specific style-shift H0HeadStd targets -- while H0Head's own first conv sees the raw offset untouched."""
+    torch.manual_seed(0)
+    head = H0HeadStd(8).eval()
+    f = torch.randn(2, 8, 4, 4)
+    f_shifted = f.clone()
+    f_shifted[1] += 100.0  # a large per-tile, per-channel offset on tile 1 only
+    out = head(f)
+    out_shifted = head(f_shifted)
+    # tile 0 (unshifted) must be untouched; tile 1's huge offset must be normalized away, not blow up the
+    # logits the way it would through H0Head's first conv (no normalization ahead of it).
+    assert torch.allclose(out[0], out_shifted[0])
+    assert torch.allclose(out[1], out_shifted[1], atol=1e-4)
+
+
+def test_h0headstd_grad_flows_and_shape_matches_h0head():
+    head = H0HeadStd(8)
+    f = torch.randn(2, 8, 4, 4, requires_grad=True)
+    out = head(f)
+    assert out.shape == (2, 1, 4, 4)
+    out.sum().backward()
+    assert f.grad is not None and torch.isfinite(f.grad).all()
+
+
+def test_ae_follows_the_encoder_select_redirect():
+    """Same bug class as D046/D048/D050/D052 this track has hit repeatedly: this module used to import
+    roadseg.active_encoder directly, bypassing the T8 ROADSEG_ENCODER_MODULE redirect, so a DINOv3-L run
+    of this script would have silently trained/scored on DINOv2 features instead."""
+    from roadseg import encoder_select
+    assert w2.ae is encoder_select.active_encoder

@@ -153,6 +153,13 @@ as in D038's `scripts/make_w3_gridd4_mixh0_config.py` (Rocio's branch); evaluate
 - **How to judge.** Train-only head: bar 0.4778 (K0 dev A), plus (a), (c).
 - **Cost.** 3 seeds x about 20 min on cached features (H0R estimate, UNVERIFIED). Risk: loses the tile-level road
   prior, more false road on the 224 correctly-empty tiles.
+- **Implemented 2026-11-25 (Rocio):** `H0HeadStd` (`roadseg/encoders/dinov2.py`), InstanceNorm2d
+  (affine=False) ahead of `H0Head`'s own first conv; `"std"` variant wired into `scripts/train_h0_w2.py`
+  (`VARIANTS`, `fit_kwargs`). Also fixed a pre-existing encoder-redirect gap in that script (it imported
+  `roadseg.active_encoder` directly, bypassing T8's `ROADSEG_ENCODER_MODULE`) -- same bug class as
+  D046/D048/D050/D052, caught before running this on DINOv3-L specifically. `scripts/qsub/w2_h0.qsub`
+  now forwards `ROADSEG_ENCODER_MODULE` and tags its output dir per encoder. Not yet run (job pending);
+  results to be logged here and in `DECISIONS.md` once measured.
 
 ### H5. Recall-weighted loss, only inside a combined arm (rank 5)
 

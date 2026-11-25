@@ -50,6 +50,19 @@ class H0HeadBig(nn.Sequential):
                          nn.Conv2d(256, 1, 1))
 
 
+class H0HeadStd(nn.Sequential):
+    """W2 "per-tile feature standardisation" variant (H4, docs/H0_ENCODER_TASKS.md): InstanceNorm2d
+    (affine=False) over the token grid before the first conv, removing each tile's own per-channel
+    mean/scale offset -- the IBN-Net-style fix for tile-level appearance shift. Otherwise identical to
+    H0Head. Experiment-only (scripts/train_h0_w2.py); H0Head itself stays the production head."""
+
+    def __init__(self, c):
+        super().__init__(nn.InstanceNorm2d(c, affine=False),
+                         nn.Conv2d(c, 128, 3, padding=1), nn.GroupNorm(8, 128), nn.GELU(),
+                         nn.Conv2d(128, 128, 3, padding=1), nn.GroupNorm(8, 128), nn.GELU(),
+                         nn.Conv2d(128, 1, 1))
+
+
 def h0_logits(head, f, out_hw):
     return F.interpolate(head(f), size=tuple(out_hw), mode="bilinear", align_corners=False)
 
