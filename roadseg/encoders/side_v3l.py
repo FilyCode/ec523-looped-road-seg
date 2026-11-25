@@ -8,13 +8,11 @@ those hardcode patch=14 (`g = img_size // 14`) and the DINOv2 `PREPROCESS` strin
 metadata regardless of what's passed in -- both wrong for a patch-16 model at 1024px. Uses
 `roadseg.encoders.common` (patch size read from the model/caller) instead, and its own PREPROCESS tag.
 """
-from pathlib import Path
-
 from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 from torch import nn
 
-from roadseg import cache, data
+from roadseg import cache, data, paths
 from roadseg.encoders import common, dinov2
 
 NAME = "dinov3_l16_1024"
@@ -25,9 +23,11 @@ CHANNELS = 1024
 GRID = 64
 PREPROCESS = "resize1024_bilinear_aa_imagenet_bf16_fp16_patch16"
 
-# Personal weights root (scripts/fetch_encoder.py's own intent: side-track experiment, not the
-# shared $TEAM/weights/ every running job depends on).
-WEIGHTS_DIR = Path("/projectnb/ec523kb/students/rrquiroz/weights") / NAME
+# Team-readable weights root (Philipp, 24 Nov: nobody else could read, train, evaluate or package a
+# DINOv3-L model while this pointed at a personal directory). Same convention as active_encoder.py's
+# own WEIGHTS_DIR. The DINOv3 licence permits this redistribution with the licence file alongside the
+# weights (staff answer, DECISIONS.md, commit b926544).
+WEIGHTS_DIR = paths.TEAM / "weights" / NAME
 ENCODER_FILE = WEIGHTS_DIR / "encoder.safetensors"
 BASELINE_FILE = WEIGHTS_DIR / "baseline_h0_v1.safetensors"
 

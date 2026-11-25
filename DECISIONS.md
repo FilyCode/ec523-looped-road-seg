@@ -1902,3 +1902,46 @@ recipe (owner's call).
 **Not run here (Philipp's own "if you have GPU time" aside, request 2):** whether this combination stacks
 further on top of val_like H0 -- lower priority given val_like's consistent failure to help on DINOv3-L so
 far, but worth checking once/if the team settles on this as the leading clean cell.
+
+## D055 — corrections to D046/D047/D049-D051, per the team's 23 Nov review (2026-11-24)
+
+Philipp's review (`team_shared/messages/2026-11-23_philipp_to_rocio.md`, Part C) found six issues in
+entries above. Per their own convention ("we won't edit your entries"), this is a new entry, not an edit
+to D046/D047/D049/D050/D051 themselves. Independently re-verified the two checkable-from-raw-data claims
+before writing this up (not taken on faith): the control number (below) and the DINOv2 three-way control's
+existence/mean, both confirmed exact from `eval_dev/report.json` directly.
+
+1. **Control number was wrong.** D046/D047 (and `docs/TEAM_TODO.md`, `experiments/D046,D047,D049`) quote
+   52.447 for the plain DINOv2 recipe. The three real runs (`v2s_w4_rgb_enrich_color_e60s33_s1{1,2,3}`)
+   give 52.246 / 52.327 / 52.380, mean **52.317** (re-derived independently here, matches exactly).
+   Consequences for anyone reading those entries: D047's "4.5x" framing becomes about 2.4x; the DINOv3-L
+   encoder gain (D046 vs this corrected control) becomes **+0.961**, not +0.832.
+2. **D051's "the DINOv2 three-way control was never run" is wrong.** `v2s_w6b_vl_prog16_hole2_s1{1,2,3}`
+   exists (DINOv2 + val_like + prog16 + hole loss + grad-norm logging): re-derived mean **53.766**
+   (53.889/53.582/53.826, matches exactly) against D049's 53.809 (val_like alone, no prog16) -- val_like
+   and prog16 do not stack on DINOv2 either. **The stacking failure is therefore not DINOv3-L-specific**,
+   a materially different reading than D050/D051 implied on their own.
+3. **Wrong noise yardstick in D051.** D051 compared the mean difference (+0.022) against one arm's own
+   max-min spread (0.976) -- not the right comparison. The correct yardstick is the standard error of the
+   difference: D051-D047 is 0.022 +/- 0.324 (Welch SE); D050-D049 is -0.050 +/- 0.143. **Neither is
+   resolvable at this sample size** -- D051's "may mildly hurt" framing is not supported by this SE.
+4. **Loop gain (G=A4-A1) confounds H0 quality with the loop's own behaviour.** The team's domain reviewer
+   found corr(A0, G) = -0.79 over 8 arms -- G mostly reads out which H0 a run started from, not something
+   independent of it. D039's own "lower on 3/3 seeds" comparison was designed for comparing arms that
+   share one H0; applying it across a val_like-vs-Train-only H0 change (D050/D051's "G lower on 3/3"
+   framing) is expected mechanically from the H0 difference alone and is **not, by itself, evidence
+   against val_like** the way D050/D051 presented it.
+5. **"Rising K8" / "later peak" wording (D047/D048) is overstated.** The team's domain reviewer finds
+   prog16's K-curve-flattening effect replicates across all four bases measured so far, not something
+   specific to the framing used in those entries -- a wording correction, not a numeric one.
+6. **KL-148 is resolved, not an open regression.** Philipp's side identified the cause as CPU-type
+   dependence (enriched-RGB floats differing by CPU kernel), not a code regression: the pinned signature
+   matches at all 8 commits on a Broadwell host (jobs 8898410, 8898802) and fails on Ivy Bridge (job
+   8898677) and AVX-512 hosts. A test fix and the `docs/KNOWN_LIMITATIONS.md` row update are in progress
+   on their side -- not re-verified independently here (would need access to specific CPU architectures
+   this session doesn't have), reported as received.
+
+**No action taken on D046-D051's own text** (their numbers stay as originally written, per the
+no-edit convention) -- anyone citing them should read this entry alongside the originals, especially for
+point 1 (the corrected control number) and point 2 (the three-way-control existence, which changes D051's
+own "open gap" framing from "never measured" to "measured, same null result on both encoders").
