@@ -16,10 +16,23 @@ EXTRA_CANDIDATES) of the same (epochs, stop_epoch), first trained no later than 
 arm, whose recipe config differs in the fewest keys (ties: the later candidate; no same-schedule candidate:
 any schedule). "change vs control" = the differing config keys (run.json config, flattened; NON_RECIPE keys
 ignored). Theme = NAME_THEMES, else the first THEMES entry whose pattern matches a changed key. Verdict:
-adopted (milestone), control (reference or placebo), pending (no dev report), change adopted (every changed
-key/value is one a scored milestone introduced and no later milestone overwrote), else not adopted. Decision
-ref = the DECISIONS.md sections whose text names the arm (stem without "v2s_", word-bounded): first match
-with its title line, later matches by number.
+adopted (milestone), control (reference or placebo), pending (no dev report), removal adopted (every changed
+key turns a component off, set -> None/False/0/absent, and the latest scored milestone that started after
+the arm has it absent/off: scored_removal), change adopted (every changed key/value is one a scored
+milestone introduced and no later milestone overwrote; removals that a milestone made count), else not
+adopted.
+Reference recipe (adopted_then): the scored milestone, other than the arm, current at the arm's first start
+(latest first start not after it), the latest one with the arm's (epochs, stop_epoch) if there is one,
+else the current one (the column says which; a row older than every milestone uses the earliest).
+"Δ vs adopted recipe then" = Δ vs the reference, same rule.
+Both Δ columns are computed on the seeds the arm and the comparison have in common (mean of the per-seed
+differences; the "Δ basis" columns print shared/arm seeds). With no shared seed the Δ is the difference of
+the two means over different seeds and the basis column says "UNPAIRED" (seed sd is ~0.25-0.3 score points,
+so an unpaired Δ is not comparable to a paired one).
+Steps = last step of loss_log.json (mean over seeds), else (stop_epoch or epochs) x copies.n;
+"steps confound" lists the references (control, adopted recipe then) that the arm trains more than STEP_TOL
+times as many steps as. Decision ref = the DECISIONS.md sections whose text names the arm (stem without
+"v2s_", word-bounded): first match with its title line, later matches by number.
 
 A_K = ordinary[K].overall.quality x 100 (staff quality, dev). G = A4 - A1. Score = report "score".
 CHAPTERS / RECIPES / FINAL_CANDIDATES below map arms to figure chapters; edit them, not the plotting code.
@@ -53,6 +66,7 @@ RUNS = Path("/projectnb/ec523kb/students/phitro/team_shared/runs")
 RUN_RE = re.compile(r"^(?P<arm>(?:v2s_|refiner_v1|tblst800_)[A-Za-z0-9_]*?)_s(?P<seed>\d+)$")
 NON_RECIPE = frozenset({"name", "seed", "val_every", "log_gnorm", "overfit", "max_steps"})
 KS = (0, 1, 2, 4, 8)
+STEP_TOL = 1.02  # loss_log is every 50 steps: ratios within 2 % are the same budget
 CHRONO_SLACK_S = 86400  # a control may start up to one day after the arm's last seed (same submission wave)
 
 # ---- arm -> role / chapter config (the only place to move arms) -------------------------------------
@@ -69,14 +83,18 @@ MILESTONES = (
     ("v2s_w4_rgb_enrich_color_e60s33_val_like", "v1 + val_like H0"),
     ("v2s_w4_rgb_enrich_color_e60s33_v3l", "v1 + DINOv3-L"),
     ("v2s_w5g_prog16_v3l", "v2 + DINOv3-L"),
-    ("v2s_w4_rgb_enrich_color_e60s33_val_like_v3l", "v1 + val_like + DINOv3-L"),
-    ("v2s_w6b_vl_prog16_hole2", "v2 + val_like + hole2"),
 )
+# Not milestones (2026-11-23): v1 + val_like + DINOv3-L failed its switch rule (D050), and
+# v2 + val_like + hole2 was never adopted; both stay FINAL_CANDIDATES, shown as tested arms.
+# Cells that are queued/training and have no run folder yet: shown as pending rows (name, what it tests).
+PLANNED_ARMS = (("v2s_w6b_vl_prog16", "hole-loss ablation: DINOv2 + val_like + prog16, no hole loss"),)
 REF_ARMS = ("v2s_base", "v2s_w4s_ref", "v2s_w5e_ref", "v2s_w5s_ref")
 # Also control candidates, but keep their own verdict: kitchen = base of the k_* ablations (screen.py _K);
 # x2_dup / x2r_dup = the two-copies controls (screen.py X2_ARMS / x2r comment).
 EXTRA_CANDIDATES = ("v2s_kitchen", "v2s_x2_dup", "v2s_x2r_dup")
-# Recipe at each stage for the (b) panels; "final" = best mean score among FINAL_CANDIDATES with reports.
+# Recipe at each stage for the (b) panels; HIGHEST = best mean score among FINAL_CANDIDATES with >= 2 seeds
+# (a ranking by mean, not a decision: gaps between candidates are inside one seed sd).
+HIGHEST = "highest dev mean"
 RECIPES = {
     "refiner_v1": "refiner_v1",
     "midway": "v2s_strip",
@@ -86,6 +104,7 @@ RECIPES = {
 }
 FINAL_CANDIDATES = (
     "v2s_w5g_prog16_v3l",
+    "v2s_w5g_prog16_val_like_v3l",
     "v2s_w4_rgb_enrich_color_e60s33_val_like_v3l",
     "v2s_w6b_vl_prog16_hole2",
 )
@@ -134,11 +153,11 @@ CHAPTERS = (
         "tests": r"^(v2s_|refiner_v1_|tblst800_).*$",
         "delta_vs": None,
         "second": "G",
-        "compare": ("v1", "v2", "final"),
+        "compare": ("v1", "v2", HIGHEST),
         "longk": False,
     },
 )
-SUMMARY_RECIPES = ("midway", "v1", "v2", "final")
+SUMMARY_RECIPES = ("midway", "v1", "v2", HIGHEST)
 # Architecture search (Ch1 panel c and its md section): ch1 rows whose changed keys match ARCH_KEYS; a
 # "variant" change counts only to a value outside ARCH_PLAIN_VARIANTS (looped/v2 are the plain builders).
 ARCH_KEYS = r"^(model\.|v2\.(local|ffn|smooth|smooth_k|axial|gate|readout|state|ytok|cap|damp)$|variant$)"
@@ -177,6 +196,7 @@ STAGES = (
     (r"^v2s_w5g_", "wave 5 final schedule"),
     (r"^v2s_w6b_", "wave 6b"),
     (r"^v2s_w6_", "wave 6"),
+    (r"^v2s_w7_", "wave 7"),
     (r"^tblst800_", "core dropout (Tony)"),
     (r"^v2s_", "wave 2"),
 )
@@ -190,6 +210,7 @@ class Run:
     gpu_hours: float | None
     peak_gib: float | None = None
     t_start: float | None = None  # earliest run.json segments[].t_start
+    steps: int | None = None  # last step in loss_log.json
     report: dict | None = None
     report_src: str | None = None
     longk: dict = field(default_factory=dict)  # K -> A (fraction)
@@ -249,6 +270,9 @@ def load_runs(runs_dir):
             rj.get("peak_cuda_gib"),
             min(starts) if starts else None,
         )
+        state, ll = read(d / "loss_log.json")
+        if state == "ok" and isinstance(ll, list) and ll and isinstance(ll[-1], dict):
+            run.steps = ll[-1].get("step")
         state, rep = read(d / "eval_dev" / "report.json")
         if state == "ok" and isinstance(rep.get("score"), (int, float)):
             run.report, run.report_src, run.longk = rep, str(d / "eval_dev" / "report.json"), _longk(d)
@@ -340,6 +364,16 @@ class Arm:
         ts = [r.t_start for r in self.runs.values() if r.t_start is not None]
         return (min(ts), max(ts)) if ts else (None, None)
 
+    def steps(self):
+        """Optimizer steps: seed mean of the last loss_log step, else (stop_epoch or epochs) x copies.n."""
+        logged = [r.steps for r in self.runs.values() if isinstance(r.steps, (int, float))]
+        if len(logged) == len(self.runs):
+            return _mean(logged)
+        ep, stop = self.schedule()
+        copies = self.config.get("copies")
+        n = copies.get("n", 1) if isinstance(copies, dict) else 1
+        return (stop or ep or 0) * n or None
+
     def peak_gib(self):
         return _mean([r.peak_gib for r in self.runs.values() if isinstance(r.peak_gib, (int, float))])
 
@@ -370,12 +404,72 @@ def choose_control(arm, arms, candidates, same_schedule=True, chronological=True
     return best
 
 
+def adopted_then(arm, arms, ms):
+    """(reference milestone, same_schedule) for `arm`: among scored milestones other than arm that started
+    no later than the arm's first start (all of them if either time is unknown, the earliest if none),
+    the latest with the arm's schedule, else the latest. (None, False) if no scored milestone."""
+    cands = [m for m in ms if m != arm.name and arms[m].scores()]
+    t0 = arm.started()[0]
+    stamped = [m for m in cands if arms[m].started()[0] is not None]
+    if not cands:
+        return None, False
+    if t0 is None or len(stamped) < len(cands):
+        before = cands
+    else:
+        stamped.sort(key=lambda m: arms[m].started()[0])
+        before = [m for m in stamped if arms[m].started()[0] <= t0] or stamped[:1]
+    same = [m for m in before if arms[m].schedule() == arm.schedule()]
+    return (same or before)[-1], bool(same)
+
+
+def is_off(v):
+    return v is None or v is False or v == 0
+
+
+def scored_removal(diff, arm, arms, ms):
+    """True if diff is non-empty, every key goes from set to off (None/False/0/absent) and the latest scored
+    milestone that started after the arm's last seed has every key off or absent."""
+    if not diff or any(is_off(c) or not is_off(a) for c, a in diff.values()):
+        return False
+    last = arm.started()[1]
+    later = [
+        m
+        for m in ms
+        if arms[m].scores() and None not in (arms[m].started()[0], last) and arms[m].started()[0] > last
+    ]
+    if not later:
+        return False
+    final = recipe(arms[max(later, key=lambda m: arms[m].started()[0])].config)
+    return all(is_off(final.get(k)) for k in diff)
+
+
+PAIRED, UNPAIRED, NONE = "paired", "unpaired", "none"
+
+
+@dataclass(frozen=True)
+class Delta:
+    """value: mean difference; paired: {seed: difference} over shared seeds; basis: PAIRED (value = mean of
+    paired), UNPAIRED (no shared seed: difference of means over different seeds), NONE (a side is empty)."""
+
+    value: float | None
+    paired: dict
+    basis: str
+
+
 def delta(arm_scores, ctrl_scores):
-    """(mean(arm) - mean(control), {seed: paired difference}) or (None, {}) if either side is empty."""
     if not arm_scores or not ctrl_scores:
-        return None, {}
+        return Delta(None, {}, NONE)
     paired = {s: arm_scores[s] - ctrl_scores[s] for s in arm_scores if s in ctrl_scores}
-    return _mean(list(arm_scores.values())) - _mean(list(ctrl_scores.values())), paired
+    if paired:
+        return Delta(_mean(list(paired.values())), paired, PAIRED)
+    return Delta(_mean(list(arm_scores.values())) - _mean(list(ctrl_scores.values())), {}, UNPAIRED)
+
+
+def basis_text(d, n_arm):
+    """Cell text of a Delta: shared/arm seeds, or UNPAIRED."""
+    if d.basis == PAIRED:
+        return f"{len(d.paired)}/{n_arm} seeds shared"
+    return "UNPAIRED (no shared seed)" if d.basis == UNPAIRED else ""
 
 
 def theme_of(diff, name=""):
@@ -415,6 +509,42 @@ def chapter_of(name):
     return next((c["key"] for c in CHAPTERS if re.search(c["tests"], name)), "")
 
 
+def planned_row(name, note, sections):
+    """Pending row of a PLANNED_ARMS cell that has no run folder yet (nothing measured, so no numbers)."""
+    none_cols = ("mean", "sd", "delta", "delta_ref", "steps", "A1", "A4", "A8", "G", "K8-K4")
+    none_cols += ("gpu_h", "peak_gib")
+    return {
+        **dict.fromkeys(none_cols),
+        "group": "D. pending (no dev report)",
+        "stage": stage_of(name),
+        "theme": "planned",
+        "chapter": chapter_of(name),
+        "arm": name,
+        "control": "",
+        "change": note,
+        "encoder": "",
+        "epochs": "",
+        "stop": None,
+        "n": 0,
+        "seeds": [],
+        "per_seed": {},
+        "paired": {},
+        "paired_ref": {},
+        "delta_basis": "",
+        "delta_ref_basis": "",
+        "ref": "",
+        "ref_same_schedule": False,
+        "confound": "",
+        "G_seed": {},
+        "K8-K4_seed": {},
+        "verdict": "pending",
+        "decision": decision_ref(name, sections),
+        "milestone_index": None,
+        "diff": {},
+        "sources": [],
+    }
+
+
 def build_rows(runs_dir, decisions_text):
     """(rows, arms, skipped): one row dict per arm; group A = milestones in order, then B, C, D."""
     raw, skipped = load_runs(runs_dir)
@@ -437,6 +567,7 @@ def build_rows(runs_dir, decisions_text):
     rows = []
     for name, arm in arms.items():
         is_ms = name in ms
+        ref, ref_same = adopted_then(arm, arms, ms)
         c = (
             ctrl.get(name)
             if is_ms
@@ -447,7 +578,13 @@ def build_rows(runs_dir, decisions_text):
         )
         diff = config_diff(arms[c].config, arm.config) if c else {}
         scores = arm.scores()
-        d, paired = delta(scores, arms[c].scores() if c else {})
+        d = delta(scores, arms[c].scores() if c else {})
+        dref = delta(scores, arms[ref].scores() if ref else {})
+        confound = [
+            f"{lab} {arm.steps() / arms[x].steps():.1f}x steps"
+            for lab, x in (("vs control", c), ("vs adopted then", ref))
+            if x and arm.steps() and arms[x].steps() and arm.steps() > STEP_TOL * arms[x].steps()
+        ]
         g, k84 = arm.a_diff(4, 1), arm.a_diff(8, 4)
         placebo = "placebo" in name
         if is_ms:
@@ -456,6 +593,8 @@ def build_rows(runs_dir, decisions_text):
             verdict, group = "pending", "D. pending (no dev report)"
         elif name in REF_ARMS or placebo:
             verdict, group = "control", "C. references and placebos"
+        elif scored_removal(diff, arm, arms, ms):
+            verdict, group = "removal adopted", "B. tried, change later adopted"
         elif diff and all(live.get(k) == repr(v) for k, (_, v) in diff.items()):
             verdict, group = "change adopted", "B. tried, change later adopted"
         else:
@@ -477,8 +616,16 @@ def build_rows(runs_dir, decisions_text):
                 "per_seed": scores,
                 "mean": _mean(list(scores.values())),
                 "sd": _sd(list(scores.values())),
-                "delta": d,
-                "paired": paired,
+                "delta": d.value,
+                "paired": d.paired,
+                "delta_basis": basis_text(d, len(scores)),
+                "ref": ref or "",
+                "ref_same_schedule": ref_same,
+                "delta_ref": dref.value,
+                "paired_ref": dref.paired,
+                "delta_ref_basis": basis_text(dref, len(scores)),
+                "steps": arm.steps(),
+                "confound": "; ".join(confound),
                 "A1": _mean(list(arm.a(1).values())),
                 "A4": _mean(list(arm.a(4).values())),
                 "A8": _mean(list(arm.a(8).values())),
@@ -495,6 +642,7 @@ def build_rows(runs_dir, decisions_text):
                 "sources": sorted(r.report_src for r in arm.runs.values() if r.report_src),
             }
         )
+    rows += [planned_row(n, note, sections) for n, note in PLANNED_ARMS if n not in arms]
     rows.sort(
         key=lambda r: (
             r["group"],
@@ -518,7 +666,8 @@ def is_arch(r, chapter="ch1"):
 
 
 def final_recipe(rows):
-    """Best mean score among FINAL_CANDIDATES with >= 2 seeds reported (None if none)."""
+    """Arm with the highest mean score among FINAL_CANDIDATES with >= 2 seeds reported (None if none). A
+    ranking, not a decision: it does not test the gap against seed noise."""
     ok = [r for r in rows if r["arm"] in FINAL_CANDIDATES and r["n"] >= 2]
     return max(ok, key=lambda r: r["mean"])["arm"] if ok else None
 
@@ -527,7 +676,7 @@ def recipe_arms(rows):
     out = dict(RECIPES)
     fin = final_recipe(rows)
     if fin:
-        out["final"] = fin
+        out[HIGHEST] = fin
     return out
 
 
@@ -551,6 +700,12 @@ COLUMNS = (
     ("score", "score mean (sd)"),
     ("per_seed", "per seed"),
     ("delta", "Δ vs control"),
+    ("delta_basis", "Δ basis (control)"),
+    ("ref", "reference recipe (adopted then)"),
+    ("delta_ref", "Δ vs adopted recipe then"),
+    ("delta_ref_basis", "Δ basis (adopted then)"),
+    ("steps", "steps"),
+    ("confound", "copies/steps confound"),
     ("A1", "A1"),
     ("A4", "A4"),
     ("G", "G=A4−A1"),
@@ -578,6 +733,12 @@ def cells(r):
         else "pending",
         "per_seed": " ".join(f"s{s}:{f(v)}" for s, v in r["per_seed"].items()),
         "delta": f(r["delta"], sign=True),
+        "delta_basis": r["delta_basis"],
+        "ref": r["ref"] + ("" if r["ref_same_schedule"] or not r["ref"] else " (other schedule)"),
+        "delta_ref": f(r["delta_ref"], sign=True),
+        "delta_ref_basis": r["delta_ref_basis"],
+        "steps": f(r["steps"], 0),
+        "confound": r["confound"],
         "A1": f(r["A1"], 2),
         "A4": f(r["A4"], 2),
         "G": f(r["G"], 2, True),
@@ -626,6 +787,7 @@ PALETTE = (
 VERDICT_COLOUR = {
     "adopted": OI["green"],
     "change adopted": OI["green"],
+    "removal adopted": OI["blue"],
     "not adopted": OI["grey"],
     "control": OI["black"],
     "pending": OI["sky"],
@@ -658,8 +820,8 @@ def plot_tests(chapter, rows, fig_dir, written):
 
     def dvals(r):
         if ref and ref in idx:
-            d, paired = delta(r["per_seed"], idx[ref]["per_seed"])
-            return d, paired
+            d = delta(r["per_seed"], idx[ref]["per_seed"])
+            return d.value, d.paired
         return r["delta"], r["paired"]
 
     second = chapter["second"]
@@ -672,6 +834,10 @@ def plot_tests(chapter, rows, fig_dir, written):
         axes[0].scatter(list(paired.values()), [y] * len(paired), s=14, color=col, alpha=0.6)
         if d is not None:
             axes[0].scatter([d], [y], marker="D", s=36, color=col, edgecolor="black", linewidth=0.5)
+        if r["delta_ref"] is not None:
+            axes[0].scatter(
+                [r["delta_ref"]], [y], marker="s", s=44, facecolor="none", edgecolor=OI["verm"], linewidth=1.6
+            )
         sv = r["G_seed"] if second == "G" else r["K8-K4_seed"]
         axes[1].scatter(list(sv.values()), [y] * len(sv), s=14, color=col, alpha=0.6)
         if sv:
@@ -679,7 +845,9 @@ def plot_tests(chapter, rows, fig_dir, written):
                 [_mean(list(sv.values()))], [y], marker="D", s=36, color=col, edgecolor="black", linewidth=0.5
             )
     axes[0].set_yticks(
-        list(ys), [f"{r['arm'].removeprefix('v2s_')}  [{r['theme']}]" for r in sel], fontsize=9
+        list(ys),
+        [f"{r['arm'].removeprefix('v2s_')}{' *' if r['confound'] else ''}  [{r['theme']}]" for r in sel],
+        fontsize=9,
     )
     for ax in axes:
         ax.axvline(0, color=OI["black"], linewidth=0.8)
@@ -687,8 +855,14 @@ def plot_tests(chapter, rows, fig_dir, written):
     axes[1].set_xlabel("G = A4 − A1 (×100)" if second == "G" else "A8 − A4 (×100)")
     handles = [
         plt.Line2D([], [], marker="D", ls="", color=VERDICT_COLOUR[v], label=v)
-        for v in ("adopted", "not adopted", "control")
+        for v in ("adopted", "removal adopted", "not adopted", "control")
     ]
+    handles.append(
+        plt.Line2D(
+            [], [], marker="s", ls="", mfc="none", mec=OI["verm"], mew=1.6, label="Δ vs adopted recipe then"
+        )
+    )
+    handles.append(plt.Line2D([], [], ls="", label="* more steps than a reference"))
     axes[1].legend(handles=handles, loc="lower right", fontsize=9, frameon=False)
     stem = f"{chapter['key']}_a_tests"
     save(fig, fig_dir, stem, written)
@@ -934,7 +1108,15 @@ def render(rows, skipped, runs_dir, figs, sha):
         "`docs/figures/report/overview.csv`.",
         "",
         "Columns: score = staff dev score (report `score`); A_K = ordinary[K] quality ×100; G = A4 − A1; "
-        "Δ vs control = mean(arm) − mean(control) over the seeds each has; change vs control = differing "
+        "Δ vs control = mean over the seeds arm and control share of (arm − control); the Δ basis column "
+        "gives shared/arm seeds and says UNPAIRED where there is no shared seed (then the difference of "
+        "means "
+        "over different seeds; seed sd is ~0.25–0.3, so do not compare it to a paired Δ); "
+        "Δ vs adopted recipe then = the same rule against the adopted milestone current at the arm's first "
+        "start "
+        "(same schedule if one exists; column reference recipe); steps = last logged optimizer step (seed "
+        "mean), copies/steps confound = more steps than the control or that reference; change vs control = "
+        "differing "
         "run.json config keys (control → arm). Control, theme and verdict rules: module docstring.",
         "",
     ]
@@ -992,7 +1174,11 @@ def make_figures(rows, arms, runs_dir, fig_dir):
                 (
                     stem,
                     f"left: Δ dev score vs {ref}, small dots = per-seed paired differences, diamond "
-                    f"= mean difference; right: {'G = A4 − A1' if ch['second'] == 'G' else 'A8 − A4'} per "
+                    f"= mean difference (Δ vs control), open red square = mean difference vs the adopted "
+                    f"recipe current at the arm's run date (table columns `reference recipe`, `Δ vs adopted "
+                    f"recipe then`; both are shown, neither replaces the other), * on the label = the arm "
+                    f"trains more steps than a reference (table column `copies/steps confound`); right: "
+                    f"{'G = A4 − A1' if ch['second'] == 'G' else 'A8 − A4'} per "
                     f"seed (×100) with mean; colour = verdict column. {len(sel)} arms (chapter regex "
                     f"`{ch['tests']}`), seeds per arm in the table.",
                 )

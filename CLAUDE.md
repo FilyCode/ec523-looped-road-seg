@@ -29,8 +29,10 @@ Personal tooling of individual members lives outside the repo.
 - Data: only the staff-supplied package and its split manifests. Never look for, download
   or reconstruct evaluation labels (the data derives from a public dataset — do not fetch it).
   Crops stay in their tile's split. Seed 523 is the staff stress seed; never train with it.
-- Val is split by tile into dev (tuning) and holdout. The holdout is opened only for
-  midway/final numbers, with `--allow-holdout`; never tune on it (DECISIONS D003).
+- Val is split by tile into dev (tuning) and holdout (DECISIONS D003). The holdout is no longer
+  untouched: all labelled data may be used (D030), it sits inside the 5-fold CV (KL-122), and 86 holdout
+  tiles train the val_like H0 (D042). Open it for midway/final numbers only with `--allow-holdout`
+  (name-only guard, KL-043), and make no untouched-holdout claim in the report.
 
 ## AI use (course policy, handout §11)
 
