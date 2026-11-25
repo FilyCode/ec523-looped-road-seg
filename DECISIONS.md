@@ -1945,3 +1945,46 @@ existence/mean, both confirmed exact from `eval_dev/report.json` directly.
 no-edit convention) -- anyone citing them should read this entry alongside the originals, especially for
 point 1 (the corrected control number) and point 2 (the three-way-control existence, which changes D051's
 own "open gap" framing from "never measured" to "measured, same null result on both encoders").
+
+## D054 — DINOv3-L/16: interior-hole loss alone is a wash, reversing the DINOv2-derived intuition (2026-11-25)
+
+Owner decision (24 Nov, `team_shared/messages/2026-11-23_philipp_to_rocio.md`): D053 changed two things
+against D047 at once (LR 5e-4 and the interior-hole loss) and can't say which one helped; the final CV
+recipe is chosen from three DINOv3-L cells against D047 (53.939): prog16 alone, +hole (this entry), +hole
++lr5e4 (D053, 54.170). This entry isolates the hole loss.
+
+Prediction registered first (`experiments/D054_v3l_hole2.md`): score 54.05, range [53.9, 54.3], reasoning
+that the hole loss (DINOv2-alone delta +0.402) is the larger of the two DINOv2-measured levers (LR
+5e-4 alone: +0.097), so it should account for most of D053's combined +0.231.
+
+**Measured 2026-11-24/25 (jobs 8928612-614 train, 8935774-776 eval;
+`$TEAM/runs/{v2s_w6_hole2_v3l_s1{1,2,3},eval_w6_hole2_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5256 | 0.5382 | 0.5428 | 0.5424 | 0.5413 | 53.768 |
+| 12 | 0.4883 | 0.5275 | 0.5391 | 0.5418 | 0.5427 | 0.5429 | 53.799 |
+| 13 | 0.4883 | 0.5268 | 0.5390 | 0.5452 | 0.5457 | 0.5459 | 53.959 |
+| **mean** | 0.4883 | 0.5266 | 0.5388 | **0.5433** | 0.5436 | 0.5434 | **53.842** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 54.05 [53.9, 54.3] | 53.842 | **No -- below the predicted range** |
+
+**Against D047:** paired by seed, **-0.171 / -0.140 / +0.020** -- negative on **2/3 seeds**, mean
+**-0.097**. The hole loss alone is a wash on DINOv3-L, not the clear positive lever it is on DINOv2
+(+0.402 alone there). Loop gain G=A4-A1 (0.0172/0.0143/0.0184, mean 0.0166) sits close to D047's own
+(0.0137/0.0202/0.0229, mean 0.0189) -- no clear pattern.
+
+**Verdict: this reverses the DINOv2-derived intuition the hand-off was built on.** Since D053 (hole+lr5e4
+together) gave +0.231 on 3/3 seeds while this entry (hole alone) is a wash, **LR 5e-4 -- not the hole
+loss -- is the lever doing the work on DINOv3-L**, the opposite ranking from DINOv2 (hole +0.402 alone vs
+LR +0.097 alone). The three-cell comparison the team asked for now reads: D047 (53.939, prog16 alone) ~
+D054 (53.842, +hole, a wash) < D053 (54.170, +hole+lr5e4, the only cell with a real 3/3-seed gain).
+
+**Practical recommendation for the final CV recipe: DINOv3-L + prog16 + LR 5e-4 + interior-hole loss**
+(D053's exact recipe) -- it remains the best measured cell, though this entry shows the hole loss is not
+independently earning its keep the way the DINOv2 evidence suggested; whether the hole loss does any
+positive work *inside* the combination (vs. LR 5e-4 alone already capturing the full gain) is not
+resolved by the three cells requested here -- would need a fourth cell (LR 5e-4 alone, no hole loss) to
+settle, not run in this entry since it was not part of the requested comparison.
