@@ -459,6 +459,9 @@ W5R_DETAIL_SMALL = {**W5R_DETAIL, "width": 8}
 # weight lam * (1 - alpha) = 0.5 under the recipe's progress term.
 W5K_PROG16 = {"m": 16, "window": 4}
 W5K_LATE_FP = {"lam": 1.0, "nmax": 11}
+# owner 2026-11-25: the best DINOv3-L recipe (w6_lr5e4_hole2, D053, 54.170) and the w9 Tversky term
+W9_BEST_V3L = {"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4, "interior_w": {"lam": 2.0, "r": 2}}
+W9_TVERSKY = {"w": 1.0, "alpha": 0.3, "beta": 0.7}
 
 
 def build_wave5e(ref):
@@ -610,6 +613,13 @@ def build_wave5e(ref):
         # alpha 0.3 FP, beta 0.7 FN) added to every step loss and to L_prog, on the w5g_prog16 base.
         "w9_tversky": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
                                           "tversky": {"w": 1.0, "alpha": 0.3, "beta": 0.7}})),
+        # owner 2026-11-25: the best DINOv3-L cell (w6_lr5e4_hole2, D053) is the CV recipe; Tversky is
+        # tested on top of it on DINOv3-L (ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l). CV arms
+        # (rounds 0..4, D040) run all 60 epochs with val_every 1; the Tversky CV arm runs only if it wins.
+        "w9_tversky_lr5e4_hole2": ("addition", final({**W9_BEST_V3L, "tversky": W9_TVERSKY})),
+        "w8_cv_prog16_lr5e4_hole2": ("diagnostic", full({**W9_BEST_V3L, "epochs": 60, "val_every": 1})),
+        "w9_cv_prog16_lr5e4_hole2_tversky": ("diagnostic", full({**W9_BEST_V3L, "tversky": W9_TVERSKY,
+                                                                  "epochs": 60, "val_every": 1})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
