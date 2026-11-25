@@ -14,10 +14,10 @@ epochs, bs 8), scored with the staff metrics (roadseg.train_h0.score, overall an
 staff counts and quality are written too, and the paired difference (1792-pooled minus 896) gets a seeded
 tile bootstrap (plain tiles: spatial correlation between neighbouring tiles is not modelled).
 
-Weights: the ViT tensors of $TEAM/weights/<active_encoder.NAME>/baseline_h0_v1.safetensors (vit.* keys, the frozen
-E saved by save_baseline); active_encoder.ENCODER_FILE is not present in that dir. The 1792 arm bicubically
-resamples the 64x64 position embedding to 128x128 (timm resample_abs_pos_embed, as timm does when it builds
-DINOv2 at a non-native size). Features stay in RAM; nothing is written to $TEAM/features.
+Weights: the ViT tensors of $TEAM/weights/<active_encoder.NAME>/baseline_h0_v1.safetensors (vit.* keys,
+the frozen E saved by save_baseline). The 1792 arm bicubically resamples the 64x64 position embedding
+to 128x128 (timm resample_abs_pos_embed, as timm does when it builds DINOv2 at a non-native size).
+Features stay in RAM; nothing is written to $TEAM/features.
 
 --encoder dinov3l (W9b): the same check on the final encoder, DINOv3-L/16 (roadseg.encoders.side_v3l), at
 1024 px (native, 64x64 grid) vs 2048 px (128x128 grid, area-pooled to 64x64; --unpooled adds the raw 128x128
@@ -303,8 +303,8 @@ def main():
     spec = ENCODERS[a.encoder]
     if a.out_dir is None:
         a.out_dir = str(paths.TEAM / "runs" / ("res_pilot" if spec.key == "dinov2" else "res_pilot_v3l"))
-    if spec.key == "dinov2" and ae.VIT_NAME != "vit_base_patch14_dinov2.lvd142m":
-        raise ValueError(f"pilot is defined for DINOv2-B/14, active encoder is {ae.VIT_NAME}")
+    if spec.key == "dinov2" and "patch14" not in ae.VIT_NAME:
+        raise ValueError(f"the dinov2 pilot assumes a patch-14 encoder, active encoder is {ae.VIT_NAME}")
     print(f"HOST_RAM_EST_GB {feature_host_gb(spec, a.n_train + a.n_dev, a.unpooled):.1f} "
           f"(high-resolution arm features + labels, encoder={spec.key})", flush=True)
     device = "cuda"
