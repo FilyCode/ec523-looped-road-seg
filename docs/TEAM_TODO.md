@@ -45,7 +45,9 @@ and its runs into its own plan section.
      value once a DINOv3-L-side recall fix is already present -- consistent, not a one-off. **Practical
      reading: the evidence favours DINOv3-L + prog16 without val_like H0 (D047, 53.939) over the three-way
      "likely final model."** Does not decide the recipe (your call); full writeup `DECISIONS.md` D051.
-     Open gap: the matching DINOv2 three-way control (val_like + prog16) has never been run.
+     **Correction (D055, 24 Nov):** the matching DINOv2 three-way control DOES exist
+     (`v2s_w6b_vl_prog16_hole2_s1{1,2,3}`, mean 53.766 vs D049's 53.809) -- val_like+prog16 fails to stack
+     on DINOv2 too, so this is not a DINOv3-L-specific effect. D051's "never run" framing was wrong.
   2. **Done 2026-11-24 (D053):** DINOv3-L + `w6_lr5e4_hole2` (LR 5e-4 + interior-hole loss, on the prog16
      base), 3 seeds. Mean score **54.170** -- beats D047 (prog16 alone, 53.939) on **3/3 seeds** (paired
      +0.094/+0.219/+0.381, mean +0.231), loop gain unchanged (0.0193 vs D047's 0.0189, not the
@@ -61,6 +63,25 @@ and its runs into its own plan section.
      subdirs only -- every `run.json`/`report.json`/`eval_k*.json` summary file left untouched).
      Freed 116.3 GB; project quota usage now 2096.21/3000 GB (~70%), down from ~96% full.
   Part B of that file has the research ideas for the encoder and first-guess head.
+- [ ] **Rocio (23-24 Nov, from Philipp): read `team_shared/messages/2026-11-23_philipp_to_rocio.md`.**
+  Final model decided: DINOv3-L + prog16, hole loss still open. Requests:
+  1. **Done (D052):** all-data DINOv3-L H0, see below.
+  2. **Done 2026-11-24:** `$TEAM/weights/dinov3_l16_1024/` now has everything (encoder + sha256 + source.json,
+     all 15 CV heads, the all-data head + baseline, both val_like fold heads, the val_like bundled
+     baseline). Also copied `dinov3_b16_1024/` (same personal-path problem, different side-arm).
+     **Still missing: the DINOv3 licence file** -- no network access from this session to fetch it;
+     `LICENSE_TODO.txt` left in the directory with both source links for whoever can.
+  3. **In progress:** `w6_hole2` on DINOv3-L, 3 seeds (jobs 8928612-614, started 21:27) -- decomposes
+     D053's combined result. Prediction registered: `experiments/D054_v3l_hole2.md`.
+  4. Disk cleanup: already done earlier (see hand-off item 4 above).
+  Part B (val_like rural-road-removal diagnostic): not done, deprioritized behind A3 -- flagged to
+  Philipp as deliberately deferred, not forgotten.
+  **24 Nov updates, also done:** item 5 (DINOv3-L dev/holdout stress1001 cache, 1112+557 tiles, new
+  `scripts/qsub/build_cache_stress_extra_splits.qsub`); item 6 (`side_v3l.WEIGHTS_DIR` ->
+  `$TEAM/weights/dinov3_l16_1024`, commit `3af9230`/`832e556` -- also fixed the same bug in
+  `scripts/w3_arms.py`, the actual cause of the `test_w3_arms.py` PermissionErrors). D055 logs six
+  correction notes from the team's 23 Nov review of D046/D047/D049-D051. Status reply sent:
+  `team_shared/messages/2026-11-24_rocio_to_philipp.md`.
 - [x] **Rocio: the H0 first-guess head for DINOv3-L (D052, 2026-11-23).** KL-135's all-data H0 head
   (D045) existed only for DINOv2. Rebuilt the full `cv5_v1` CV scheme (15 heads + the all-data head,
   jobs 8900374/8901763) on DINOv3-L -- same design as D033/D045, no new code except one real fix
