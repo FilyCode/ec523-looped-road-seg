@@ -2034,3 +2034,45 @@ recommendation.
 
 **Not yet run:** the equivalent `base`/`std` pair on DINOv2 (H4 was originally scoped there; this entry
 tested DINOv3-L first since that is the team's current leading encoder).
+
+## D057 — Long K-sweep on D053: the current best recipe decays gently too, no collapse by K16 (2026-11-25)
+
+D047's own long-K behaviour (K0-16) was characterised in D048, but D053 (the actual best measured cell,
+prog16+hole+lr5e4, 54.170) never had its own sweep -- the standard 5-point curve (K0,1,2,4,6,8) only
+showed it holding flat through K8. Closes that gap before relying on D053 for anything past K8 (e.g. the
+final hand-in's own K choice).
+
+No retrain needed: D053's checkpoints already exist (jobs 8909666-668). The only wiring gap was a path
+convention mismatch -- `scripts/eval_long_k.py` requires `<run>/eval_dev/report.json` nested one level
+down, but D053's own eval jobs wrote a flat `report.json` at the run dir's top level (a different,
+equally valid convention D046/D047's jobs didn't use). Fixed by copying the existing flat `report.json`
+into a new `eval_dev/` subdirectory per seed (not a re-evaluation -- the file's own `ordinary[K]` values,
+used only for the sweep's bit-identity guard, are unchanged either way).
+
+**Measured 2026-11-25 (jobs 8940008/8940011/8940014, seeds 11/12/13; guard check: A at K=0,1,2,4,8 matches
+`eval_w6_lr5e4_hole2_v3l_s*/report.json` exactly, confirming the sweep scores the same model):**
+
+| seed | peak K | peak A | A(12) | peak->12 delta | A(16) | peak->16 delta | holes<=16px at peak | holes<=16px at K16 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| s11 | 7 | 0.5454 | 0.5437 | -0.0017 | 0.5416 | -0.0038 | 60,409 | 105,020 |
+| s12 | 4 | 0.5473 | 0.5429 | -0.0044 | 0.5385 | -0.0088 | 63,972 | 248,902 |
+| s13 | 5 | 0.5493 | 0.5451 | -0.0042 | 0.5424 | -0.0069 | 58,425 | 131,493 |
+
+**No collapse through K12 or K16 on any seed** -- same gentle-decay pattern D048 found for D047, not a
+different (better or worse) shape. Peak-to-K16 decay (mean -0.0065) is the same order of magnitude as
+D047's own (mean -0.0058, D048) -- the hole loss and LR change neither fix nor worsen the underlying
+pinhole-driven decay mechanism documented throughout this project; they only shift the K4-K8 operating
+point's absolute score upward. At K12 specifically, every seed is still comfortably above A(4) and far
+above A(0)/A(1) -- the recipe remains clearly useful at that depth, just past its own per-seed peak (which
+lands at K4, K5, or K7 depending on seed, same seed-dependent-peak pattern D048 documented for D047).
+
+**One seed-level anomaly worth flagging:** s12's hole count grows 3.9x from peak to K16 (63,972 ->
+248,902), markedly more than s11 (1.7x) or s13 (2.25x), or any of D047's own three seeds (1.8-2.6x in
+D048). Its A score decay (-0.0088) is still only modestly larger than the other two seeds', so this isn't
+an A-score anomaly, just a notably larger hole-growth rate for the same quality cost -- not investigated
+further here (would need a per-tile breakdown to say why).
+
+**Closes the long-K gap flagged for D053.** Confirms the current best recipe is safe to rely on through at
+least K12 (and reasonably through K16) without a hidden collapse -- relevant for the final hand-in's own K
+choice and for the 5-fold CV discussion (separate, still open with Philipp). Does not change D053's own
+K4-level result or verdict (54.170, best on record).

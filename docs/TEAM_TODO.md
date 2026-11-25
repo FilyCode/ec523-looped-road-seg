@@ -68,6 +68,12 @@ and its runs into its own plan section.
     ~ D054 (53.842) < D053 (54.170). **Practical recommendation unchanged** (D053's full recipe is still
     the best measured cell) but the *reason* it works is now in question -- an LR-5e-4-alone cell would
     resolve it (not run, not part of the requested comparison). Full writeup `DECISIONS.md` D054.
+    Flagged separately to Philipp: the PR #45 CV arms (`w8_cv_prog16[_hole2]`) don't include `lr: 5e-4`,
+    so the CV as currently set up won't pick a stop epoch for D053's actual best cell -- awaiting his call.
+  - A3b. **Done 2026-11-25 (D057):** long K-sweep (K0-16) on D053's own checkpoints (no retrain, jobs
+    8940008/011/014) -- same gentle-decay pattern D048 found for D047, no collapse through K12 or K16 on
+    any seed (peak-to-K16 delta mean -0.0065 vs D047's -0.0058). Closes the "does the actual best recipe
+    hold up past K8" gap. Full writeup `DECISIONS.md` D057.
   - A4. Disk cleanup: already done earlier (see the 21 Nov hand-off item 4 below).
   - B (val_like rural-road-removal diagnostic): not done, deprioritized behind A3 -- flagged to Philipp
     as deliberately deferred, not forgotten.
