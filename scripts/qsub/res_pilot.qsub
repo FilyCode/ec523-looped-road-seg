@@ -1,0 +1,26 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_res_pilot
+#$ -l h_rt=06:00:00
+#$ -pe omp 3
+#$ -l mem_per_core=8G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+# W9 resolution pilot: DINOv2-B/14 at 896 vs 1792 (pooled to 64x64), H0 on 600 Train / 300 dev tiles.
+# Artifact: $TEAM/runs/res_pilot/{result.json,per_tile.json,run.json}; log line RES_PILOT_DONE.
+# W9b, DINOv3-L/16 at 1024 vs 2048: pass `--encoder dinov3l [--unpooled] --out-dir $TEAM/runs/res_pilot_v3l`.
+# With --unpooled the 2048 arm holds ~39 GB of features + labels in host RAM (log line HOST_RAM_EST_GB):
+# override the slots on the qsub line, e.g. `qsub -N rs_res_pilot_v3l -pe omp 8 ...` (8 x 8G = 64 GB).
+set -euo pipefail
+cd /projectnb/ec523kb/students/phitro/worktrees/w9-res-pilot
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+git log -1 --format='GIT %h %s'
+set +e
+$PY scripts/res_pilot.py "$@"
+rc=$?
+echo EXIT=$rc
+exit $rc
