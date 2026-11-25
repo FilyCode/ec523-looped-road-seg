@@ -18,9 +18,13 @@ import json
 from pathlib import Path
 
 from roadseg import active_encoder as ae
+from roadseg import paths
 
-DINOV3_B16_DIR = Path("/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024")
-DINOV3_L16_DIR = Path("/projectnb/ec523kb/students/rrquiroz/weights/dinov3_l16_1024")
+# Team-readable (24 Nov: these used to point at a personal directory, so any other account hit
+# PermissionError on plain import-triggered access -- same fix as roadseg/encoders/side_v3l.py's
+# WEIGHTS_DIR, same day).
+DINOV3_B16_DIR = paths.TEAM / "weights" / "dinov3_b16_1024"
+DINOV3_L16_DIR = paths.TEAM / "weights" / "dinov3_l16_1024"
 
 
 class Arm:

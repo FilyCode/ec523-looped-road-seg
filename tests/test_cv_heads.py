@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import pytest
 import torch
+from safetensors import safe_open
 
 from roadseg import active_encoder as ae
 from roadseg import data, paths, runlog, train
@@ -321,6 +322,9 @@ def test_all_data_mode_trains_one_head_on_every_tile_no_exclusion(h0, cv_file, m
         def cpu(self):
             return self
 
+        def state_dict(self):
+            return {}
+
     fits = []
     monkeypatch.setattr(th, "fit", lambda f, lab, seed, tag, rows=None, **kw:
                         fits.append((tag, seed, rows, f.flatten().tolist())) or _FakeHead())
@@ -329,10 +333,11 @@ def test_all_data_mode_trains_one_head_on_every_tile_no_exclusion(h0, cv_file, m
     monkeypatch.setattr(h0, "save_head", lambda tag, h, metadata=None: saved.setdefault(tag, metadata))
     monkeypatch.setattr(ae, "save_baseline",
                         lambda h: pytest.fail("all-data mode must not overwrite the production baseline"))
-    baseline_calls = []
-    monkeypatch.setattr(dinov2, "save_baseline",
-                        lambda path, vit, head, meta: baseline_calls.append((path, meta)))
-    monkeypatch.setattr(ae, "load_encoder", lambda device: object())
+
+    class _StandInVit:
+        def state_dict(self):
+            return {}
+    monkeypatch.setattr(ae, "load_encoder", lambda device: _StandInVit())
     monkeypatch.setattr(ae, "WEIGHTS_DIR", tmp_path)
     (tmp_path / "enc.bin").write_bytes(b"x")
     monkeypatch.setattr(ae, "ENCODER_FILE", tmp_path / "enc.bin")
@@ -356,10 +361,12 @@ def test_all_data_mode_trains_one_head_on_every_tile_no_exclusion(h0, cv_file, m
     assert rows is None  # no fold excluded: every tile enters training
     assert sorted(flat) == [0.0, 1.0, 2.0, 3.0, 4.0]  # all 5 tiles, not a subset
     assert "cv5_v1_all" in saved  # save_head was called for the new tag
-    path, meta = baseline_calls[0]
-    assert path == tmp_path / "baseline_h0_cv5_v1_all.safetensors"
-    assert path != ae.BASELINE_FILE
+    baseline_path = tmp_path / "baseline_h0_cv5_v1_all.safetensors"
+    assert baseline_path != ae.BASELINE_FILE
+    with safe_open(str(baseline_path), "pt") as f:
+        meta = f.metadata()
     assert meta["note"] == "all-data head (KL-135), not held-out"
+    assert meta["preprocess"] == ae.PREPROCESS  # not dinov2.save_baseline's unconditional own string
     assert record["out"]["tag"] == "cv5_v1_all" and record["out"]["seed"] == 35
     assert "training set" in record["out"]["not_held_out"]  # the descriptive-only caveat is recorded
 
