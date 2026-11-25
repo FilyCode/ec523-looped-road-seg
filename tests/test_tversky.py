@@ -41,7 +41,8 @@ def test_beta_above_alpha_penalises_a_missed_pixel_more_than_a_false_one():
     lm, lf = (float(losses.tversky_loss(x, gt, valid, 0.3, 0.7)) for x in (missed, false))
     assert lm > lf > 0
     sm, sf = (float(losses.tversky_loss(x, gt, valid, 0.5, 0.5)) for x in (missed, false))
-    assert sm == pytest.approx(sf, rel=1e-4), "alpha = beta must treat FN and FP alike"
+    # alpha = beta = 0.5 is soft Dice 1 - 2TP / (2TP + FP + FN); missed: TP 7, FN 1; false: TP 8, FP 1
+    assert sm == pytest.approx(1 - 14 / 15, rel=1e-4) and sf == pytest.approx(1 - 16 / 17, rel=1e-4)
 
 
 def test_gradient_flows_and_empty_batch_is_finite():
