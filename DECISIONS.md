@@ -951,6 +951,68 @@ Per-step transition counts (`transitions`, all 10 checkpoints): every checkpoint
 K4 to K8), consistent with the project's existing K8-below-K4 pattern elsewhere; 0->1, 1->2 and 2->4 are
 net improving for every checkpoint. Read as background texture, not a new finding on its own.
 
+**Short-screen results, measured (all 18 `v2s_w5s_*` runs, `eval_dev/report.json`'s aggregate `score`
+field -- the 0-100 scale the predictions above are calibrated to, not the 0-1 `quality` field):**
+
+| arm | s11 | s12 | s13 | mean | own spread | vs pooled control | passes the removable bar (-0.25/-0.50)? |
+|---|---:|---:|---:|---:|---:|---:|---|
+| w5s_ref (control) | 50.744 | 50.938 | 50.363 | 50.682 | 0.575 | - | control |
+| w5s_placebo_draw (control) | 50.518 | 50.648 | 50.545 | 50.571 | 0.130 | - | control |
+| w5s_placebo_param (control) | 50.715 | 50.617 | 50.670 | 50.667 | 0.098 | - | control |
+| w5s_deltagate | 50.287 | 50.265 | 50.501 | 50.351 | 0.237 | -0.289 | **fails** (below control - 0.25) |
+| w5s_randk8 | 50.748 | 50.758 | 50.773 | 50.760 | 0.025 | +0.120 | passes |
+| w5s_cldice2 | 50.495 | 50.684 | 50.742 | 50.640 | 0.247 | 0.000 | passes (not worse) |
+
+Pooled 9-seed control: mean **50.640**, sample sd **0.161** (matches the pre-registered `C_10ep` exactly --
+the same 9 runs, unchanged). w5s_deltagate's -0.289 vs control is inside the "-0.25 to -0.50" removable-bar
+band, so it is marked a soft fail (worse than ref, not catastrophically so) rather than a hard kill;
+w5s_randk8 and w5s_cldice2 both clear the bar comfortably.
+
+**Against the registered predictions:** deltagate predicted +0.10 [-0.05, +0.30] clears the bar; measured
+-0.289, **outside the range and the wrong sign** -- the targeted mechanism (protect a correct answer by
+default) did not produce even a small positive aggregate effect at 10 epochs, worse than the "more likely
+positive than not" prior. randk8 predicted -0.30 [-1.0, +0.10] fails; measured **+0.120, inside the range
+but the wrong side of zero** -- kmax 8 did not repeat the old `randk` kmax-6 failure (-0.555) on today's
+stronger RGB base, the opposite of what was expected; worth noting the prediction's own reasoning
+("diluting the gradient signal") evidently does not transfer from the old base to this one. cldice2
+predicted +0.05 [-0.10, +0.20] fails; measured **0.000 vs control, inside the predicted range** -- matches
+the "too little signal at 10 epochs for a clean win" reasoning most closely of the three.
+
+**Loop gain G = A4-A1 (the project's own D039 "does this help the loop itself" measure, separate from the
+removable-bar screen above), per seed, 0-1 `quality` scale:**
+
+| arm | s11 | s12 | s13 | mean |
+|---|---:|---:|---:|---:|
+| pooled control (9 values, 3 arms x 3 seeds) | - | - | - | **0.0146** |
+| w5s_deltagate | 0.0125 | 0.0078 | 0.0116 | 0.0106 |
+| w5s_randk8 | 0.0141 | 0.0170 | 0.0131 | 0.0147 |
+| w5s_cldice2 | 0.0159 | 0.0181 | 0.0187 | **0.0176** |
+
+Pooled control G has its own sd 0.0031 across the 9 values (SE 0.0010, 2SE ~= 0.0020). Only **cldice2**
+clears both D039 bars at once: +0.0030 vs the pooled control mean (above 2SE) **and** sign-consistent
+3/3 seeds (every cldice2 seed's own G exceeds the pooled control mean, not just the 3-seed average) --
+matching this track's prior informal note (`docs/TEAM_TODO.md`, Philipp's computation) almost exactly.
+deltagate's G is *below* the control mean on all 3 seeds (-0.0040) -- consistent with its aggregate-score
+failure, not a case where the aggregate score and the loop-gain-specific measure disagree. randk8's G
+(+0.0001 vs control) is indistinguishable from the pooled control's own spread -- "not worse," same verdict
+as its aggregate score, no real loop-gain effect either way.
+
+**Verdict: only w5s_cldice2 is a genuine candidate for a full-length (30-epoch, D021 pooled-control)
+confirmation run** -- it is the one arm clearing the removable bar on the aggregate score, matching its
+own (admittedly modest) prediction, *and* clearing the loop-gain bar D039 added after this entry was first
+written. w5s_randk8 clears the removable bar too but shows no loop-gain effect (a wash on the mechanism
+this track actually cares about) and contradicts its own prediction's reasoning outright -- not proposed
+for a full-length run on the strength of this result alone. w5s_deltagate fails both bars and its own
+prediction; the delta_gate mechanism does not show up at 10 epochs either in the aggregate score or in the
+loop gain it was specifically designed to target.
+
+**Still open, not measured here:** the second, mechanism-specific prediction registered above (w5s_deltagate's
+K4 quality under `gt_injection --inject-at 1 --lambdas 1.0`, vs the pinned 10-epoch pooled P3 baseline
+0.7193) -- no `gt_injection` eval was ever run against the `v2s_w5s_deltagate_s1{1,2,3}` checkpoints. Given
+deltagate already fails both the aggregate-score and loop-gain bars above, and is not being proposed for a
+full-length run, this probe is no longer decision-relevant and is left unmeasured rather than spending GPU
+time confirming a mechanism that will not be carried forward.
+
 ## D038 — one reference refiner on clDice-mix H0, pinned before the run (2026-11-09)
 
 D036 found clDice-mix is the only W2 H0 variant that clears its bar (+0.0133 K0 dev A, tight spread).
@@ -1706,3 +1768,137 @@ still standing from D051's own registered prediction:** the matching DINOv2 thre
 (val_like + prog16, no encoder change) has still never been run, so the audit's own switch criterion
 cannot yet be checked for the *best* available cell on each encoder (DINOv2+val_like+prog16 vs
 DINOv3-L+prog16) -- only for the specific three-way DINOv3-L cell tested here.
+
+## D052 — KL-135 on DINOv3-L/16: the cv5_v1 CV heads and all-data H0 head (2026-11-23)
+
+D051 shifted the "likely final model" toward **DINOv3-L + prog16, without val_like H0** (D047, 53.939) --
+reopening KL-135 for this encoder specifically. D045 closed KL-135 for DINOv2 by building one all-data H0
+head (`cv5_v1_all`) on top of the 15 existing `cv5_v1_x*` CV heads (job 8473232, D033); that entry's own
+"sequencing caveat" flagged exactly this follow-through as still needed if DINOv3-L ships. None of the 15
+CV heads existed yet for DINOv3-L -- only the cheaper `id64` 2-fold heads (T8/D041) and `val_like_fold0/1`
+(D050). User's explicit choice: rebuild the full `cv5_v1` scheme on DINOv3-L (matching D033's own design),
+not the cheaper shortcut.
+
+**A fourth instance of the encoder-redirect gap found and fixed, before running (not after a failure this
+time -- caught by inspection while scoping this entry):** `scripts/train_h0.py:all_data_head` bundled its
+baseline via `dinov2.save_baseline(baseline_path, ...)` directly -- exactly the bug class D050 found and
+fixed in `scripts/train_h0_val_like_fold.py` (`roadseg/encoders/side_v3l.py`'s own docstring names this
+exact pitfall: `dinov2.save_baseline` hardcodes patch=14 and DINOv2's `PREPROCESS` string regardless of
+what's passed in). D045 itself used this same buggy call path, harmlessly, because it ran on DINOv2 where
+the hardcoded string happens to be correct; on a redirected encoder it would have produced a baseline file
+whose own `load_baseline`'s preprocess check fails loudly (not silent corruption, but still broken on first
+use). Fixed the same way as D050: build the tensors/metadata from `ae`'s own attributes and call
+`save_file` directly, no longer importing `dinov2` at all in this script. Updated the existing
+`test_all_data_mode_trains_one_head_on_every_tile_no_exclusion` (`tests/test_cv_heads.py`) to read the
+written file back off disk instead of mocking `dinov2.save_baseline`, and assert `meta["preprocess"] ==
+ae.PREPROCESS` (not dinov2's own). Full gate green (`SUITE_OK`, job 8900163) before running anything.
+**Noted, not fixed (out of this entry's scope, unused by these jobs):** `scripts/screen.py:build_cv_baseline`
+has the identical pattern (`dinov2.save_baseline` called directly) -- used for eval-time per-fold CV
+baselines, not for training; flagged for whoever next touches DINOv3-L eval-baseline bundling.
+
+Two new qsub wrappers (mirroring D050's v3l-variant pattern, since `train_h0_cv.qsub`/`train_h0_cv_all.qsub`
+hardcode the DINOv2 weights dir in their own post-run verification): `scripts/qsub/train_h0_cv_v3l.qsub`,
+`scripts/qsub/train_h0_cv_all_v3l.qsub`. No other code changes -- `splits/cv5_v1.json` is pure tile
+geography, confirmed encoder-independent, reused as-is.
+
+**Measured 2026-11-23 (job 8900374, 15 heads; job 8901763, all-data head; commit 9fb3c3d, both dirty --
+`scripts/train_h0.py`/`tests/test_cv_heads.py` uncommitted at run time, committed alongside this entry):**
+
+| job | GPU-h | peak host RAM | peak CUDA | wallclock |
+|---|---:|---:|---:|---:|
+| 15 heads (8900374) | 1.478 | 38.2 GiB | 0.41 GiB | 1h29m |
+| all-data (8901763) | 0.233 | 49.1 GiB | 0.40 GiB | 14m |
+
+**Memory note, worth flagging for future reruns:** the 6-core/48 GiB allocation (scaled from D033's own
+measured 30.0 GiB DINOv2 peak by the channel ratio, estimated ~40 GiB) covered the 15-head job's
+`peak_host_gib` (38.2 GiB) comfortably, but the all-data job's own peak (49.1 GiB) **exceeded** the 48 GiB
+allocation outright -- `maxvmem` from `qacct` read 59.8 GiB. Both jobs still exited 0 (SCC did not kill
+either), so this is not yet a hard failure, but the margin assumed in the plan was wrong in the all-data
+job's case; a future rerun on a busier node could OOM. Revisit: bump the all-data wrapper's allocation
+(e.g. 8 cores / 64 GiB) before the next time `train_h0_cv_all_v3l.qsub` runs, rather than relying on this
+one success.
+
+**15 CV heads, per-fold out-of-fold `A` (single-exclusion heads `x0`-`x4`; `metrics.heads.<tag>.oof`):**
+
+| fold | 0 | 1 | 2 | 3 | 4 |
+|---|---:|---:|---:|---:|---:|
+| oof A | 0.5657 | 0.5145 | 0.5409 | 0.5490 | 0.5503 |
+
+Mean 0.5441 (DINOv2's own D033 single-exclusion mean, for reference, was not re-derived here -- this
+table's purpose is confirming the DINOv3-L heads trained and scored sanely, not a head-to-head encoder
+comparison; that question is D046-D051's track, not this one).
+
+**All-data head (`cv5_v1_all`, seed 35, descriptive only -- every dev tile is inside this head's own
+training set, D045's own caveat applies identically here):**
+
+| | value |
+|---|---:|
+| dev_A (descriptive only) | 0.7299 |
+| recall on the 207 fully-missed dev road tiles (descriptive only) | 92.8% (n=207) |
+| false-road cost on the 231 correctly-empty dev tiles (descriptive only) | 73/231 (31.6%) |
+
+Baseline metadata confirmed correct on disk (`baseline_h0_cv5_v1_all.safetensors`): `preprocess ==
+resize1024_bilinear_aa_imagenet_bf16_fp16_patch16` (side_v3l's own string, not DINOv2's), `patch == 16`,
+`vit_name == vit_large_patch16_dinov3.lvd1689m` -- the exact fix above verified on the real artifact, not
+just the test.
+
+**Closes KL-135's DINOv3-L gap.** Both encoders now have a complete `cv5_v1` CV scheme and an all-data
+head. Does not decide the final recipe or encoder -- that remains D046-D051's open question (DINOv3-L +
+prog16 without val_like H0 is the current leading candidate). **Revisit:** once the final
+recipe/encoder/schedule is decided by the team, re-run `all_data_head` one more time if anything about the
+training recipe itself (not just the encoder) changes between now and the actual hand-in -- this entry's
+all-data head is specific to the `cv5_v1` fold scheme and today's DINOv3-L cache, not to any particular
+refiner training recipe.
+
+## D053 — DINOv3-L/16: LR 5e-4 + interior-hole loss on top of prog16, new best clean result (2026-11-24)
+
+Philipp's 21 Nov hand-off, request 2: `w6_lr5e4_hole2` (`scripts/screen.py`, PR #35) -- the two best DINOv2
+w6 add-ons combined, on the DINOv3-L base. Re-derived both DINOv2-alone deltas directly from
+`eval_dev/report.json` before predicting (matches Philipp's own numbers closely): LR 5e-4 alone +0.097
+(2 seeds, `v2s_w6_lr5e4_s1{1,2}` vs the `w5g_prog16` DINOv2 reference 52.594), interior-hole loss alone
++0.402 (2 seeds, `v2s_w6_hole2_s1{1,2}`). No new code -- the arm already existed on `main`; the one new
+file is `scripts/make_v3l_lr5e4_hole2_config.py` (mirrors `make_v3l_prog16_config.py`'s own pattern, same
+reasoning: the encoder swap is a pure `ROADSEG_ENCODER_MODULE` redirect, not a config key). Train-only H0
+(no `fold_heads` override), same baseline as D046/D047's plain v3l runs -- matches how Philipp asked for
+this one ("run it the same way as your v2s_w5g_prog16_v3l runs").
+
+Prediction registered first (`experiments/D053_v3l_lr5e4_hole2.md`): score 54.35, range [53.9, 54.9],
+centered a little below the naive fully-additive estimate (53.939 + 0.097 + 0.402 ~= 54.44) -- both
+DINOv2 deltas are only 2-seed measurements, this stacks three things at once (prog16 is already in the
+`final()` base, plus these two) with no DINOv2 measurement of the full combination, and cross-encoder
+transfer has been genuinely mixed on this track before (val_like failed twice, D050/D051; prog16 itself
+transferred cleanly, D047). Reasoned the two new levers here (an LR change, an interior-pixel loss term)
+are mechanistically unrelated to DINOv3-L's own channel/resolution differences, closer to D047's clean-
+transfer case than D050's overlapping-mechanism case.
+
+**Measured 2026-11-24 (jobs 8909666-668 train, 8916559-561 eval;
+`$TEAM/runs/{v2s_w6_lr5e4_hole2_v3l_s1{1,2,3},eval_w6_lr5e4_hole2_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5274 | 0.5415 | 0.5452 | 0.5454 | 0.5452 | 54.033 |
+| 12 | 0.4883 | 0.5272 | 0.5427 | 0.5473 | 0.5473 | 0.5466 | 54.158 |
+| 13 | 0.4883 | 0.5289 | 0.5434 | 0.5489 | 0.5492 | 0.5480 | 54.320 |
+| **mean** | 0.4883 | 0.5278 | 0.5425 | **0.5471** | 0.5473 | 0.5466 | **54.170** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 54.35 [53.9, 54.9] | 54.170 | **Yes, lower half of range** |
+
+**Against D047 (prog16 alone):** paired by seed, +0.094 / +0.219 / +0.381 -- positive on **3/3 seeds**,
+mean **+0.231**, a real sign-consistent gain, not just inside the predicted range by chance. Loop gain
+G = A4-A1 (0.0178/0.0201/0.0200, mean 0.0193) is essentially unchanged from D047's own (0.0137/0.0202/
+0.0229, mean 0.0189) -- not the lower-on-every-seed pattern D050/D051 showed when val_like H0 was stacked
+on. Score holds cleanly K4-K8 (0.5471 -> 0.5466), same as D047's own behaviour -- the K8 decay prog16
+targets is unaffected by adding these two levers.
+
+**Verdict: the two DINOv2-measured add-ons transfer to DINOv3-L with only mild attenuation (+0.231 of a
+naive +0.499 estimate) and no loop-gain cost.** New best clean (non-val_like) result on this track: 54.170,
+ahead of D047 (53.939) and D046 (53.279). Updates the "likely final model" reading again: the leading
+clean candidate is now DINOv3-L + prog16 + LR 5e-4 + interior-hole loss, still without val_like H0 (which
+has failed to add value on DINOv3-L in every measurement so far: D050, D051). Does not decide the final
+recipe (owner's call).
+
+**Not run here (Philipp's own "if you have GPU time" aside, request 2):** whether this combination stacks
+further on top of val_like H0 -- lower priority given val_like's consistent failure to help on DINOv3-L so
+far, but worth checking once/if the team settles on this as the leading clean cell.

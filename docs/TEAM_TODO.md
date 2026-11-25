@@ -46,30 +46,55 @@ and its runs into its own plan section.
      reading: the evidence favours DINOv3-L + prog16 without val_like H0 (D047, 53.939) over the three-way
      "likely final model."** Does not decide the recipe (your call); full writeup `DECISIONS.md` D051.
      Open gap: the matching DINOv2 three-way control (val_like + prog16) has never been run.
-  2. Run DINOv3-L + arm `w6_lr5e4_hole2`, seeds 11–13. **Not yet done.**
-  3. Copy the v3l baseline file (and the val_like heads) to `team_shared/weights/`. **Not yet done.**
-  4. Clean up about 116 GB of unused files in `team_shared`; the class disk is 96 % full. **Not yet done.**
+  2. **Done 2026-11-24 (D053):** DINOv3-L + `w6_lr5e4_hole2` (LR 5e-4 + interior-hole loss, on the prog16
+     base), 3 seeds. Mean score **54.170** -- beats D047 (prog16 alone, 53.939) on **3/3 seeds** (paired
+     +0.094/+0.219/+0.381, mean +0.231), loop gain unchanged (0.0193 vs D047's 0.0189, not the
+     val_like-style loop-gain hit). **New best clean (non-val_like) result on this track.** Full writeup
+     `DECISIONS.md` D053. Not run: whether it stacks further on top of val_like H0 (lower priority, see
+     item 1's own result above).
+  3. **Done 2026-11-24:** copied `baseline_h0_v1.safetensors` + `h0_val_like_fold{0,1}.safetensors` to
+     `team_shared/weights/dinov3_l16_1024/` (checksums verified against source, read permissions
+     confirmed for the team).
+  4. **Done 2026-11-24:** removed exactly the 89 paths in
+     `team_shared/messages/2026-11-21_rocio_cleanup_list.txt` (all `rrquiroz`-owned, each verified
+     present and correctly owned before deletion; heavy per-pixel `probabilities`/`stress_data`
+     subdirs only -- every `run.json`/`report.json`/`eval_k*.json` summary file left untouched).
+     Freed 116.3 GB; project quota usage now 2096.21/3000 GB (~70%), down from ~96% full.
   Part B of that file has the research ideas for the encoder and first-guess head.
-- [ ] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
+- [x] **Rocio: the H0 first-guess head for DINOv3-L (D052, 2026-11-23).** KL-135's all-data H0 head
+  (D045) existed only for DINOv2. Rebuilt the full `cv5_v1` CV scheme (15 heads + the all-data head,
+  jobs 8900374/8901763) on DINOv3-L -- same design as D033/D045, no new code except one real fix
+  (`scripts/train_h0.py:all_data_head`'s baseline bundling hardcoded DINOv2's own preprocess string via
+  `dinov2.save_baseline`, same bug class D050 found; fixed before running). Both encoders now have a
+  complete plain-scheme all-data artifact. **Still open:** final encoder/recipe decision (D047+D051
+  favour DINOv3-L + prog16 without val_like H0); whether val_like needs its own all-data head built too
+  if it ends up wanted after all (not built on either encoder yet). Full writeup `DECISIONS.md` D052,
+  `docs/KNOWN_LIMITATIONS.md` KL-135, `docs/H0_ENCODER_TASKS.md` §4.
+- [x] **Rocio:** `scripts/w3_arms.py` reads `/projectnb/ec523kb/students/rrquiroz/weights/dinov3_b16_1024/source.json`
   at import time; other accounts get PermissionError, so `tests/test_w3_arms.py` and `tests/test_train_h0_shard.py`
-  stop the full suite for everyone else (job 8543481). Move the file to the team folder or read it lazily.
+  stop the full suite for everyone else (job 8543481). **Already fixed** (commit 35e899c, before this
+  checkbox was last updated): `ARMS` is a `_LazyArms` dict that only builds the `v3`/`v3l` entries on
+  first `__getitem__` access, so plain import never touches the personal weights dir. Checkbox was stale;
+  verified 2026-11-24 (git log + `tests/test_w3_arms.py` passing in the full gate).
 - [ ] **Philipp:** review follow-ups from wave 4: KL-127 (which 1-SE rule), KL-128 (fold 0: refiner below its first
   guess on rural tiles, per-tile check), KL-129 (dev loss rise, per-tile loss split, ~20 min GPU), the schedule
   test (epochs 30, stop at 15/22 vs the 60-epoch run, ~3 GPU-h; anomaly findings F2), post-processing of the K4
   holes (about 111 enclosed holes per tile, KL-094).
-- [ ] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11). Three files conflict
-  (`docs/superpowers/plans/2026-11-02-wave4.md`, `tests/test_screen.py`, `tests/test_train_refiner_cli.py`), and
-  `docs/KNOWN_LIMITATIONS.md` has two different rows numbered KL-126 (main: CV `val_every` row; your branch: the
-  D038 clDice-mix refiner result). Renumber yours to the next free number on `main` at merge time (KL-132 once
-  this branch adds KL-131). Your D036-D038 do not collide (main's next new entry is D039). Same PR: the `w3_arms.py` path fix
-  above.
-- [ ] **Rocio:** write the D037 short-screen results into D037 (all 18 runs `v2s_w5s_*` finished). Computed by
-  Philipp from their report.json, for checking: controls (ref + 2 placebos, n 9) C = 50.640, sd 0.161;
-  deltagate 50.351 (fails the -0.25 bar), randk8 50.760, cldice2 50.640 (both "not worse"). Under the new loop
-  rule D039 (loop gain A4-A1 per seed vs the controls), cldice2 also passes on the loop gain (+0.0030, 2 SE
-  0.0026, 3/3 seeds) and is the one candidate for a full-length run; randk8 does not change the loop gain.
-  Your `rs_w5diag` job 8566901 stopped with "rgb_readout needs features with 768 encoder + 768 RGB channels"
-  (the diagnostic script does not feed RGB features; KL-114).
+- [x] **Rocio: merge `main` into `feat/refiner-rrquiroz`** (owner 2026-11-11). **Done:** `main` is an
+  ancestor of the current branch tip (commit 1458967, "Merge origin/main: PR #33/#35/#36/#37/#38"; `git
+  merge-base --is-ancestor origin/main HEAD` confirms). Checkbox was stale; verified 2026-11-24.
+- [x] **Rocio: write the D037 short-screen results into D037 (2026-11-24).** Confirmed against all 18
+  `v2s_w5s_*` `eval_dev/report.json` files directly (not just Philipp's own numbers, which match exactly):
+  controls C = 50.640, sd 0.161 (n=9); deltagate 50.351 (-0.289 vs control, fails the -0.25 bar, also the
+  wrong sign vs its own +0.10 prediction); randk8 50.760 (+0.120, passes, but the opposite sign from its
+  own -0.30 prediction); cldice2 50.640 (0.000, passes, closest match to its own prediction of the three).
+  Loop gain G=A4-A1: only cldice2 clears D039's bar (+0.0030 vs pooled control, above 2SE, 3/3 seeds
+  sign-consistent) -- the one candidate proposed for a full-length run. deltagate fails both bars (G
+  -0.0040 vs control, consistent with its aggregate-score failure); randk8 passes the removable bar but
+  shows no loop-gain effect (+0.0001, inside control noise) -- not proposed despite clearing the first
+  bar. Full table and per-prediction scoring: `DECISIONS.md` D037. Your `rs_w5diag` job 8566901 stopped
+  with "rgb_readout needs features with 768 encoder + 768 RGB channels" (the diagnostic script does not
+  feed RGB features; KL-114) -- unrelated to this write-up, still its own open item if not yet fixed.
 - [x] Tony: evaluation of `v2s_w4_rgb_enrich_color_s13` from your account reproduces the reference score
   exactly (51.724, job 8566799). The eval path works for you.
 - [ ] **Philipp (running, 11 Nov):** hole counts per K with and without hole filling on all dev tiles and fold-0
@@ -207,5 +232,8 @@ and its runs into its own plan section.
 - [ ] Leaderboard submissions (policy from staff); nominate one checkpoint.
 - [ ] Final model: recipe and stop rule from wave 5, trained on all labelled data (arm pattern
   `w4_rgb_enrich_color_e60s33`, `scripts/qsub/train_refiner.qsub`), one holdout comparison vs the midway model (D003/D034).
-- [ ] Rocio decides on `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB).
+- [x] Rocio decides on `refiner_v1_capb_s11/eval_dev_dirty_8259077` (15 GB). **Decided and done
+  2026-11-24:** deleted as part of the team-wide disk cleanup (Philipp's hand-off item 4,
+  `team_shared/messages/2026-11-21_rocio_cleanup_list.txt` line 32) -- this dirty-checkpoint eval was
+  superseded by the clean `refiner_v1_capb_s11/eval_dev` run, nothing still reads it.
 - [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`.

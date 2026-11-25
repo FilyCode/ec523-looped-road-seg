@@ -15,7 +15,6 @@ from safetensors.torch import load_file, save_file
 
 from roadseg import cache, data, paths, runlog, train_h0
 from roadseg.encoder_select import active_encoder as ae
-from roadseg.encoders import dinov2
 from roadseg.encoders.dinov2 import H0Head, h0_logits
 
 ROAD = 3  # handout label convention, same constant as scripts/train_h0_val_like.py
@@ -174,10 +173,16 @@ def all_data_head(scheme, key, tiles, run_dir):
     save_head(tag, head, meta)
 
     baseline_path = ae.WEIGHTS_DIR / f"baseline_h0_{tag}.safetensors"
-    dinov2.save_baseline(baseline_path, ae.load_encoder("cpu"), copy.deepcopy(head).cpu(),
-                         {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
-                          "encoder_sha256": data.sha256(ae.ENCODER_FILE), "source": "scripts/train_h0.py",
-                          "note": "all-data head (KL-135), not held-out"})
+    # Not dinov2.save_baseline: that hardcodes dinov2's own PREPROCESS string regardless of what's
+    # passed in, wrong for a redirected encoder (e.g. side_v3l, patch 16 not 14). Same fix as
+    # scripts/train_h0_val_like_fold.py (D050) -- build the tensors/metadata from ae's own attributes.
+    vit = ae.load_encoder("cpu")
+    tensors = {f"vit.{k}": v.contiguous() for k, v in vit.state_dict().items()}
+    tensors.update({f"head.{k}": v.contiguous() for k, v in copy.deepcopy(head).cpu().state_dict().items()})
+    meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE), "patch": str(getattr(ae, "PATCH", 14)),
+            "encoder_sha256": data.sha256(ae.ENCODER_FILE), "preprocess": ae.PREPROCESS,
+            "source": "scripts/train_h0.py", "note": "all-data head (KL-135), not held-out"}
+    save_file(tensors, str(baseline_path), metadata=meta)
 
     dev_tiles = [t for t in tiles if t.split == "dev"]
     fdev, ldev, ddev = load(dev_tiles, key)

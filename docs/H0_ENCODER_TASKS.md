@@ -352,6 +352,20 @@ not against the CV estimate (DECISIONS.md D045 has the full caveat). **Still ope
 training run itself -- which recipe (current vs long-progress-loss), which schedule (D040's 60-epoch/
 stop-33) -- is a separate, larger, owner-level decision this entry does not make.
 
+**Extended to DINOv3-L 2026-11-23 (Rocio, D052, jobs 8900374/8901763):** D045's artifact above was
+DINOv2-specific; once DINOv3-L became a real encoder candidate (D046-D051), the same gap existed there --
+no `cv5_v1` CV heads or all-data head for that cache. Rebuilt the full scheme (not the cheaper `id64`
+shortcut): 15 CV heads + `cv5_v1_all` (seed 35), bundled as `baseline_h0_cv5_v1_all.safetensors` under
+`/projectnb/ec523kb/students/rrquiroz/weights/dinov3_l16_1024/` -- same tags/seeds/mechanism as D045,
+`scripts/train_h0.py` needed no new code (already redirect-aware via `ROADSEG_ENCODER_MODULE`), except one
+real fix: `all_data_head`'s baseline bundling called `dinov2.save_baseline` directly (hardcodes DINOv2's
+own PREPROCESS string and patch=14), the same bug class D050 found in `train_h0_val_like_fold.py` -- fixed
+the same way, before running (DECISIONS.md D052 has the full writeup). Descriptive-only numbers on
+DINOv3-L: dev_A 0.7299, recall on the 207 missed tiles 92.8%, false-road cost 73/231. Both encoders now
+have a complete plain-scheme all-data artifact; **still open:** which encoder/recipe ships (D047 + D051
+currently favour DINOv3-L + prog16 *without* val_like H0), and whether val_like H0 needs its own all-data
+head built too if the team wants it in the final package after all (not yet built on either encoder).
+
 ## 5. Open questions for the team
 
 1. Does the hidden test set look like Val? H1 fixes dev and holdout; an unseen region may still be missed (H0R closing).
