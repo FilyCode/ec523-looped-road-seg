@@ -1988,3 +1988,49 @@ independently earning its keep the way the DINOv2 evidence suggested; whether th
 positive work *inside* the combination (vs. LR 5e-4 alone already capturing the full gain) is not
 resolved by the three cells requested here -- would need a fourth cell (LR 5e-4 alone, no hole loss) to
 settle, not run in this entry since it was not part of the requested comparison.
+
+## D056 — H4: per-tile feature standardisation is a real K0 win on DINOv3-L (2026-11-25)
+
+`docs/H0_ENCODER_TASKS.md` H4 (rank 4, previously UNVERIFIED): InstanceNorm2d (affine=False) ahead of
+`H0Head`'s first conv, removing each tile's own per-channel offset -- the IBN-Net-style fix for
+appearance shift. New `H0HeadStd` class (`roadseg/encoders/dinov2.py`), wired as a `"std"` variant in
+`scripts/train_h0_w2.py` (same `head=` override mechanism as the existing `"bighead"` variant). Found and
+fixed a sixth instance of this track's encoder-redirect bug in the same file (`train_h0_w2.py` imported
+`roadseg.active_encoder` directly, bypassing `ROADSEG_ENCODER_MODULE` -- would have silently run every
+variant, including this one, on DINOv2 features regardless of what was requested).
+
+This is a cheap K0-only diagnostic (`scripts/train_h0_w2.py`, D036's harness): a head trained on Train,
+scored on dev at K0, no refiner training involved. Not pre-registered with a numeric prediction (same
+precedent as other W2-harness screens -- D036 itself establishes the base-first, spread-as-noise-floor
+protocol rather than a point prediction).
+
+**Measured 2026-11-25 (jobs 8937806 `base`, 8937807 `std`, on DINOv3-L/16;
+`$TEAM/runs/analysis_2026-11-09_rrquiroz_w2_h0_side_v3l/`):**
+
+| variant | s11 | s12 | s13 | mean | own spread |
+|---|---:|---:|---:|---:|---:|
+| base | 0.4843 | 0.4847 | 0.4828 | 0.4839 | 0.0019 |
+| std | 0.4939 | 0.4961 | 0.4915 | 0.4938 | 0.0046 |
+| **delta (std - base)** | **+0.0096** | **+0.0114** | **+0.0087** | **+0.0099** | - |
+
+Positive on **3/3 seeds**; even the smallest per-seed delta (+0.0087) clears `base`'s own spread (0.0019)
+by more than 4x -- a real, sign-consistent effect by this project's own standard (D035/D041), not noise.
+
+**Caveats, same as every other W2-harness result:** this measures the first-guess head's own K0 quality in
+isolation, not a trained refiner -- unlike D046-D054 (full refiner training + K-curve), this does not yet
+show whether a stronger K0 translates into a better full loop (K4, K8, official score), or whether the
+same effect holds once the head is actually bundled as a baseline and fed into refiner training (train/eval
+y0 mismatch is exactly the kind of thing D038/KL-132 already warned this track about). The risk flagged in
+the task doc (losing the tile-level road prior, more false road on correctly-empty tiles) was not measured
+here -- only overall dev_A, not the recall/false-road breakdown `scripts/train_h0.py`'s diagnostic helpers
+report for the production all-data head.
+
+**Verdict: a real, cheap win on the metric measured, but not yet validated as a production change.** Before
+adopting `H0HeadStd` for the shipped H0 (Train-only or all-data): (1) the recall/false-road breakdown
+(mirrors D052's own descriptive numbers), (2) a full refiner-training run with a `std`-trained baseline to
+confirm the K0 gain survives into the loop's own K4/K8 score, not just an isolated head comparison. Neither
+done here -- this entry closes H4's "UNVERIFIED" status with a positive first signal, not a shipping
+recommendation.
+
+**Not yet run:** the equivalent `base`/`std` pair on DINOv2 (H4 was originally scoped there; this entry
+tested DINOv3-L first since that is the team's current leading encoder).

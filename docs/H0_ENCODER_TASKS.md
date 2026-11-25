@@ -153,13 +153,18 @@ as in D038's `scripts/make_w3_gridd4_mixh0_config.py` (Rocio's branch); evaluate
 - **How to judge.** Train-only head: bar 0.4778 (K0 dev A), plus (a), (c).
 - **Cost.** 3 seeds x about 20 min on cached features (H0R estimate, UNVERIFIED). Risk: loses the tile-level road
   prior, more false road on the 224 correctly-empty tiles.
-- **Implemented 2026-11-25 (Rocio):** `H0HeadStd` (`roadseg/encoders/dinov2.py`), InstanceNorm2d
-  (affine=False) ahead of `H0Head`'s own first conv; `"std"` variant wired into `scripts/train_h0_w2.py`
-  (`VARIANTS`, `fit_kwargs`). Also fixed a pre-existing encoder-redirect gap in that script (it imported
-  `roadseg.active_encoder` directly, bypassing T8's `ROADSEG_ENCODER_MODULE`) -- same bug class as
-  D046/D048/D050/D052, caught before running this on DINOv3-L specifically. `scripts/qsub/w2_h0.qsub`
-  now forwards `ROADSEG_ENCODER_MODULE` and tags its output dir per encoder. Not yet run (job pending);
-  results to be logged here and in `DECISIONS.md` once measured.
+- **Implemented and measured 2026-11-25 (Rocio, D056):** `H0HeadStd` (`roadseg/encoders/dinov2.py`),
+  InstanceNorm2d (affine=False) ahead of `H0Head`'s own first conv; `"std"` variant wired into
+  `scripts/train_h0_w2.py` (`VARIANTS`, `fit_kwargs`). Also fixed a pre-existing encoder-redirect gap in
+  that script (it imported `roadseg.active_encoder` directly, bypassing T8's `ROADSEG_ENCODER_MODULE`) --
+  same bug class as D046/D048/D050/D052, caught before running this on DINOv3-L specifically.
+  **Result (DINOv3-L, 3 seeds, jobs 8937806/8937807): a real win, no longer UNVERIFIED.** `std` beats
+  `base` by +0.0099 mean K0 dev A (+0.0096/+0.0114/+0.0087), positive on 3/3 seeds, each seed's delta
+  clearing `base`'s own 0.0019 spread by 4x+. **Not yet validated as a production change** -- this is K0
+  only (no refiner training), and the task's own flagged risk (more false road on correctly-empty tiles)
+  was not measured. Before shipping: the recall/false-road breakdown, and a full refiner-training run to
+  confirm the K0 gain survives into K4/K8. Full writeup `DECISIONS.md` D056. Not yet run on DINOv2 (H4's
+  original scope) -- DINOv3-L tested first as the team's current leading encoder.
 
 ### H5. Recall-weighted loss, only inside a combined arm (rank 5)
 
