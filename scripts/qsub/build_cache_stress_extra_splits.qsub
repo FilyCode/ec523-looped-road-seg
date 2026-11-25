@@ -1,0 +1,26 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_cache_stress_splits
+#$ -l h_rt=04:00:00
+#$ -pe omp 4
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Philipp 24 Nov: the dev/holdout stress1001 cache is missing for a redirected encoder (so far only
+# DINOv2 has it) -- the CV rounds and all-data training put stress copies of dev/holdout tiles into
+# training (stress_fraction 0.25), so those features must exist before the 5-fold CV can run.
+# usage: qsub -v ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l,SPLITS=dev:holdout scripts/qsub/build_cache_stress_extra_splits.qsub
+# SPLITS is colon-separated (same convention as run_eval.qsub's KEEP/KS) -- SGE's -v option splits its
+# own argument on commas, so a comma-separated value silently truncates to the first split (KL-149-class
+# bug, caught 2026-11-24 before the holdout half of this job ran).
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+: "${SPLITS:?set SPLITS, e.g. dev:holdout}"
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+$PY scripts/build_cache.py --variant stress1001 --splits "$(echo "$SPLITS" | tr : ,)"
+du -sh /projectnb/ec523kb/students/phitro/team_shared/features /projectnb/ec523kb/students/phitro/team_shared/stress
+echo CACHE_STRESS_SPLITS_DONE
