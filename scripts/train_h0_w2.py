@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """W2: a better first-guess head H0 (spec W2, rule pinned in D036). One variant, one seed, on the real
-cached Train/dev split (the encoder question is closed, D035 -- no shard, no on-the-fly encoding here).
+cached Train/dev split for whichever encoder ROADSEG_ENCODER_MODULE selects (default DINOv2, D035/D046).
 
 Variants: `base` (today's shipped recipe, measured first to fix the decision threshold), `mix` (clDice-mix
 loss, already on record as a one-seed number with no spread -- KL-003), `bighead` (roadseg.encoders.dinov2.
-H0HeadBig), `gridflip` (d4 feature-grid augmentation, the refiner's proven wave-3 lever, never tried on H0),
-`oversample` (weight each Train tile by its KL-018 road-pixel band's empirical miss rate, so the head sees
-low-road tiles -- the ones it misses most -- more often; `$TEAM/runs/analysis_2026-10-29_rrquiroz_kl018/
-empty_first_guess.json` and the 2026-11-03 meeting notes section 7).
+H0HeadBig), `std` (roadseg.encoders.dinov2.H0HeadStd, H4: per-tile feature standardisation,
+docs/H0_ENCODER_TASKS.md), `gridflip` (d4 feature-grid augmentation, the refiner's proven wave-3 lever,
+never tried on H0), `oversample` (weight each Train tile by its KL-018 road-pixel band's empirical miss
+rate, so the head sees low-road tiles -- the ones it misses most -- more often;
+`$TEAM/runs/analysis_2026-10-29_rrquiroz_kl018/empty_first_guess.json` and the 2026-11-03 meeting notes
+section 7).
 
 Every head here is experiment-only: it is never passed to active_encoder.save_baseline / h0_file, which are
 the shared production files scripts/train_h0.py writes and scripts/train_refiner.py reads.
 
-Usage: train_h0_w2.py --variant {base,mix,bighead,gridflip,oversample} --seed 11 --out OUT.json
+Usage: train_h0_w2.py --variant {base,mix,bighead,std,gridflip,oversample} --seed 11 --out OUT.json
        [--device cuda]
 """
 import argparse
@@ -28,11 +30,11 @@ except ImportError:
     import _bootstrap
 from common import write_json  # staff
 
-from roadseg import active_encoder as ae
 from roadseg import cache, data, paths, runlog, train_h0
-from roadseg.encoders.dinov2 import H0HeadBig
+from roadseg.encoder_select import active_encoder as ae
+from roadseg.encoders.dinov2 import H0HeadBig, H0HeadStd
 
-VARIANTS = ("base", "mix", "bighead", "gridflip", "oversample")
+VARIANTS = ("base", "mix", "bighead", "std", "gridflip", "oversample")
 
 # KL-018 road-pixel bands and their empirical miss rate (meeting notes 2026-11-03 section 7, same bands as
 # `$TEAM/runs/analysis_2026-10-29_rrquiroz_kl018/empty_first_guess.json`'s road_px_per_tile percentiles).
@@ -80,6 +82,8 @@ def fit_kwargs(variant, channels, cldice_iters):
         return {"loss": "mix", "iters": cldice_iters}
     if variant == "bighead":
         return {"head": H0HeadBig(channels)}
+    if variant == "std":
+        return {"head": H0HeadStd(channels)}
     if variant == "gridflip":
         return {"grid_flip": {"p": 0.5, "group": "d4"}}
     if variant == "oversample":

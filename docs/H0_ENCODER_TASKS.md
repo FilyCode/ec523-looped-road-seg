@@ -153,6 +153,18 @@ as in D038's `scripts/make_w3_gridd4_mixh0_config.py` (Rocio's branch); evaluate
 - **How to judge.** Train-only head: bar 0.4778 (K0 dev A), plus (a), (c).
 - **Cost.** 3 seeds x about 20 min on cached features (H0R estimate, UNVERIFIED). Risk: loses the tile-level road
   prior, more false road on the 224 correctly-empty tiles.
+- **Implemented and measured 2026-11-25 (Rocio, D056):** `H0HeadStd` (`roadseg/encoders/dinov2.py`),
+  InstanceNorm2d (affine=False) ahead of `H0Head`'s own first conv; `"std"` variant wired into
+  `scripts/train_h0_w2.py` (`VARIANTS`, `fit_kwargs`). Also fixed a pre-existing encoder-redirect gap in
+  that script (it imported `roadseg.active_encoder` directly, bypassing T8's `ROADSEG_ENCODER_MODULE`) --
+  same bug class as D046/D048/D050/D052, caught before running this on DINOv3-L specifically.
+  **Result (DINOv3-L, 3 seeds, jobs 8937806/8937807): a real win, no longer UNVERIFIED.** `std` beats
+  `base` by +0.0099 mean K0 dev A (+0.0096/+0.0114/+0.0087), positive on 3/3 seeds, each seed's delta
+  clearing `base`'s own 0.0019 spread by 4x+. **Not yet validated as a production change** -- this is K0
+  only (no refiner training), and the task's own flagged risk (more false road on correctly-empty tiles)
+  was not measured. Before shipping: the recall/false-road breakdown, and a full refiner-training run to
+  confirm the K0 gain survives into K4/K8. Full writeup `DECISIONS.md` D056. Not yet run on DINOv2 (H4's
+  original scope) -- DINOv3-L tested first as the team's current leading encoder.
 
 ### H5. Recall-weighted loss, only inside a combined arm (rank 5)
 
@@ -351,6 +363,20 @@ new code: `scripts/train_refiner.py`'s `cv_round: "final"` already uses the 15 e
 not against the CV estimate (DECISIONS.md D045 has the full caveat). **Still open:** the actual final-model
 training run itself -- which recipe (current vs long-progress-loss), which schedule (D040's 60-epoch/
 stop-33) -- is a separate, larger, owner-level decision this entry does not make.
+
+**Extended to DINOv3-L 2026-11-23 (Rocio, D052, jobs 8900374/8901763):** D045's artifact above was
+DINOv2-specific; once DINOv3-L became a real encoder candidate (D046-D051), the same gap existed there --
+no `cv5_v1` CV heads or all-data head for that cache. Rebuilt the full scheme (not the cheaper `id64`
+shortcut): 15 CV heads + `cv5_v1_all` (seed 35), bundled as `baseline_h0_cv5_v1_all.safetensors` under
+`/projectnb/ec523kb/students/rrquiroz/weights/dinov3_l16_1024/` -- same tags/seeds/mechanism as D045,
+`scripts/train_h0.py` needed no new code (already redirect-aware via `ROADSEG_ENCODER_MODULE`), except one
+real fix: `all_data_head`'s baseline bundling called `dinov2.save_baseline` directly (hardcodes DINOv2's
+own PREPROCESS string and patch=14), the same bug class D050 found in `train_h0_val_like_fold.py` -- fixed
+the same way, before running (DECISIONS.md D052 has the full writeup). Descriptive-only numbers on
+DINOv3-L: dev_A 0.7299, recall on the 207 missed tiles 92.8%, false-road cost 73/231. Both encoders now
+have a complete plain-scheme all-data artifact; **still open:** which encoder/recipe ships (D047 + D051
+currently favour DINOv3-L + prog16 *without* val_like H0), and whether val_like H0 needs its own all-data
+head built too if the team wants it in the final package after all (not yet built on either encoder).
 
 ## 5. Open questions for the team
 

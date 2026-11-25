@@ -1,0 +1,29 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_h0_cv_v3l
+#$ -l h_rt=05:00:00
+#$ -pe omp 6  # cores: 6 x 8G = 48 GB -- DINOv3-L/16 CHANNELS=1024 vs DINOv2's 768 (~1.33x), scaled from
+#$ -l mem_per_core=8G  # the DINOv2 cv5_v1 job's own measured peak (job 8473232, run.json: 30.0 GiB host)
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# D052: the 15 cv5_v1 heads (data.cv_head_sets; seeds 20..34) on the DINOv3-L/16 cache, via the T8
+# redirect -- mirrors scripts/qsub/train_h0_cv.qsub with a separate weights dir (never touches the
+# DINOv2 h0_cv5_v1_x* artifacts, job 8473232/D033) and ROADSEG_ENCODER_MODULE set.
+# usage (from the repo root, with splits/cv5_v1.json committed): qsub scripts/qsub/train_h0_cv_v3l.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+export ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+W=/projectnb/ec523kb/students/rrquiroz/weights/dinov3_l16_1024
+trap 'echo H0_CV_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
+git ls-files --error-unmatch splits/cv5_v1.json >/dev/null  # the fold file must be committed
+$PY scripts/train_h0.py --fold-scheme cv5_v1
+for x in 0 1 2 3 4 01 02 03 04 12 13 14 23 24 34; do
+    [ -s "$W/h0_cv5_v1_x$x.safetensors" ] || { echo "missing head file h0_cv5_v1_x$x" >&2; false; }
+done
+echo "H0_CV_JOB_DONE end $(date +%s)"
