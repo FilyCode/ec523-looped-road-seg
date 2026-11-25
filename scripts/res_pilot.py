@@ -14,7 +14,7 @@ epochs, bs 8), scored with the staff metrics (roadseg.train_h0.score, overall an
 staff counts and quality are written too, and the paired difference (1792-pooled minus 896) gets a seeded
 tile bootstrap (plain tiles: spatial correlation between neighbouring tiles is not modelled).
 
-Weights: the ViT tensors of $TEAM/weights/dinov2_b14_896/baseline_h0_v1.safetensors (vit.* keys, the frozen
+Weights: the ViT tensors of $TEAM/weights/<active_encoder.NAME>/baseline_h0_v1.safetensors (vit.* keys, the frozen
 E saved by save_baseline); active_encoder.ENCODER_FILE is not present in that dir. The 1792 arm bicubically
 resamples the 64x64 position embedding to 128x128 (timm resample_abs_pos_embed, as timm does when it builds
 DINOv2 at a non-native size). Features stay in RAM; nothing is written to $TEAM/features.
