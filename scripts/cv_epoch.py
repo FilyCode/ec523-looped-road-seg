@@ -47,13 +47,22 @@ def _se(vals):
 
 
 def load_rounds(runs, arm):
-    """{round: epoch_log rows}; ValueError if a round is missing, or rows differ in count or epoch numbers."""
+    """{round: epoch_log rows}; ValueError if a round is missing, the rounds' run.json encoders differ (or are
+    unrecorded), or rows differ in count or epoch numbers."""
     paths = {k: Path(runs) / screen.cv_run_name(arm, k) / "epoch_log.json" for k in ROUNDS}
     absent = [k for k, p in paths.items() if not p.is_file()]
     if absent:
         raise ValueError(f"{arm}: refusing a partial average over folds: missing rounds {absent} "
                          f"(no epoch_log.json under {runs}/cv5_{arm}_r<k>)")
     logs = {k: json.loads(p.read_text()) for k, p in paths.items()}
+    encoders = {}
+    for k, p in paths.items():
+        rj = p.with_name("run.json")
+        encoders[k] = json.loads(rj.read_text()).get("config", {}).get("encoder") if rj.is_file() else None
+    if None in encoders.values() or len(set(encoders.values())) != 1:
+        raise ValueError(f"{arm}: rounds were not all trained on one recorded encoder (run.json config "
+                         f"\"encoder\" per round, None = no run.json or no encoder): {encoders}; "
+                         "a mixed or unknown average is meaningless")
     lengths = {k: len(v) for k, v in logs.items()}
     if len(set(lengths.values())) != 1 or not logs[0]:
         raise ValueError(f"{arm}: rounds have different numbers of epoch rows (or none): {lengths}; "
@@ -74,6 +83,8 @@ def _stat(vals):
 
 def choose(runs, arm):
     logs = load_rounds(runs, arm)
+    rj0 = Path(runs) / screen.cv_run_name(arm, 0) / "run.json"
+    encoder = json.loads(rj0.read_text())["config"]["encoder"]  # load_rounds proved all rounds equal
     n = len(logs)
     epochs = [r["epoch"] for r in logs[0]]
     rows = []
@@ -90,7 +101,7 @@ def choose(runs, arm):
         row["gap_to_argmax"] = {"mean": statistics.fmean(gap), "se": _se(gap)}
         if row["gap_to_argmax"]["mean"] <= row["gap_to_argmax"]["se"]:
             plateau.append(row["epoch"])
-    return {"arm": arm, "n_folds": n, "epoch_convention": CONVENTION, "epochs": rows,
+    return {"arm": arm, "encoder": encoder, "n_folds": n, "epoch_convention": CONVENTION, "epochs": rows,
             "argmax_epoch": rows[best]["epoch"], "argmax_mean": rows[best]["mean"],
             "plateau_epochs": plateau, "recommended_epoch": plateau[0],
             "rule": "earliest epoch whose paired per-fold gap to the argmax epoch has mean <= SE"}
@@ -134,7 +145,8 @@ def main(argv=None):
     a.out.write_text(json.dumps(res, indent=1) + "\n")
     png = a.out.with_suffix(".png")
     plot(res, png)
-    print(f"{res['arm']}: {res['n_folds']} folds, {len(res['epochs'])} epochs ({CONVENTION})")
+    print(f"{res['arm']}: encoder {res['encoder']}, {res['n_folds']} folds, "
+          f"{len(res['epochs'])} epochs ({CONVENTION})")
     print(f"argmax epoch {res['argmax_epoch']} (mean A_K4 {res['argmax_mean']:.4f}); "
           f"plateau {res['plateau_epochs']}")
     print(f"recommended (earliest within 1 SE) epoch {res['recommended_epoch']}")
