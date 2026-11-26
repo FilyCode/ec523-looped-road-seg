@@ -77,6 +77,22 @@ def save_baseline(head):
     save_file(tensors, str(BASELINE_FILE), metadata=meta)
 
 
+def save_baseline_file(path, head, extra_meta, vit=None):
+    """`save_baseline` to any `path`, with `extra_meta` added to its metadata (vit_name, img_size, patch,
+    encoder_sha256, preprocess). scripts/screen.py writes the per-fold CV eval baselines with it, so
+    `load_baseline` accepts them (dinov2.save_baseline would stamp DINOv2's preprocess and no patch).
+    `vit` defaults to load_encoder("cpu"). ValueError if extra_meta would override one of those keys."""
+    meta = {"vit_name": VIT_NAME, "img_size": str(IMG_SIZE), "patch": str(PATCH),
+            "encoder_sha256": data.sha256(ENCODER_FILE), "preprocess": PREPROCESS}
+    clash = sorted(set(meta) & set(extra_meta))
+    if clash:
+        raise ValueError(f"extra_meta may not override the encoder metadata keys {clash}")
+    vit = load_encoder("cpu") if vit is None else vit
+    tensors = {f"vit.{k}": v.contiguous() for k, v in vit.state_dict().items()}
+    tensors.update({f"head.{k}": v.contiguous() for k, v in head.cpu().state_dict().items()})
+    save_file(tensors, str(path), metadata={**meta, **{k: str(v) for k, v in extra_meta.items()}})
+
+
 def load_baseline(path, device):
     with safe_open(str(path), "pt") as f:
         meta = f.metadata()
