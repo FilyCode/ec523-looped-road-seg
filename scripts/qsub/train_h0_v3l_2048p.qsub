@@ -1,0 +1,46 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_h0_v3l2048p
+#$ -l h_rt=03:00:00
+#$ -pe omp 6  # 6 x 8G = 48 GB: the 1024 px DINOv3-L id64 run (h0_v1_dinov3_l16_1024/run.json) peaked at 35.2 GiB
+#$ -l mem_per_core=8G  # host (all Train features in RAM); the 2048p cache has the same per-tile size
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# W10 (owner 25 Nov): Train-only H0 on the 2048p cache -- the production head path of scripts/train_h0.py
+# (default --fold-scheme id64, as the 1024 px DINOv3-L baseline_h0_v1 was made: run h0_v1_dinov3_l16_1024,
+# seeds full 1 / fold0 2 / fold1 3 / mix 4). Writes, under side_v3l_2048.WEIGHTS_DIR ($TEAM/weights/dinov3_l16_2048p):
+# baseline_h0_v1.safetensors (E + full-Train head, the eval BASELINE), h0_fold0/1 (the refiner's out-of-fold
+# y0 heads, config fold_scheme id64), h0_mix; run record $TEAM/runs/h0_v1_dinov3_l16_2048p/run.json.
+# Needs the clean train + dev cache (build_cache_v3l_2048p.qsub).
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+export ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l_2048
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+W=/projectnb/ec523kb/students/phitro/team_shared/weights/dinov3_l16_2048p
+trap 'echo H0_2048P_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l) cores ${NSLOTS:-?}"
+$PY -c "import sys; sys.path[:0] = ['.', 'cli']; from roadseg.encoder_select import active_encoder as a; assert a.NAME == 'dinov3_l16_2048p' and str(a.WEIGHTS_DIR) == '$W', (a.NAME, a.WEIGHTS_DIR); print('ENCODER', a.__name__, a.NAME, a.WEIGHTS_DIR)"
+for f in baseline_h0_v1 h0_fold0 h0_fold1 h0_mix; do   # never overwrite an earlier head set
+    [ ! -e "$W/$f.safetensors" ] || { echo "$W/$f.safetensors exists; refusing to overwrite" >&2; false; }
+done
+mkdir -p "$W"
+STAMP=$(mktemp)   # mtime = job start, before any head is written
+$PY scripts/train_h0.py
+for f in baseline_h0_v1 h0_fold0 h0_fold1 h0_mix; do
+    [ -s "$W/$f.safetensors" ] && [ "$W/$f.safetensors" -nt "$STAMP" ] \
+        || { echo "missing or stale $W/$f.safetensors" >&2; false; }
+done
+# The bundled baseline must carry the 2048p preprocess (load_baseline refuses anything else).
+$PY -c "
+import sys; sys.path[:0] = ['.', 'cli']
+from safetensors import safe_open
+from roadseg.encoders import side_v3l_2048 as m
+with safe_open('$W/baseline_h0_v1.safetensors', 'pt') as f:
+    meta = f.metadata()
+assert meta['preprocess'] == m.PREPROCESS and meta['img_size'] == '2048', meta
+print('BASELINE_META', meta)"
+echo H0_2048P_DONE

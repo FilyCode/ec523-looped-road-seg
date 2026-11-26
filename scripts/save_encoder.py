@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Save the pretrained encoder E once to active_encoder.ENCODER_FILE (skips if present)."""
+"""Save the pretrained encoder E once to ENCODER_FILE of the module roadseg.encoder_select selects (skips if
+present; ROADSEG_ENCODER_MODULE redirects it, e.g. side_v3l_2048 shares side_v3l's existing file)."""
 import _bootstrap  # noqa: F401
 from safetensors.torch import save_file
 
-from roadseg import active_encoder as ae
+from roadseg.encoder_select import active_encoder as ae
 from roadseg.encoders import dinov2
 
 if ae.ENCODER_FILE.exists():
