@@ -85,7 +85,11 @@ def load_baseline(path, device):
     sd = load_file(str(path), device="cpu")
     vit = dinov2.build_vit(meta["vit_name"], int(meta["img_size"]))
     vit.load_state_dict({k[4:]: v for k, v in sd.items() if k.startswith("vit.")}, strict=True)
-    head = dinov2.H0Head(vit.embed_dim)
+    # head_class (D058): H0HeadStd's state_dict is byte-identical to H0Head's by design (dinov2.py), so
+    # the tensors alone can't say which one trained this file -- metadata must (absent = H0Head, every
+    # file saved before D058).
+    head_cls = {"plain": dinov2.H0Head, "std": dinov2.H0HeadStd}[meta.get("head_class", "plain")]
+    head = head_cls(vit.embed_dim)
     head.load_state_dict({k[5:]: v for k, v in sd.items() if k.startswith("head.")}, strict=True)
     model = _Adapter(vit, head, int(meta["img_size"])).to(device).eval()
     model.requires_grad_(False)

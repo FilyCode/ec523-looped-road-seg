@@ -24,9 +24,17 @@ def head_scheme(path):
     return head_metadata(path).get("fold_scheme", "id64")
 
 
+def _head_class(path):
+    """Which head architecture a fold-head/baseline file was trained with (metadata head_class, D058) --
+    its tensors alone cannot distinguish H0HeadStd from H0Head (same keys/shapes by design, dinov2.py),
+    so a file missing this key (every file saved before D058) defaults to the original H0Head."""
+    cls = head_metadata(path).get("head_class", "plain")
+    return {"plain": dinov2.H0Head, "std": dinov2.H0HeadStd}[cls]
+
+
 def _frozen_head(path):
     sd = load_file(str(path))
-    h = dinov2.H0Head(ae.CHANNELS)
+    h = _head_class(path)(ae.CHANNELS)
     h.load_state_dict({n[5:]: v for n, v in sd.items()}, strict=True)
     return h.cuda().eval().requires_grad_(False)
 
@@ -105,10 +113,11 @@ def dev_validator(cfg, build, tiles, key, device="cuda"):
         data.check_cv_head(head_metadata(path), scheme, {k}, path)
         sd, splits = load_file(str(path)), {"train", "dev", "holdout"}
         held = [t for t in tiles if data.fold_of(t, scheme) == k]
+        head = _head_class(path)(ae.CHANNELS)
     else:
         sd, splits = load_file(str(ae.BASELINE_FILE)), {"dev"}
         held = [t for t in tiles if t.split == "dev"]
-    head = dinov2.H0Head(ae.CHANNELS)
+        head = _head_class(ae.BASELINE_FILE)(ae.CHANNELS)
     head.load_state_dict({n[5:]: v for n, v in sd.items() if n.startswith("head.")}, strict=True)
     head = head.to(device).eval().requires_grad_(False)
     return devval.DevValidator(cfg, build, held, key, paths.TEAM / "features", head, device, splits=splits)

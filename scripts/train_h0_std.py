@@ -114,14 +114,14 @@ def main():
     folds = torch.tensor([data.fold_of(t) for t in train_tiles])
 
     full_head = train_h0.fit(ftr, ltr, seed=a.seed, tag="std_full", head=H0HeadStd(ae.CHANNELS))
-    save_head("std_full", full_head, {"fold_scheme": "id64"})
+    save_head("std_full", full_head, {"fold_scheme": "id64", "head_class": "std"})
 
     fold_heads = []
     for k in (0, 1):
         h = train_h0.fit(ftr[folds == k], ltr[folds == k], seed=a.seed + 1 + k, tag=f"std_fold{k}",
                          head=H0HeadStd(ae.CHANNELS))
         fold_heads.append(h)
-        save_head(f"std_fold{k}", h, {"fold_scheme": "id64"})
+        save_head(f"std_fold{k}", h, {"fold_scheme": "id64", "head_class": "std"})
     del ftr, ltr
 
     baseline_path = out_dir / "baseline_h0_std.safetensors"
@@ -134,7 +134,8 @@ def main():
     tensors.update({f"head.{k}": v.contiguous() for k, v in head_cpu.state_dict().items()})
     meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE), "patch": str(getattr(ae, "PATCH", 14)),
             "encoder_sha256": data.sha256(ae.ENCODER_FILE), "preprocess": ae.PREPROCESS,
-            "source": "scripts/train_h0_std.py", "note": "H4 InstanceNorm head (D056/D058), Train-only"}
+            "head_class": "std", "source": "scripts/train_h0_std.py",
+            "note": "H4 InstanceNorm head (D056/D058), Train-only"}
     save_file(tensors, str(baseline_path), metadata=meta)
 
     dev_tiles = [t for t in tiles if t.split == "dev"]

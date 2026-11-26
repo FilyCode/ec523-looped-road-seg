@@ -50,17 +50,19 @@ class H0HeadBig(nn.Sequential):
                          nn.Conv2d(256, 1, 1))
 
 
-class H0HeadStd(nn.Sequential):
-    """W2 "per-tile feature standardisation" variant (H4, docs/H0_ENCODER_TASKS.md): InstanceNorm2d
-    (affine=False) over the token grid before the first conv, removing each tile's own per-channel
-    mean/scale offset -- the IBN-Net-style fix for tile-level appearance shift. Otherwise identical to
-    H0Head. Experiment-only (scripts/train_h0_w2.py); H0Head itself stays the production head."""
+class H0HeadStd(H0Head):
+    """W2 "per-tile feature standardisation" variant (H4, docs/H0_ENCODER_TASKS.md): InstanceNorm
+    (affine=False, no learnable parameters) over the token grid before H0Head's own conv stack,
+    removing each tile's own per-channel mean/scale offset -- the IBN-Net-style fix for tile-level
+    appearance shift. Applied functionally in `forward`, not as a registered submodule, specifically so
+    this class's `state_dict()` stays byte-identical to `H0Head`'s own (same keys, same shapes) --
+    every existing loader that hardcodes `H0Head(c)` then `load_state_dict(sd)` (train_refiner.py's
+    `_frozen_head`, side_v3l.py's `load_baseline`, this module's own `load_baseline_file`) must be told
+    which class a given file was trained with (metadata `head_class`, D058) rather than infer it from
+    the tensors, since the tensors alone cannot distinguish the two architectures."""
 
-    def __init__(self, c):
-        super().__init__(nn.InstanceNorm2d(c, affine=False),
-                         nn.Conv2d(c, 128, 3, padding=1), nn.GroupNorm(8, 128), nn.GELU(),
-                         nn.Conv2d(128, 128, 3, padding=1), nn.GroupNorm(8, 128), nn.GELU(),
-                         nn.Conv2d(128, 1, 1))
+    def forward(self, x):
+        return super().forward(F.instance_norm(x))
 
 
 def h0_logits(head, f, out_hw):
@@ -97,7 +99,10 @@ def load_baseline_file(path, device):
     sd = load_file(str(path), device="cpu")
     vit = build_vit(meta["vit_name"], int(meta["img_size"]))
     vit.load_state_dict({k[4:]: v for k, v in sd.items() if k.startswith("vit.")}, strict=True)
-    head = H0Head(vit.embed_dim)
+    # head_class (D058): see side_v3l.load_baseline's identical fix -- H0HeadStd's state_dict is
+    # byte-identical to H0Head's by design, so the metadata alone can tell them apart.
+    head_cls = {"plain": H0Head, "std": H0HeadStd}[meta.get("head_class", "plain")]
+    head = head_cls(vit.embed_dim)
     head.load_state_dict({k[5:]: v for k, v in sd.items() if k.startswith("head.")}, strict=True)
     model = DinoAdapter(vit, head, int(meta["img_size"])).to(device).eval()
     model.requires_grad_(False)

@@ -76,8 +76,9 @@ def test_main_trains_full_fold0_fold1_under_std_tags_never_touching_production(t
     assert sorted(fold0_rows) == [0.0, 1.0]  # tiles 0,1: fold 0
     assert sorted(fold1_rows) == [2.0, 3.0]  # tiles 2,3: fold 1
 
-    assert saved["std_full"] == {"fold_scheme": "id64"}
-    assert saved["std_fold0"] == {"fold_scheme": "id64"} and saved["std_fold1"] == {"fold_scheme": "id64"}
+    assert saved["std_full"] == {"fold_scheme": "id64", "head_class": "std"}
+    assert saved["std_fold0"] == {"fold_scheme": "id64", "head_class": "std"}
+    assert saved["std_fold1"] == {"fold_scheme": "id64", "head_class": "std"}
 
     baseline_path = out_dir / "baseline_h0_std.safetensors"
     assert baseline_path.is_file()
@@ -86,6 +87,7 @@ def test_main_trains_full_fold0_fold1_under_std_tags_never_touching_production(t
     assert meta["preprocess"] == "stand-in-preprocess"  # not dinov2's own hardcoded string
     assert meta["patch"] == "16" and meta["vit_name"] == "stand-in-vit"
     assert meta["note"] == "H4 InstanceNorm head (D056/D058), Train-only"
+    assert meta["head_class"] == "std"
 
     result = (out_dir / "h0_std_result.json").read_text()
     assert "baseline_h0_std.safetensors" in result
