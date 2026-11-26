@@ -85,6 +85,21 @@ def missing_stress(tiles, key, stress_root):
             or not cache.path_for(paths.TEAM / "features", key, t, "stress1001").is_file()]
 
 
+def run_baseline_file(cfg):
+    """The E+H0 baseline this run ships with, recorded as run.json baseline_sha256 (build_final_package.py
+    packages the file with that sha256). The all-data model (CV scheme, cv_round "final") ships the all-data
+    head (D045): WEIGHTS_DIR/baseline_h0_<scheme>_all.safetensors, FileNotFoundError if it is missing (an
+    all-data refiner must never be paired with the Train-only head). Every other run: ae.BASELINE_FILE."""
+    scheme = cfg.get("fold_scheme", "id64")
+    if scheme in data.CV_FOLDS and cfg.get("cv_round") == "final":
+        path = Path(ae.WEIGHTS_DIR) / f"baseline_h0_{scheme}_all.safetensors"
+        if not path.is_file():
+            raise FileNotFoundError(f"cv_round 'final' ships the all-data baseline {path}, which is missing "
+                                    "(scripts/train_h0.py --fold-scheme <scheme> --all-data, D045)")
+        return path
+    return Path(ae.BASELINE_FILE)
+
+
 def dev_validator(cfg, build, tiles, key, device="cuda"):
     """The DevValidator of config val_every (None without it), scoring what the run's evaluation scores.
     Two-fold schemes: every dev tile, y0 from the baseline file's head (the dev evaluation's). CV round k:
@@ -167,8 +182,9 @@ def main():
                                  f"config has {cfg.get(k)!r}")
         rec = runlog.resume(run_dir)  # appends a segment; gpu_hours sums the segments
     else:
+        base_sha = data.sha256(run_baseline_file(cfg))
         rec = runlog.start(run_dir, {**cfg, "overfit": a.overfit, "max_steps": a.max_steps,
-                                     "encoder": ae.NAME, "baseline_sha256": data.sha256(ae.BASELINE_FILE)})
+                                     "encoder": ae.NAME, "baseline_sha256": base_sha})
     train.fit(cfg, ts, fold_heads, "cuda", run_dir, build=build,
               max_steps=a.max_steps or None, resume=a.resume, val=val)
     log = json.loads((run_dir / "loss_log.json").read_text())

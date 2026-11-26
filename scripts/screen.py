@@ -68,8 +68,8 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import load_file
 
-from roadseg import active_encoder as ae
 from roadseg import data, paths, train
+from roadseg.encoder_select import active_encoder as ae  # ROADSEG_ENCODER_MODULE; never import it directly
 from roadseg.encoders import dinov2
 from roadseg.v2 import V2Options
 
@@ -1013,7 +1013,9 @@ def _st_meta(path):
 
 def build_cv_baseline(fold, path=None, load_encoder=None, head_tag=None):
     """Encoder + CV head (default x{fold}) as a staff-loadable baseline file (metadata as ae.save_baseline
-    plus the head's fold_scheme, excluded_folds, file name and sha256); written to a temp file, renamed."""
+    plus the head's fold_scheme, excluded_folds, file name and sha256); written to a temp file, renamed.
+    ae is the encoder_select module: one with save_baseline_file (side_v3l) writes the file itself, with its
+    own preprocess tag and patch; otherwise (active_encoder, DINOv2) dinov2.save_baseline as before."""
     head_tag = head_tag or data.cv_head_tag(CV_SCHEME, (fold,))
     head_path, path = ae.h0_file(head_tag), Path(path or cv_baseline_path(fold))
     if not head_path.is_file():
@@ -1021,23 +1023,31 @@ def build_cv_baseline(fold, path=None, load_encoder=None, head_tag=None):
                                 "(scripts/qsub/train_h0_cv.qsub)")
     hmeta = _st_meta(head_path)
     data.check_cv_head(hmeta, CV_SCHEME, {fold}, head_path)
-    head = dinov2.H0Head(ae.CHANNELS)
+    head = dinov2.H0Head(ae.CHANNELS)  # the head class both modules' load_baseline build
     head.load_state_dict({n[5:]: v for n, v in load_file(str(head_path)).items()}, strict=True)
-    meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
-            "encoder_sha256": data.sha256(ae.ENCODER_FILE), "fold_scheme": hmeta["fold_scheme"],
-            "excluded_folds": hmeta["excluded_folds"],
-            "head_file": head_path.name, "head_sha256": data.sha256(head_path)}
+    fold_meta = {"fold_scheme": hmeta["fold_scheme"], "excluded_folds": hmeta["excluded_folds"],
+                 "head_file": head_path.name, "head_sha256": data.sha256(head_path)}
     tmp = path.with_name(f".{path.name}.{socket.gethostname()}.{os.getpid()}.tmp")  # tasks share the FS
-    dinov2.save_baseline(tmp, (load_encoder or ae.load_encoder)("cpu"), head, meta)
+    vit = (load_encoder or ae.load_encoder)("cpu")
+    if hasattr(ae, "save_baseline_file"):
+        ae.save_baseline_file(tmp, head, fold_meta, vit=vit)
+    else:
+        meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
+                "encoder_sha256": data.sha256(ae.ENCODER_FILE), **fold_meta}
+        dinov2.save_baseline(tmp, vit, head, meta)
     os.replace(tmp, path)
     return path
 
 
 def check_cv_baseline(path, fold):
     """ValueError unless the eval baseline at `path` holds head x{fold}: metadata fold_scheme CV_SCHEME and
-    excluded_folds exactly {fold}, every head.* tensor equal to the head file's, and the current encoder's
-    sha256."""
+    excluded_folds exactly {fold}, every head.* tensor equal to the head file's, the current encoder's
+    sha256, and the encoder module's preprocess tag (its load_baseline refuses any other, but only at eval
+    time, after training)."""
     meta, tag = _st_meta(path), data.cv_head_tag(CV_SCHEME, (fold,))
+    if meta.get("preprocess") != ae.PREPROCESS:
+        raise ValueError(f"eval baseline {path} records preprocess {meta.get('preprocess')!r}, encoder "
+                         f"module {ae.__name__} needs {ae.PREPROCESS!r}; delete the baseline to rebuild it")
     data.check_cv_head(meta, CV_SCHEME, {fold}, path)
     excluded = sorted(int(k) for k in meta["excluded_folds"].split(","))
     if excluded != [fold]:
