@@ -1,7 +1,8 @@
 #!/bin/bash -l
 #$ -P ec523kb
 #$ -N rs_screen
-#$ -l h_rt=08:00:00
+# h_rt: one DINOv3-L CV round is ~9-10 h (60 epochs, val_every 1; review F3), so 8 h would SIGKILL it
+#$ -l h_rt=16:00:00
 #$ -pe omp 3
 #$ -l mem_per_core=4G
 #$ -l gpus=1
@@ -18,7 +19,8 @@
 # partial one is moved to <eval name>.partial.<epoch seconds>).
 # Submit from a pinned worktree at one clean commit (no commits there while jobs run); make the manifest
 # in that same worktree: task-line refuses a manifest recorded at another git HEAD.
-#   qsub -t 1-<N> -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_<tag>.tsv scripts/qsub/screen_run.qsub
+#   qsub -t 1-<N> -tc 6 -v MANIFEST=$TEAM/runs/screen/manifest_<tag>.tsv[,ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l] scripts/qsub/screen_run.qsub
+# The manifest records its encoder; task-line, eval-baseline and train-action refuse a different active one.
 # Artifacts: $TEAM/runs/<run>/{run.json (with metrics), refiner_ema.safetensors, <eval name>/report.json};
 # log line SCREEN_DONE <arm> <seed> <run> <eval name> score=<score>.
 # T9 runs (config val_every): also refiner_ema_best.safetensors, epoch_log.json and <run>/eval_dev_best/report.json;
@@ -32,6 +34,7 @@ TEAM=/projectnb/ec523kb/students/phitro/team_shared
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "SCREEN_FAIL tracked files modified in $(pwd); run from a clean pinned worktree" >&2; exit 2
 fi
+echo "encoder $($PY -c 'from roadseg.encoder_select import active_encoder as a; print(a.NAME)')"
 echo "commit $(git rev-parse --short HEAD) task $SGE_TASK_ID manifest $MANIFEST"
 LINE=$($PY scripts/screen.py task-line --manifest "$MANIFEST" --index "$SGE_TASK_ID")
 read -r ARM SEED CFG RUN VARIANT EVAL_MANIFEST EVAL_NAME <<< "$LINE"
