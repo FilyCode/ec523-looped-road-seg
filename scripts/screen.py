@@ -49,6 +49,7 @@ import argparse
 import copy
 import enum
 import hashlib
+import importlib
 import json
 import os
 import shutil
@@ -83,10 +84,10 @@ NON_TRAINING = frozenset({"name", "model", "v2", "variant"})  # read by the buil
 MANIFEST_COLS = ("arm", "seed", "config", "run", "variant", "config_sha256")
 # T10 CV rows add the scored fold and its eval manifest (path relative to the repo root, the job's cwd)
 CV_MANIFEST_COLS = MANIFEST_COLS + ("cv_round", "eval_manifest", "eval_manifest_sha256")
-# what encoder_select loads when ROADSEG_ENCODER_MODULE is unset, and its NAME (a test pins it to
-# roadseg.active_encoder.NAME); a manifest or run.json without a recorded encoder is taken to be this one
+# what encoder_select loads when ROADSEG_ENCODER_MODULE is unset, and its NAME; a manifest or run.json
+# without a recorded encoder is taken to be this one
 DEFAULT_ENCODER_MODULE = "roadseg.active_encoder"
-DEFAULT_ENCODER = "dinov2_b14_896"
+DEFAULT_ENCODER = importlib.import_module(DEFAULT_ENCODER_MODULE).NAME
 DEV_MANIFEST = "splits/manifests/dev.json"  # screen rows: eval on dev with the default baseline into eval_dev
 
 # Arm name -> overrides, deep-merged on configs/refiner_v1.json (dicts merge, everything else replaces).
