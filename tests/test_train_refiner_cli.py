@@ -147,3 +147,18 @@ def test_resume_with_a_different_schedule_or_stop_refused(tr, monkeypatch, tmp_p
     prior = {} if old is None else {key: old}
     with pytest.raises(ValueError, match=f"run.json records {key} {old!r}, the config has {new!r}"):
         _run(tr, monkeypatch, tmp_path, ["--resume"], prior_seed=11, cfg_extra={key: new}, prior_extra=prior)
+
+
+def test_final_round_records_the_all_data_baseline(tr, monkeypatch, tmp_path):
+    """cv_round "final" ships the all-data head (D045); other runs keep ae.BASELINE_FILE; a missing all-data
+    file is refused rather than silently replaced by the Train-only one."""
+    monkeypatch.setattr(ae, "WEIGHTS_DIR", tmp_path)
+    monkeypatch.setattr(ae, "BASELINE_FILE", tmp_path / "baseline_h0_v1.safetensors")
+    final = {"fold_scheme": "cv5_v1", "cv_round": "final"}
+    with pytest.raises(FileNotFoundError, match="all-data baseline"):
+        tr.run_baseline_file(final)
+    (tmp_path / "baseline_h0_cv5_v1_all.safetensors").write_bytes(b"x")
+    assert tr.run_baseline_file(final) == tmp_path / "baseline_h0_cv5_v1_all.safetensors"
+    train_only = tmp_path / "baseline_h0_v1.safetensors"
+    assert tr.run_baseline_file({"fold_scheme": "cv5_v1", "cv_round": 0}) == train_only
+    assert tr.run_baseline_file({}) == train_only

@@ -313,6 +313,15 @@ ARMS = {
     "w7_clip3": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
     "w7_clip10": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "grad_clip"}),
     "w7_stress50": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "stress_fraction"}),
+    # recall-leaning Tversky loss (owner 2026-11-24; tests/test_tversky.py)
+    "w9_tversky": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "tversky"}),
+    # the best DINOv3-L recipe (D053) + Tversky, and its CV arms (owner 2026-11-25)
+    "w9_tversky_lr5e4_hole2": ("addition", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr",
+                                            "interior_w", "tversky"}),
+    "w8_cv_prog16_lr5e4_hole2": ("diagnostic", {"progress", "epochs", "log_gnorm", "lr", "interior_w",
+                                                "val_every"}),
+    "w9_cv_prog16_lr5e4_hole2_tversky": ("diagnostic", {"progress", "epochs", "log_gnorm", "lr", "interior_w",
+                                                        "tversky", "val_every"}),
 }
 
 
@@ -378,5 +387,20 @@ def test_w8_cv_arms():
     assert _differing(hole, plain) == {"name", "interior_w"}
     for arm in ("w8_cv_prog16_hole2", "w8_cv_prog16"):
         assert screen.KINDS5E[arm] == "diagnostic"
+        assert not any(arm in w for w in (screen.WAVE2, screen.WAVE3, screen.WAVE4, screen.WAVE5))
+        assert arm not in screen._wave_arms(5)
+
+
+def test_w8_w9_cv_arms_on_the_best_dinov3_recipe():
+    """The CV arm of the best DINOv3-L cell is w6_lr5e4_hole2 without stop_epoch, with val_every 1; the
+    Tversky CV arm and screen arm add only the tversky key; none is in a dev wave list."""
+    best = screen.make_cv_config("w8_cv_prog16_lr5e4_hole2", 0)
+    screen_cell = screen.make_config("w6_lr5e4_hole2")
+    assert (best["epochs"], best["val_every"], best["lr"]) == (60, 1, 5e-4) and "stop_epoch" not in best
+    assert _differing(best, screen_cell) - {"fold_scheme", "cv_round"} == {"name", "stop_epoch", "val_every"}
+    tv = screen.make_cv_config("w9_cv_prog16_lr5e4_hole2_tversky", 0)
+    assert _differing(tv, best) == {"name", "tversky"}
+    assert _differing(screen.make_config("w9_tversky_lr5e4_hole2"), screen_cell) == {"name", "tversky"}
+    for arm in ("w8_cv_prog16_lr5e4_hole2", "w9_cv_prog16_lr5e4_hole2_tversky", "w9_tversky_lr5e4_hole2"):
         assert not any(arm in w for w in (screen.WAVE2, screen.WAVE3, screen.WAVE4, screen.WAVE5))
         assert arm not in screen._wave_arms(5)

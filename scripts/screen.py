@@ -68,8 +68,8 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import load_file
 
-from roadseg import active_encoder as ae
 from roadseg import data, paths, train
+from roadseg.encoder_select import active_encoder as ae  # ROADSEG_ENCODER_MODULE; never import it directly
 from roadseg.encoders import dinov2
 from roadseg.v2 import V2Options
 
@@ -459,6 +459,9 @@ W5R_DETAIL_SMALL = {**W5R_DETAIL, "width": 8}
 # weight lam * (1 - alpha) = 0.5 under the recipe's progress term.
 W5K_PROG16 = {"m": 16, "window": 4}
 W5K_LATE_FP = {"lam": 1.0, "nmax": 11}
+# owner 2026-11-25: the best DINOv3-L recipe (w6_lr5e4_hole2, D053, 54.170) and the w9 Tversky term
+W9_BEST_V3L = {"progress": W5K_PROG16, "log_gnorm": True, "lr": 5e-4, "interior_w": {"lam": 2.0, "r": 2}}
+W9_TVERSKY = {"w": 1.0, "alpha": 0.3, "beta": 0.7}
 
 
 def build_wave5e(ref):
@@ -604,6 +607,19 @@ def build_wave5e(ref):
         # rgb_readout (z is a LoopState there), so it needs code first.
         "w7_stress50": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
                                            "stress_fraction": 0.5})),
+        # owner 2026-11-24: weak-point analysis of the best model has false negatives dominating (FN/union
+        # 0.262 vs FP/union 0.133, n=70 dev tiles; findings/2026-11-24/weakpoints/CONTROLLER.md), mostly wide
+        # urban roads predicted at about half the GT width. Recall-leaning soft Tversky (Salehi et al. 2017,
+        # alpha 0.3 FP, beta 0.7 FN) added to every step loss and to L_prog, on the w5g_prog16 base.
+        "w9_tversky": ("addition", final({"progress": W5K_PROG16, "log_gnorm": True,
+                                          "tversky": {"w": 1.0, "alpha": 0.3, "beta": 0.7}})),
+        # owner 2026-11-25: the best DINOv3-L cell (w6_lr5e4_hole2, D053) is the CV recipe; Tversky is
+        # tested on top of it on DINOv3-L (ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l). CV arms
+        # (rounds 0..4, D040) run all 60 epochs with val_every 1; the Tversky CV arm runs only if it wins.
+        "w9_tversky_lr5e4_hole2": ("addition", final({**W9_BEST_V3L, "tversky": W9_TVERSKY})),
+        "w8_cv_prog16_lr5e4_hole2": ("diagnostic", full({**W9_BEST_V3L, "epochs": 60, "val_every": 1})),
+        "w9_cv_prog16_lr5e4_hole2_tversky": ("diagnostic", full({**W9_BEST_V3L, "tversky": W9_TVERSKY,
+                                                                  "epochs": 60, "val_every": 1})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
@@ -997,7 +1013,9 @@ def _st_meta(path):
 
 def build_cv_baseline(fold, path=None, load_encoder=None, head_tag=None):
     """Encoder + CV head (default x{fold}) as a staff-loadable baseline file (metadata as ae.save_baseline
-    plus the head's fold_scheme, excluded_folds, file name and sha256); written to a temp file, renamed."""
+    plus the head's fold_scheme, excluded_folds, file name and sha256); written to a temp file, renamed.
+    ae is the encoder_select module: one with save_baseline_file (side_v3l) writes the file itself, with its
+    own preprocess tag and patch; otherwise (active_encoder, DINOv2) dinov2.save_baseline as before."""
     head_tag = head_tag or data.cv_head_tag(CV_SCHEME, (fold,))
     head_path, path = ae.h0_file(head_tag), Path(path or cv_baseline_path(fold))
     if not head_path.is_file():
@@ -1005,23 +1023,31 @@ def build_cv_baseline(fold, path=None, load_encoder=None, head_tag=None):
                                 "(scripts/qsub/train_h0_cv.qsub)")
     hmeta = _st_meta(head_path)
     data.check_cv_head(hmeta, CV_SCHEME, {fold}, head_path)
-    head = dinov2.H0Head(ae.CHANNELS)
+    head = dinov2.H0Head(ae.CHANNELS)  # the head class both modules' load_baseline build
     head.load_state_dict({n[5:]: v for n, v in load_file(str(head_path)).items()}, strict=True)
-    meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
-            "encoder_sha256": data.sha256(ae.ENCODER_FILE), "fold_scheme": hmeta["fold_scheme"],
-            "excluded_folds": hmeta["excluded_folds"],
-            "head_file": head_path.name, "head_sha256": data.sha256(head_path)}
+    fold_meta = {"fold_scheme": hmeta["fold_scheme"], "excluded_folds": hmeta["excluded_folds"],
+                 "head_file": head_path.name, "head_sha256": data.sha256(head_path)}
     tmp = path.with_name(f".{path.name}.{socket.gethostname()}.{os.getpid()}.tmp")  # tasks share the FS
-    dinov2.save_baseline(tmp, (load_encoder or ae.load_encoder)("cpu"), head, meta)
+    vit = (load_encoder or ae.load_encoder)("cpu")
+    if hasattr(ae, "save_baseline_file"):
+        ae.save_baseline_file(tmp, head, fold_meta, vit=vit)
+    else:
+        meta = {"vit_name": ae.VIT_NAME, "img_size": str(ae.IMG_SIZE),
+                "encoder_sha256": data.sha256(ae.ENCODER_FILE), **fold_meta}
+        dinov2.save_baseline(tmp, vit, head, meta)
     os.replace(tmp, path)
     return path
 
 
 def check_cv_baseline(path, fold):
     """ValueError unless the eval baseline at `path` holds head x{fold}: metadata fold_scheme CV_SCHEME and
-    excluded_folds exactly {fold}, every head.* tensor equal to the head file's, and the current encoder's
-    sha256."""
+    excluded_folds exactly {fold}, every head.* tensor equal to the head file's, the current encoder's
+    sha256, and the encoder module's preprocess tag (its load_baseline refuses any other, but only at eval
+    time, after training)."""
     meta, tag = _st_meta(path), data.cv_head_tag(CV_SCHEME, (fold,))
+    if meta.get("preprocess") != ae.PREPROCESS:
+        raise ValueError(f"eval baseline {path} records preprocess {meta.get('preprocess')!r}, encoder "
+                         f"module {ae.__name__} needs {ae.PREPROCESS!r}; delete the baseline to rebuild it")
     data.check_cv_head(meta, CV_SCHEME, {fold}, path)
     excluded = sorted(int(k) for k in meta["excluded_folds"].split(","))
     if excluded != [fold]:
