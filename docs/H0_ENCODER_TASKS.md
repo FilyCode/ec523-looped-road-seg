@@ -165,6 +165,18 @@ as in D038's `scripts/make_w3_gridd4_mixh0_config.py` (Rocio's branch); evaluate
   was not measured. Before shipping: the recall/false-road breakdown, and a full refiner-training run to
   confirm the K0 gain survives into K4/K8. Full writeup `DECISIONS.md` D056. Not yet run on DINOv2 (H4's
   original scope) -- DINOv3-L tested first as the team's current leading encoder.
+- **Full-loop validation 2026-11-25/26 (Rocio, D058): fails, closed.** Trained the genuine Train-only id64
+  trio (`full`/`fold0`/`fold1`) with `H0HeadStd`, bundled as `baseline_h0_std.safetensors`
+  (`scripts/train_h0_std.py`), then D053's recipe on top (`fold_heads: std_fold`, 3 seeds). Caught a real
+  bug first: `H0HeadStd`'s original design broke state-dict compatibility with `H0Head`, and every loader
+  in the tree hardcoded `H0Head(...)` construction -- would have silently run the wrong forward pass with
+  no error. Fixed (forward-only subclass, `head_class` metadata selection) before training anything.
+  Recall/false-road breakdown: 60.9% recall on the 207 missed tiles (mean IoU 0.029), 76/231 (32.9%)
+  false-road on correctly-empty tiles -- same order of magnitude as the production head's own numbers, not
+  worse by a qualitative margin. **But the full-loop score fails Philipp's own freeze-plan bar** (paired
+  diff > 2 SE, 3/3 seeds): vs D053, paired +0.532/-0.045/-0.253, only 1/3 seeds improve, mean +0.078 (SE
+  ~0.235) -- nowhere near significant. **D053 (Train-only H0, no further normalisation) stays the recipe
+  for the 5-fold CV; the CV heads are not being retrained as `std`.** Full writeup `DECISIONS.md` D058.
 
 ### H5. Recall-weighted loss, only inside a combined arm (rank 5)
 

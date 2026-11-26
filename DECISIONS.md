@@ -2076,3 +2076,67 @@ further here (would need a per-tile breakdown to say why).
 least K12 (and reasonably through K16) without a hidden collapse -- relevant for the final hand-in's own K
 choice and for the 5-fold CV discussion (separate, still open with Philipp). Does not change D053's own
 K4-level result or verdict (54.170, best on record).
+
+## D058 — D056's H4 head in the full loop: fails Philipp's freeze-plan bar, D053 stays Train-only (2026-11-25/26)
+
+Philipp's 25 Nov freeze-plan request (`team_shared/messages/2026-11-25b_philipp_to_rocio.md`, item 3):
+validate D056's `H0HeadStd` (InstanceNorm2d-ahead-of-conv, a real K0 win: +0.0099 mean dev A, D056) through
+an actual refiner-training run, not just the K0-only diagnostic. Bar, per the freeze plan: adopted only if
+the paired difference against D053 exceeds 2 SE, 3/3 seeds.
+
+**A real bug caught before training anything, not a design afterthought:** the original `H0HeadStd`
+(InstanceNorm2d as a new `nn.Sequential` item ahead of `H0Head`'s conv stack) shifted every later layer's
+state_dict key index, making it byte-incompatible with `H0Head`. Worse, every loader that reads a fold-head
+or baseline file (`train_refiner.py`'s `_frozen_head`/`dev_validator`, `side_v3l.py`'s `load_baseline`,
+`dinov2.py`'s `load_baseline_file`) hardcodes `H0Head(...)` construction -- so even with compatible keys,
+the loaded object would have silently run as a plain `H0Head` (skipping the normalisation entirely) with
+**no error at all**. Fixed by redesigning `H0HeadStd` as a forward-only subclass of `H0Head`: InstanceNorm
+(affine=False, no learnable parameters) applied functionally in `forward`, never registered as a submodule,
+so its `state_dict()` is byte-identical to `H0Head`'s. Added a `head_class` metadata field so the three
+loading sites can tell which class to instantiate (absent/"plain" for every file predating this fix,
+behaviour-preserving; "std" for `scripts/train_h0_std.py`'s files). New tests cover both the save/load
+round-trip (`test_encoder.py`) and the fold-head metadata selection (`test_cv_heads.py`).
+
+**New `scripts/train_h0_std.py`** reproduces `scripts/train_h0.py`'s id64 trio (`full`/`fold0`/`fold1`) with
+`H0HeadStd` under new `std_*` tags, bundled as `baseline_h0_std.safetensors` -- never touching the
+production `h0_fold0`/`h0_fold1`/`baseline_h0_v1` files (D036). `scripts/make_v3l_lr5e4_hole2_std_config.py`
+wires D053's exact recipe (`w6_lr5e4_hole2`) onto it via `fold_heads: std_fold` (same mechanism as the
+val_like configs).
+
+**H0 training measured 2026-11-25 (job 8947624; corrected design, the first attempt's output was stale and
+discarded):**
+
+| | value |
+|---|---:|
+| dev_A (full std head, K0) | 0.4908 |
+| recall on the 207 missed tiles | 60.9% (n=207), mean road IoU 0.0286 |
+| false-road cost on the 231 correctly-empty tiles | 76/231 (32.9%) |
+
+(vs the production Train-only head: dev_A 0.4883; D052's all-data head false-road cost for reference,
+73/231 (31.6%) -- the std head's false-road rate is slightly higher but the same order of magnitude, not
+a qualitatively worse regime.)
+
+**Refiner training measured 2026-11-25/26 (jobs 8952576-578 train, 8964062-064 eval;
+`$TEAM/runs/{v2s_w6_lr5e4_hole2_std_s1{1,2,3},eval_w6_lr5e4_hole2_std_s1{1,2,3}}/`, baseline
+`baseline_h0_std.safetensors`, `fold_heads: std_fold` confirmed in every `run.json`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4908 | 0.5296 | 0.5465 | 0.5522 | 0.5505 | 0.5493 | 54.564 |
+| 12 | 0.4908 | 0.5269 | 0.5420 | 0.5466 | 0.5473 | 0.5472 | 54.113 |
+| 13 | 0.4908 | 0.5263 | 0.5401 | 0.5465 | 0.5470 | 0.5475 | 54.067 |
+| **mean** | 0.4908 | 0.5276 | 0.5429 | **0.5484** | 0.5483 | 0.5480 | **54.248** |
+
+**Against D053 (Train-only H0, same recipe otherwise):** paired by seed, **+0.532 / -0.045 / -0.253**,
+positive on only **1/3 seeds**, mean **+0.078** (sample SE ~=0.235 over the 3 paired differences). This
+is far short of the freeze plan's own bar (paired diff > 2 SE ~= 0.47) and the sign is not consistent --
+**fails the adoption bar outright.** Loop gain G=A4-A1 (0.0226/0.0197/0.0202, mean 0.0208) is marginally
+higher than D053's own (0.0193), but moot given the primary score comparison fails.
+
+**Verdict: the H4 InstanceNorm head's real K0-only gain (D056) does not carry through to a win in the full
+loop.** s11's large positive (+0.532) is the only seed the result would look like a win from alone -- the
+other two seeds are small losses, consistent with this track's repeated pattern (D050, D051, D054) of a
+first-guess-level fix not surviving contact with the trained refiner. **Per Philipp's own stated action**:
+D053 (Train-only H0, no further normalisation) stays the recipe for the 5-fold CV; the 5 CV heads and the
+all-data head should NOT be retrained as `std` -- reported back so that prep work is skipped, not run
+speculatively ahead of this result.

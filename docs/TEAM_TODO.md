@@ -77,6 +77,16 @@ and its runs into its own plan section.
   - A4. Disk cleanup: already done earlier (see the 21 Nov hand-off item 4 below).
   - B (val_like rural-road-removal diagnostic): not done, deprioritized behind A3 -- flagged to Philipp
     as deliberately deferred, not forgotten.
+- [x] **Rocio (25-26 Nov, from Philipp's freeze-plan message): D056's `std` head in the full loop (D058).**
+  Caught a real bug before training anything: `H0HeadStd`'s original design broke state-dict
+  compatibility with `H0Head`, and every loader in the tree hardcoded `H0Head(...)` -- would have silently
+  run the wrong forward pass with no error at all. Fixed (forward-only subclass + `head_class` metadata
+  selection), then trained the genuine Train-only id64 trio and D053's recipe on top, 3 seeds. **Fails
+  Philipp's own freeze-plan bar** (paired diff > 2 SE, 3/3 seeds): vs D053, paired +0.532/-0.045/-0.253,
+  only 1/3 seeds improve, mean +0.078 (SE ~0.235). Recall/false-road breakdown reported as requested
+  (60.9% recall, 32.9% false-road -- same order of magnitude as production, not worse). **D053 stays the
+  recipe; the 5 CV heads/all-data head are NOT being retrained as `std`** -- reported back before that
+  prep work started. Full writeup `DECISIONS.md` D058.
   - C: **Done (D055).** Control number corrected to 52.317 (was 52.447); the DINOv2 three-way control
     `w6b_vl_prog16_hole2` does exist (mean 53.766, confirms the stacking failure isn't DINOv3-L-specific);
     Welch-SE yardstick applied (neither D050-D049 nor D051-D047 is resolvable at this SE); G-vs-H0
