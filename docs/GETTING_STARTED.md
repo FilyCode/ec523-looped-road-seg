@@ -290,6 +290,8 @@ the staff baseline encoder may be used after the midterm if we want (D002). The 
 yet a one-file edit (D002; plan: "Switching encoders" in `docs/history/plans/2026-10-14-refiner-v1.md`).
 A switch means rerunning the feature cache, H0 and refiner training.
 
+**DINOv3-L runs need `ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l`**, passed with `qsub -v ...,ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l` (weights: `$TEAM/weights/dinov3_l16_1024`). Without it every script silently uses DINOv2. From PR w12 on, CV manifests record the encoder and refuse a mismatch. (Since D047 DINOv3-L/16 at 1024 px is the leading encoder; the paragraph above is the 2026-10 state.)
+
 ### Team folder
 
 `TEAM=/projectnb/ec523kb/students/phitro/team_shared` (ACLs for all three of us):
@@ -456,7 +458,7 @@ G2 status: owner passed (job 8140986); rrquiroz passed (job 8152342); tblst800 p
 
 Midway submitted 2026-11-02. Wave 4 (`docs/superpowers/plans/2026-11-02-wave4.md`) tests every allowed idea; there is
 no fixed recipe-freeze date (the Nov 8 "G3" was the team's own outline); a fixed model is planned in about 2–3 weeks;
-final Dec 14–18 (checkpoint-freeze date to be set by the owner).
+final model 5 Dec 2026, presentation and report 10 Dec 2026 (`docs/STAFF_ANSWERS.md`; the checkpoint-freeze date is set by the owner).
 
 ### Things to get right in model.py (from reading the plan against the runner)
 
@@ -464,4 +466,4 @@ final Dec 14–18 (checkpoint-freeze date to be set by the owner).
   convolutions come after the tanh, the bound that keeps K=6 and K=8 stable is lost.
 - `predict.py` enforces deterministic CUDA algorithms. Some ops raise an error in that mode,
   so test the model on GPU early (`env/check_gpu.qsub` is a template), and run inference in fp32.
-- No dropout, no step counter, no randomness inside `step()`, or prefix consistency breaks.
+- No dropout and no randomness inside `step()`, or prefix consistency breaks. A step count kept in z is allowed (TA, 2026-11-01, D024; `CLAUDE.md`).

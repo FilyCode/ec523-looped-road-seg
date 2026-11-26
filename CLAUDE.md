@@ -55,6 +55,7 @@ So: Claude does not draft report or slide prose.
 - Every control gets a written prediction **before** it is evaluated (outline §9; `DECISIONS.md` D009:
   the prediction gates evaluation, not training).
 - Known limitations live in docs/KNOWN_LIMITATIONS.md; every new one gets a row there.
+- **DINOv3-L runs need `ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l`**, passed with `qsub -v ...,ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l` (weights: `$TEAM/weights/dinov3_l16_1024`). Without it every script silently uses DINOv2. From PR w12 on, CV manifests record the encoder and refuse a mismatch.
 
 ## BU SCC
 
