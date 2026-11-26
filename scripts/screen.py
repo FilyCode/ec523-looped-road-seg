@@ -83,6 +83,10 @@ NON_TRAINING = frozenset({"name", "model", "v2", "variant"})  # read by the buil
 MANIFEST_COLS = ("arm", "seed", "config", "run", "variant", "config_sha256")
 # T10 CV rows add the scored fold and its eval manifest (path relative to the repo root, the job's cwd)
 CV_MANIFEST_COLS = MANIFEST_COLS + ("cv_round", "eval_manifest", "eval_manifest_sha256")
+# what encoder_select loads when ROADSEG_ENCODER_MODULE is unset, and its NAME (a test pins it to
+# roadseg.active_encoder.NAME); a manifest or run.json without a recorded encoder is taken to be this one
+DEFAULT_ENCODER_MODULE = "roadseg.active_encoder"
+DEFAULT_ENCODER = "dinov2_b14_896"
 DEV_MANIFEST = "splits/manifests/dev.json"  # screen rows: eval on dev with the default baseline into eval_dev
 
 # Arm name -> overrides, deep-merged on configs/refiner_v1.json (dicts merge, everything else replaces).
@@ -737,8 +741,10 @@ def git_head():
 
 def write_manifest(path, rows, head=None, cols=MANIFEST_COLS):
     """Line 1 records the commit the manifest was made at (task_line refuses any other HEAD), line 2 the
-    columns (MANIFEST_COLS, or CV_MANIFEST_COLS for CV rows)."""
-    text = f"#git_head={head or git_head()}\n#" + "\t".join(cols) + "\n" + "".join(
+    encoder NAME (task_line refuses a process whose active encoder differs; a manifest without the line is
+    legacy and only valid under DEFAULT_ENCODER), line 3 the columns (MANIFEST_COLS, or CV_MANIFEST_COLS for
+    CV rows)."""
+    text = f"#git_head={head or git_head()}\n#encoder={ae.NAME}\n#" + "\t".join(cols) + "\n" + "".join(
         "\t".join(str(r[c]) for c in cols) + "\n" for r in rows)
     return _write_new_or_same(path, text)
 
@@ -751,7 +757,28 @@ def check_manifest_head(manifest, head=None):
     if rec != now:
         raise ValueError(f"manifest {manifest} was made at HEAD {rec}, this checkout is at HEAD {now}: "
                          "run the array job from the worktree the manifest was made in")
+    enc = next((ln.removeprefix("#encoder=") for ln in lines[:3] if ln.startswith("#encoder=")), None)
+    check_encoder(enc, f"manifest {manifest}")
     return lines
+
+
+def check_encoder(recorded, what):
+    """ValueError unless `recorded` (an encoder NAME; None = a legacy record without one, taken to be
+    DEFAULT_ENCODER) is the NAME of the encoder this process runs with (ROADSEG_ENCODER_MODULE)."""
+    rec = DEFAULT_ENCODER if recorded is None else recorded
+    if rec != ae.NAME:
+        legacy = " (no encoder recorded: legacy default)" if recorded is None else ""
+        raise ValueError(f"{what} is for encoder {rec!r}{legacy}"
+                         f", this process runs encoder {ae.NAME!r}: submit with "
+                         f"-v ROADSEG_ENCODER_MODULE=<module> matching the manifest's encoder (unset = "
+                         f"{DEFAULT_ENCODER_MODULE})")
+
+
+def submit_vars(manifest):
+    """The -v list of the printed submit line: MANIFEST, plus ROADSEG_ENCODER_MODULE when not the default."""
+    mod = os.environ.get("ROADSEG_ENCODER_MODULE", DEFAULT_ENCODER_MODULE)
+    extra = "" if mod == DEFAULT_ENCODER_MODULE else f",ROADSEG_ENCODER_MODULE={mod}"
+    return f"MANIFEST={manifest}{extra}"
 
 
 def task_line(manifest, index, head=None):
@@ -759,7 +786,8 @@ def task_line(manifest, index, head=None):
     eval manifest) changed since or the current git HEAD is not the one the manifest was made at.
     Every row gets cv_round (None for a screen row), eval_manifest and eval_name (screen: dev, eval_dev)."""
     lines = check_manifest_head(manifest, head)
-    cols = tuple(lines[1][1:].split("\t")) if len(lines) > 1 and lines[1].startswith("#") else None
+    hdr = [ln for ln in lines if ln.startswith("#") and not ln.startswith(("#git_head=", "#encoder="))]
+    cols = tuple(hdr[0][1:].split("\t")) if hdr else None
     if cols not in (MANIFEST_COLS, CV_MANIFEST_COLS):
         raise ValueError(f"manifest {manifest} header {cols} is neither the screen columns {MANIFEST_COLS} "
                          f"nor the CV columns {CV_MANIFEST_COLS}")
@@ -797,10 +825,12 @@ def _read_json(path):
 
 
 def train_action(run_dir):
-    """B1: skip iff run.json has `metrics` (a finished run); else resume iff resume.pt exists."""
+    """B1: skip iff run.json has `metrics` (a finished run); else resume iff resume.pt exists. A finished run
+    whose run.json config "encoder" is not the active encoder is refused (ValueError), never skipped."""
     run_dir = Path(run_dir)
     rj = run_dir / "run.json"
     if rj.exists() and "metrics" in _read_json(rj):
+        check_encoder(_read_json(rj).get("config", {}).get("encoder"), f"finished run {run_dir}")
         return TrainAction.SKIP
     return TrainAction.RESUME if (run_dir / "resume.pt").exists() else TrainAction.FRESH
 
@@ -1169,7 +1199,8 @@ def main(argv=None):
         rows = manifest_rows(a.cfg, [int(s) for s in _list(a.seeds)],
                              a.arms if a.arms is not None else _wave_arms(a.wave), _list(a.exclude))
         out = write_manifest(a.out_dir / f"manifest_{a.tag}.tsv", rows)
-        print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6)")
+        print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6 -v {submit_vars(out)} "
+              "scripts/qsub/screen_run.qsub)")
     elif a.cmd == "task-line":
         r = task_line(a.manifest, a.index)
         print(r["arm"], r["seed"], r["config"], r["run"], r["variant"], r["eval_manifest"], r["eval_name"])
@@ -1186,7 +1217,7 @@ def main(argv=None):
     elif a.cmd == "cv-manifest":
         rows = cv_manifest_rows(a.cfg, a.arms, a.rounds)
         out = write_manifest(a.out_dir / f"manifest_{a.tag}.tsv", rows, cols=CV_MANIFEST_COLS)
-        print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6 -v MANIFEST={out} "
+        print(f"{out}\t{len(rows)} tasks (qsub -t 1-{len(rows)} -tc 6 -v {submit_vars(out)} "
               "scripts/qsub/screen_run.qsub)")
     elif a.cmd == "eval-baseline":
         print(eval_baseline(task_line(a.manifest, a.index)))

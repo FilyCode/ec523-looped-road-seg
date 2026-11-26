@@ -1,7 +1,8 @@
 #!/bin/bash -l
 #$ -P ec523kb
 #$ -N rs_train
-#$ -l h_rt=12:00:00
+# h_rt: all-data DINOv3-L run, ~0.2 h/epoch (523 steps x 1.34 s, review F3), 12 h left no margin at 60 epochs
+#$ -l h_rt=24:00:00
 #$ -pe omp 3
 #$ -l mem_per_core=4G
 #$ -l gpus=1
@@ -14,4 +15,5 @@ export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 # usage: qsub -v CFG=configs/refiner_v1.json,NAME=refiner_v1,EXTRA="--overfit 8 --max-steps 400" scripts/qsub/train_refiner.qsub
+echo "encoder $($PY -c 'from roadseg.encoder_select import active_encoder as a; print(a.NAME)') (ROADSEG_ENCODER_MODULE=${ROADSEG_ENCODER_MODULE:-unset})"
 $PY scripts/train_refiner.py --config "$CFG" --name "$NAME" ${EXTRA:-}
