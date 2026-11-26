@@ -1,11 +1,11 @@
-# Team to-do (updated 23 Nov 2026)
+# Team to-do (updated 26 Nov 2026)
 
 Tick a box and add your name when you finish something. Wave 4 is closed (plan
 `docs/superpowers/plans/2026-11-02-wave4.md`, sections "Results" and "Wave close"); ideas with status per item:
 `docs/IMPROVEMENT_IDEAS.md`; open limitations: `docs/KNOWN_LIMITATIONS.md`. Facts for the report:
 `docs/REPORT_FACTS.md`; generated numbers: `docs/RESULTS_TABLES.md`. `TEAM=/projectnb/ec523kb/students/phitro/team_shared`.
 
-## Where we are (9 Nov)
+## Where we are (9 Nov) -- SUPERSEDED, kept as history; current state: `PROJECT_STATE.md` (26 Nov)
 
 - Current recipe (not final): DINOv2-B/14 features + looped refiner with the RGB readout (D031), colour/blur/noise
   changes on the pixels and feature-grid flips (D032), 30 epochs. Reference runs: `$TEAM/runs/v2s_w4_rgb_enrich_color_s1{1,2,3}`
@@ -57,8 +57,8 @@ and its runs into its own plan section.
   - A2. **Done 2026-11-24:** `$TEAM/weights/dinov3_l16_1024/` now has everything (encoder + sha256 +
     source.json, all 15 CV heads, the all-data head + baseline, both val_like fold heads, the val_like
     bundled baseline). Also copied `dinov3_b16_1024/` (same personal-path problem, different side-arm).
-    **Still missing: the DINOv3 licence file** -- no network access from this session to fetch it;
-    `LICENSE_TODO.txt` left in the directory with both source links for whoever can.
+    **Licence file: done (checked 26 Nov)** -- `LICENSE.md` is in the directory (rrquiroz, 25 Nov); no
+    `LICENSE_TODO.txt` is left.
   - A3. **Done 2026-11-25 (D054), surprising result:** `w6_hole2` (hole loss alone) on DINOv3-L, 3
     seeds -- mean **53.842**, a wash vs D047 (-0.097, negative on 2/3 seeds), **contradicting the
     registered prediction and the DINOv2-derived intuition** that the hole loss (the larger DINOv2-alone
@@ -69,7 +69,7 @@ and its runs into its own plan section.
     the best measured cell) but the *reason* it works is now in question -- an LR-5e-4-alone cell would
     resolve it (not run, not part of the requested comparison). Full writeup `DECISIONS.md` D054.
     Flagged separately to Philipp: the PR #45 CV arms (`w8_cv_prog16[_hole2]`) don't include `lr: 5e-4`,
-    so the CV as currently set up won't pick a stop epoch for D053's actual best cell -- awaiting his call.
+    so the CV as currently set up won't pick a stop epoch for D053's actual best cell. **Done (PR #47):** arm `w8_cv_prog16_lr5e4_hole2` (`scripts/screen.py`) carries lr 5e-4.
   - A3b. **Done 2026-11-25 (D057):** long K-sweep (K0-16) on D053's own checkpoints (no retrain, jobs
     8940008/011/014) -- same gentle-decay pattern D048 found for D047, no collapse through K12 or K16 on
     any seed (peak-to-K16 delta mean -0.0065 vs D047's -0.0058). Closes the "does the actual best recipe
@@ -169,20 +169,20 @@ and its runs into its own plan section.
   shrinking step size and convex readout do not help. At 30 epochs the long progress loss scores +0.18
   (51.854; seeds -0.16 / +0.32 / +0.37), loop gain +0.0032 over the reference, K8-K4 -0.0001 vs -0.0078.
   Final-schedule check (60 epochs, stop 33; jobs 8711057, 8711058): reference `w4_rgb_enrich_color_e60s33` 52.634 /
-  52.326 / 52.380 (mean 52.447, s11 = epoch-33 checkpoint of `v2s_w4_rgb_enrich_color_e60_s11`; K8-K4 -0.0074);
+  52.326 / 52.380 (mean 52.447 (corrected in D055: 52.317), s11 = epoch-33 checkpoint of `v2s_w4_rgb_enrich_color_e60_s11`; K8-K4 -0.0074);
   long progress loss `w5g_prog16` 52.754 / 52.322 / 52.706 (mean 52.594, +0.15; K8-K4 +0.0017, rising);
   with stay-put `w5g_prog16_stay` 52.513 / 52.673 / 52.493 (+0.11; K8-K4 -0.0008). Sources:
   `.superpowers/findings/2026-11-16/looped-k-curve-investigator.md`.
-- [ ] **Owner (23 Nov): recipe direction DINOv3-L + prog16 (hole loss open); waiting on Rocio's all-data DINOv3-L head.**
+- [ ] **Owner (23 Nov): recipe direction DINOv3-L + prog16 (hole loss open); waiting on Rocio's all-data DINOv3-L head.** (All-data head done, D052, 24 Nov; hole loss is in the D053 cell, see `PROJECT_STATE.md`.)
   New cell `v2s_w6b_vl_prog16` (DINOv2 + val_like H0 + prog16, jobs 8899331-33) is training.
 - [ ] **Owner (18 Nov): final recipe not decided yet**, more tests may come first. Leading candidate: current recipe +
-  long progress loss on the final schedule (above). Hand-in path ready (KL-131 closed, PR #30).
+  long progress loss on the final schedule (above). **Superseded 26 Nov by D053 (DINOv3-L + prog16 + hole loss + lr 5e-4, 54.170).** Hand-in path ready (KL-131 closed, PR #30).
 - [x] **Rocio (owner 18 Nov): DINOv3-L/16 on the current recipe.** Likely final encoder, but test more first, incl.
   downsampling or other adjustments (cost: 53 GB cache, on-the-fly encoding at L size in the current recipe). Compare
-  with the DINOv2 final-schedule numbers above (52.447 reference, 52.594 with the long progress loss). Decision after.
+  with the DINOv2 final-schedule numbers above (52.447 reference, corrected in D055 to 52.317; 52.594 with the long progress loss). Decision after.
   **Done 2026-11-19 (D046, jobs 8772248-50 train / 8791830-32 eval):** DINOv3-L/16 on the actual final recipe
   (`w4_rgb_enrich_color_e60s33`), not just a plain control -- 3-seed mean score **53.279** (53.121/53.459/53.256)
-  vs the DINOv2 reference **52.447**: **+0.832, 3/3 seeds, own spread 0.339**. Found and fixed one real gap along
+  vs the DINOv2 reference **52.447** (corrected in D055: 52.317, so +0.961): **+0.832 as first computed, 3/3 seeds, own spread 0.339**. Found and fixed one real gap along
   the way: `roadseg/train.py:frozen_encode` wasn't honouring the T8 encoder redirect (never caught before --
   no prior v3l config set `enrich`). Does not clear D035's switch-rule conditions (2)/(3) (licence/multi-layer
   features still genuinely unasked -- see `docs/STAFF_ANSWERS.md`, "other teams use it" is not a staff answer)
@@ -279,7 +279,7 @@ and its runs into its own plan section.
 - [ ] Spatial-block bootstrap on the surviving contrasts (KL-004; Rocio's cluster bootstrap, PR #23).
 - [ ] Clean env rebuild and re-freeze (`DECISIONS.md` D005; owner and date open, `PROJECT_STATE.md` O4).
 
-## 6. Final package (before Dec 14), carried from the archived hypotheses plan
+## 6. Final package (model 5 Dec, presentation and report 10 Dec), carried from the archived hypotheses plan
 
 - [ ] Fresh offline run of the exact staff command with the same weights at all K.
 - [ ] Run manifest linking every reported number to seed, checkpoint and job; parameter table; method diagram.
