@@ -12,7 +12,7 @@ from roadseg import active_encoder as ae
 from roadseg import data, paths, runlog, train
 from roadseg import train_h0 as th
 from roadseg.encoders import dinov2
-from roadseg.encoders.dinov2 import H0Head, h0_logits
+from roadseg.encoders.dinov2 import H0Head, H0HeadStd, h0_logits
 
 
 def _tile(split, domain, stem):
@@ -138,6 +138,7 @@ def tr(monkeypatch, tmp_path):
     monkeypatch.setattr(ae, "h0_file", lambda tag: tmp_path / f"h0_{tag}.safetensors")
     monkeypatch.setattr(ae, "CHANNELS", 8)
     monkeypatch.setattr(dinov2.H0Head, "cuda", lambda self: self)
+    monkeypatch.setattr(dinov2.H0HeadStd, "cuda", lambda self: self)
     return train_refiner
 
 
@@ -191,6 +192,32 @@ def test_cv_head_without_cv_metadata_refused(tr, tmp_path, meta):
 def test_cv_scheme_without_round_refused(tr):
     with pytest.raises(ValueError, match="cv_round"):
         tr.load_fold_heads({"fold_scheme": "cv5_v1"})
+
+
+def test_frozen_head_respects_head_class_metadata(tr, tmp_path):
+    """D058: a fold-head file's tensors alone can't say whether it was trained with H0Head or
+    H0HeadStd (byte-identical state_dict by design) -- only the head_class metadata can. Loading the
+    wrong class would silently run the wrong forward computation with no error at all."""
+    from safetensors.torch import save_file
+    torch.manual_seed(0)
+    h = H0HeadStd(8)
+    path = tmp_path / "h0_fold0.safetensors"
+    save_file({f"head.{n}": v.contiguous() for n, v in h.state_dict().items()}, str(path),
+              metadata={"fold_scheme": "id64", "head_class": "std"})
+    loaded = tr._frozen_head(path)
+    assert type(loaded) is H0HeadStd
+    assert _same(loaded, h)
+
+
+def test_frozen_head_defaults_to_h0head_missing_head_class(tr, tmp_path):
+    """Every fold-head file saved before D058 has no head_class metadata at all."""
+    from safetensors.torch import save_file
+    h = H0Head(8)
+    path = tmp_path / "h0_fold0.safetensors"
+    save_file({f"head.{n}": v.contiguous() for n, v in h.state_dict().items()}, str(path),
+              metadata={"fold_scheme": "id64"})
+    loaded = tr._frozen_head(path)
+    assert type(loaded) is H0Head
 
 
 def test_fit_on_rows_equals_fit_on_the_copy():

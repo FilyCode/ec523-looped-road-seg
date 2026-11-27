@@ -1,0 +1,79 @@
+{
+  "aux": {
+    "conn_w": 0.0,
+    "orient_w": 0.5
+  },
+  "batch_size": 8,
+  "cldice_iters": 16,
+  "ema_decay": 0.999,
+  "enrich": {
+    "blur": 1.0,
+    "brightness": 0.2,
+    "contrast": 0.2,
+    "d4": false,
+    "hue": 0.05,
+    "noise": 0.03,
+    "saturation": 0.3
+  },
+  "epochs": 60,
+  "fold_heads": "std_fold",
+  "grad_clip": 1.0,
+  "grid_flip": {
+    "group": "d4",
+    "p": 0.5
+  },
+  "interior_w": {
+    "lam": 2.0,
+    "r": 2
+  },
+  "log_gnorm": true,
+  "loss_weights": [
+    1.0,
+    1.0,
+    0.5
+  ],
+  "lr": 0.0005,
+  "model": {
+    "d": 192,
+    "depth": 3,
+    "heads": 6,
+    "n_global": 4,
+    "window": 8
+  },
+  "name": "v2s_w6_lr5e4_hole2_std",
+  "p_k6": 0.1,
+  "progress": {
+    "alpha": 0.5,
+    "m": 16,
+    "window": 4
+  },
+  "seed": 11,
+  "step_weights": [
+    0.2,
+    0.2,
+    0.1,
+    0.5
+  ],
+  "step_weights_k6": [
+    0.2,
+    0.2,
+    0.1,
+    0.4,
+    0.05,
+    0.05
+  ],
+  "stop_epoch": 33,
+  "stress_fraction": 0.25,
+  "v2": {
+    "ffn": "mixffn",
+    "local": "dw7",
+    "rgb_readout": true,
+    "smooth": true
+  },
+  "variant": "v2",
+  "warmup_steps": 500,
+  "weight_decay": 0.05,
+  "y0_noise": {
+    "p": 0.5
+  }
+}

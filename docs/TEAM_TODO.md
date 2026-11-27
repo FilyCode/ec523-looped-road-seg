@@ -77,6 +77,16 @@ and its runs into its own plan section.
   - A4. Disk cleanup: already done earlier (see the 21 Nov hand-off item 4 below).
   - B (val_like rural-road-removal diagnostic): not done, deprioritized behind A3 -- flagged to Philipp
     as deliberately deferred, not forgotten.
+- [x] **Rocio (25-26 Nov, from Philipp's freeze-plan message): D056's `std` head in the full loop (D058).**
+  Caught a real bug before training anything: `H0HeadStd`'s original design broke state-dict
+  compatibility with `H0Head`, and every loader in the tree hardcoded `H0Head(...)` -- would have silently
+  run the wrong forward pass with no error at all. Fixed (forward-only subclass + `head_class` metadata
+  selection), then trained the genuine Train-only id64 trio and D053's recipe on top, 3 seeds. **Fails
+  Philipp's own freeze-plan bar** (paired diff > 2 SE, 3/3 seeds): vs D053, paired +0.532/-0.045/-0.253,
+  only 1/3 seeds improve, mean +0.078 (SE ~0.235). Recall/false-road breakdown reported as requested
+  (60.9% recall, 32.9% false-road -- same order of magnitude as production, not worse). **D053 stays the
+  recipe; the 5 CV heads/all-data head are NOT being retrained as `std`** -- reported back before that
+  prep work started. Full writeup `DECISIONS.md` D058.
   - C: **Done (D055).** Control number corrected to 52.317 (was 52.447); the DINOv2 three-way control
     `w6b_vl_prog16_hole2` does exist (mean 53.766, confirms the stacking failure isn't DINOv3-L-specific);
     Welch-SE yardstick applied (neither D050-D049 nor D051-D047 is resolvable at this SE); G-vs-H0
@@ -87,6 +97,27 @@ and its runs into its own plan section.
     `$TEAM/weights/dinov3_l16_1024`, commit `3af9230`/`832e556` -- also fixed the same bug in
     `scripts/w3_arms.py`, the actual cause of the `test_w3_arms.py` PermissionErrors). Status reply sent:
     `team_shared/messages/2026-11-24_rocio_to_philipp.md`.
+- [x] **Rocio (26 Nov): D059, the LR-5e-4-alone decomposition cell (report-only, requested by Philipp).**
+  Mean score **54.010**, squarely inside the predicted range [53.85, 54.15]. Against D047: +0.071 (2/3
+  seeds, not clean). Against D053: **-0.160** (1/3 seeds). **Completes the decomposition: D053 is a
+  genuine synergy, not either lever alone** -- D054's hole-alone (-0.097) + this entry's LR-alone (+0.071)
+  sum to -0.026, nowhere near D053's actual +0.231. Reverses my own working hypothesis after D054 ("LR is
+  doing the work") -- neither lever is independently sufficient; they interact positively only together.
+  No change to the practical recommendation (D053 + Tversky, now the frozen recipe). Full writeup
+  `DECISIONS.md` D059.
+- [ ] **Rocio (26 Nov, from Philipp): the matched K=1 control (D060) on the frozen recipe (D053 +
+  Tversky), for the report's "looping helps" claim** -- offered as Rocio's choice, not mandatory. Config
+  built (`configs/w9_tversky_lr5e4_hole2_k1.json`), prediction registered
+  (`experiments/D060_v3l_frozen_k1_control.md`), training submitted (jobs 8968951-953). One judgement call
+  flagged in both files: `progress` (prog16) is removed, not just `step_weights`/`p_k6`, since prog16's
+  own forward-unrolling to depth 16 would defeat a true "trained with only one step" control -- revisit if
+  the team wants it built differently. Control B (cap 16) not yet started, per D006's own "A first"
+  sequencing.
+- [x] **Rocio (26 Nov): KL-155.** `train_h0_cv_v3l.qsub`/`train_h0_cv_all_v3l.qsub` still checked output
+  under the old personal weights dir, stale since the 24 Nov `WEIGHTS_DIR` move. Fixed.
+- [ ] **Rocio: open a PR for `feat/refiner-rrquiroz`** (Philipp's request, 26 Nov evening) -- he wants to
+  review the `head_class` loader change (touches `train_refiner.py` and both encoder loaders) before it
+  reaches `main`. Not done -- no `gh`/network access from this session; needs the user's own terminal.
 - [ ] **Rocio (21 Nov, from Philipp): read `/projectnb/ec523kb/students/phitro/team_shared/messages/2026-11-21_philipp_to_rocio.md`.**
   It asks for four things:
   1. **Done 2026-11-23 (D051):** DINOv3-L + val_like H0 + prog16 at the final schedule, 3 seeds -- **does not

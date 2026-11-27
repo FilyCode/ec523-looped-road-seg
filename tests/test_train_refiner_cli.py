@@ -29,6 +29,11 @@ def _run(tr, monkeypatch, tmp_path, extra, prior_seed=None, cfg_extra=None, prio
         monkeypatch.setattr(runlog, "resume", lambda d: seen.setdefault("resume", {}))
     monkeypatch.setattr(tr, "load_file", lambda f: seen.setdefault("heads", []).append(f) or {})
     monkeypatch.setattr(tr, "head_scheme", lambda path: (cfg_extra or {}).get("fold_scheme", "id64"))
+    # D058: _head_class reads file metadata the same way head_scheme does (safe_open, not the stubbed
+    # load_file) -- stub it too, same reasoning, so these CLI-wiring tests don't need a real safetensors
+    # file on disk. dinov2.H0Head is itself replaced below (FakeHead); read it lazily so patch order
+    # doesn't matter.
+    monkeypatch.setattr(tr, "_head_class", lambda path: dinov2.H0Head)
     monkeypatch.setattr(ae, "h0_file", lambda name: name)
     monkeypatch.setattr(ae, "cache_key", lambda: "k")
     monkeypatch.setattr(data, "read_split", lambda f: [])
