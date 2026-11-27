@@ -1885,8 +1885,12 @@ transfer case than D050's overlapping-mechanism case.
 |---|---:|---:|---|
 | Official score | 54.35 [53.9, 54.9] | 54.170 | **Yes, lower half of range** |
 
-**Against D047 (prog16 alone):** paired by seed, +0.094 / +0.219 / +0.381 -- positive on **3/3 seeds**,
-mean **+0.231**, a real sign-consistent gain, not just inside the predicted range by chance. Loop gain
+**Against D047 (prog16 alone):** paired by seed (D047's own per-seed scores 53.647/53.980/54.190, not its
+pooled mean -- **corrected 27 Nov**, this entry originally compared each seed against D047's mean instead
+of its matching seed, same error D054/D059 had; thanks to Philipp for catching it), +0.386 / +0.178 /
++0.130 -- positive on **3/3 seeds**, mean **+0.231** (unchanged -- the mean is the same either way, only
+the per-seed values and spread were wrong), a real sign-consistent gain, not just inside the predicted
+range by chance. Loop gain
 G = A4-A1 (0.0178/0.0201/0.0200, mean 0.0193) is essentially unchanged from D047's own (0.0137/0.0202/
 0.0229, mean 0.0189) -- not the lower-on-every-seed pattern D050/D051 showed when val_like H0 was stacked
 on. Score holds cleanly K4-K8 (0.5471 -> 0.5466), same as D047's own behaviour -- the K8 decay prog16
@@ -1971,10 +1975,13 @@ that the hole loss (DINOv2-alone delta +0.402) is the larger of the two DINOv2-m
 |---|---:|---:|---|
 | Official score | 54.05 [53.9, 54.3] | 53.842 | **No -- below the predicted range** |
 
-**Against D047:** paired by seed, **-0.171 / -0.140 / +0.020** -- negative on **2/3 seeds**, mean
-**-0.097**. The hole loss alone is a wash on DINOv3-L, not the clear positive lever it is on DINOv2
-(+0.402 alone there). Loop gain G=A4-A1 (0.0172/0.0143/0.0184, mean 0.0166) sits close to D047's own
-(0.0137/0.0202/0.0229, mean 0.0189) -- no clear pattern.
+**Against D047** (paired against D047's own per-seed scores 53.647/53.980/54.190, not its pooled mean --
+**corrected 27 Nov**, this entry originally paired against the mean; same fix as D053/D059, caught by
+Philipp): **+0.121 / -0.181 / -0.231** -- negative on **2/3 seeds** (unchanged conclusion; the specific
+per-seed values were wrong, the sign pattern and mean -0.097 were not). The hole loss alone is a wash on
+DINOv3-L, not the clear positive lever it is on DINOv2 (+0.402 alone there). Loop gain G=A4-A1
+(0.0172/0.0143/0.0184, mean 0.0166) sits close to D047's own (0.0137/0.0202/0.0229, mean 0.0189) -- no
+clear pattern.
 
 **Verdict: this reverses the DINOv2-derived intuition the hand-off was built on.** Since D053 (hole+lr5e4
 together) gave +0.231 on 3/3 seeds while this entry (hole alone) is a wash, **LR 5e-4 -- not the hole
@@ -2141,7 +2148,7 @@ D053 (Train-only H0, no further normalisation) stays the recipe for the 5-fold C
 all-data head should NOT be retrained as `std` -- reported back so that prep work is skipped, not run
 speculatively ahead of this result.
 
-## D059 — LR 5e-4 alone completes the decomposition: D053 is a genuine synergy, not either lever alone (2026-11-26)
+## D059 — LR 5e-4 alone completes the decomposition: the combination helps, interaction unresolved at n=3 (2026-11-26, wording corrected 27 Nov)
 
 Philipp's "still open from this morning" item, report-only (does not block the CV): `w6_lr5e4` (LR 5e-4
 alone, no hole loss) on DINOv3-L, 3 seeds -- the other half of D053's decomposition. D054 already showed
@@ -2164,22 +2171,95 @@ that with the hole loss ruled out (D054), LR 5e-4 was the only remaining candida
 |---|---:|---:|---|
 | Official score | 54.0 [53.85, 54.15] | 54.010 | **Yes, squarely in range** |
 
-**Against D047 (prog16 alone):** paired by seed, +0.123 / -0.076 / +0.166, mean **+0.071**, positive on
-2/3 seeds -- a small, not clearly sign-consistent effect, well short of D053's own +0.231.
+**Correction, 27 Nov (caught by Philipp, cross-checked and confirmed):** this entry originally paired each
+seed against D047's *pooled mean* (53.939) rather than D047's matching per-seed score
+(53.647/53.980/54.190) -- the same error made in D053 and D054's own "vs D047" comparisons. The mean
+deltas below are unchanged (mean-of-paired-deltas equals pooled-mean-difference either way), but the
+per-seed values and the sign-consistency count were wrong and are fixed here.
 
-**Against D053 (hole+lr5e4 combined):** paired by seed, +0.029 / **-0.296** / **-0.216**, mean **-0.160**
--- LR 5e-4 alone falls well short of the combined recipe.
+**Against D047 (prog16 alone), correctly paired:** +0.415 / -0.117 / -0.085, mean **+0.071** -- positive
+on only **1/3 seeds** (not 2/3 as originally reported), a small, not sign-consistent effect, well short
+of D053's own +0.231.
 
-**The decomposition is now complete, and the answer is a genuine synergy, not "one lever does the
-work":** hole-alone (D054) is -0.097 vs D047; LR-alone (D059) is +0.071 vs D047. Their naive sum is
-**-0.026** -- actually negative, nowhere near D053's own measured **+0.231**. Neither lever is
-independently sufficient, and simply adding their individual (small, partly negative) effects dramatically
-undershoots the real combined gain. This reverses my own working hypothesis after D054 (that "LR 5e-4,
-not the hole loss, is doing the work") -- the correct reading is that the two changes interact
-positively only together, each one inert or mildly harmful alone on DINOv3-L. This is a different pattern
-from DINOv2, where each lever did something measurable alone (hole +0.402, LR +0.097) even though DINOv2
-has never had the combined cell measured either (flagged as a gap in D055).
+**Against D053 (hole+lr5e4 combined):** paired by seed, +0.029 / -0.296 / -0.216, mean **-0.160** -- LR
+5e-4 alone falls well short of the combined recipe. (This comparison used D053's actual per-seed values
+already, not its mean, so it was correct in the original write-up.)
+
+**What the decomposition actually supports (revised wording, 27 Nov -- the original "genuine synergy"
+framing overclaimed):** hole-alone (D054) is -0.097 vs D047 (2/3 seeds negative); LR-alone (D059) is
++0.071 vs D047 (1/3 seeds positive, now corrected). Neither lever clearly helps alone. Philipp's own
+interaction-term analysis (combined - lr_alone - hole_alone, each already a delta vs D047): per seed
+-0.150 / +0.477 / +0.446, mean **+0.258**, SE **0.204** -- about 1.3 SE, with **one seed negative**.
+Combined with Tony's KL-150 (same-seed rerun noise up to 0.63 on this scale), this is not a resolved
+positive interaction at n=3. **The honest reading: the combination helps (D053 vs D047, 3/3 seeds, mean
++0.231, roughly 3 SE by the same Welch-style estimate D055 used elsewhere); neither lever clearly helps
+alone; whether they interact (beyond additively) is not resolved at this sample size.** This replaces the
+original "genuine synergy, not either lever alone" claim, which asserted more than the data support. The
+naive-sum observation itself still holds and is still worth noting: hole-alone + LR-alone = -0.026, well
+below D053's own +0.231 -- but "the sum undershoots the total" is consistent with everything from "no
+real interaction, just n=3 noise in the individual-lever estimates" to "a real but imprecisely-measured
+interaction," and this entry cannot distinguish those at 3 seeds.
 
 **No change to the practical recommendation** (D053's full recipe, now frozen with Tversky on top per the
 team's 26 Nov decision) -- this entry only settles the "why" question raised in D054, closing it with a
 cleaner, more interesting answer than either single-lever story.
+
+## D060 — Matched one-step control on the frozen recipe: the shipped model's K-stability is earned, not free (2026-11-26/27)
+
+Philipp's 26 Nov request, taken up as the offered "most useful" task: a direct control on the model the
+team is actually shipping (D053 + Tversky, `w9_tversky_lr5e4_hole2`, now the frozen recipe training in the
+5-fold CV) for the report's central claim -- that looping adds genuine value. Mirrors D006's original
+Control A: same recipe, trained allowed only one refinement step.
+
+Prediction registered first (`experiments/D060_v3l_frozen_k1_control.md`), including a deliberate,
+explicitly-flagged departure: `progress` (prog16) removed entirely, not just `step_weights`/`p_k6` --
+`progress_loss` draws its own depth independent of `step_weights`, so leaving it active would still
+expose the model to rollouts up to 16 steps deep during training (gradient-truncated, but still exposed),
+defeating the point of a true "trained for one step only" control.
+
+**Measured 2026-11-26/27 (jobs 8968951-953 train, 8970747-749 eval;
+`$TEAM/runs/{v2s_w9_tversky_lr5e4_hole2_k1_v3l_s1{1,2,3},eval_w9_tversky_lr5e4_hole2_k1_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5302 | 0.4837 | 0.4203 | 0.4039 | 0.3951 | 45.446 |
+| 12 | 0.4883 | 0.5316 | 0.4367 | 0.2656 | 0.2468 | 0.2348 | 35.182 |
+| 13 | 0.4883 | 0.5320 | 0.4681 | 0.3855 | 0.3679 | 0.3523 | 43.046 |
+| **mean** | 0.4883 | **0.5313** | 0.4628 | 0.3571 | 0.3395 | 0.3274 | **41.225** |
+
+**The official score (41.225) is not directly comparable to D053's/the frozen recipe's own score (54.170
+/ ~54.3 with Tversky)** -- the staff score formula itself evaluates every submission at K1/K2/K4/stress-K4
+regardless of what it was trained for, so a model trained for K=1 only gets scored at K's it was never
+prepared for by construction. That is not a fair "which model is better" comparison; it is the control
+working as designed.
+
+**The two comparisons that actually matter, both as predicted and both clean, 3/3 seeds:**
+
+1. **This control's own A(1) (0.5313) vs the frozen recipe's own A(1) under multi-step training (0.5299):**
+   nearly identical (+0.0010 to +0.0016 per seed, mean +0.0014) -- multi-step training does not
+   meaningfully help or hurt single-step capability. Single-step performance looks saturated regardless of
+   training regime.
+2. **Frozen recipe's A(4) (0.5483) minus this control's A(1) (0.5313):** +0.0162 / +0.0167 / +0.0183, mean
+   **+0.0171** -- positive and consistent on 3/3 seeds, squarely inside the registered range [0.010,
+   0.032]. Looping adds real value beyond what single-step training (at the same capacity, same recipe)
+   achieves alone.
+
+**The most striking finding, not explicitly predicted in these terms: this control's quality *collapses*
+past K=1, far more severely than any other recipe on this track's post-peak decay.** A(2) already drops
+0.05-0.10 below A(1); by A(8), quality is 0.23-0.40 -- on s12, *below the untouched baseline* sigma(y0)
+(A(0)=0.4883). Compare this to D048/D057's gentle, slow decay for prog16-trained recipes (peak-to-K16
+deltas of -0.004 to -0.009 on the SAME 0-1 scale) -- this control loses ten to thirty times more quality,
+and far faster (by K4, not K16). **The shipped recipe's own stability across K is not a free, generic
+property of the architecture -- it is specifically earned by multi-step training (prog16's depth-16
+exposure in particular).** A model that has never practiced continuing from its own output doesn't merely
+fail to improve when pushed further; it actively destroys an already-reasonable K=1 answer, immediately.
+
+**For the report's main claim:** this is a clean, direct demonstration that looping genuinely helps
+(comparison 2) and that the gain is not just "a bigger/better-trained model would have scored this well at
+K=1 anyway" (comparison 1 rules that out -- the K=1-trained control's own A(1) matches the frozen model's).
+The collapse pattern is a bonus finding, not originally asked for, that strengthens the same story from a
+different angle.
+
+**Not run:** Control B (one-step with cap 16, removing the cap confound) -- D006's own "A first, B only if
+A warrants it" sequencing; A's result here doesn't obviously require B to make the main point, but it
+remains a cheap, natural follow-up if the report wants the cap confound closed too.

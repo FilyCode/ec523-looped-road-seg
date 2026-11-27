@@ -105,14 +105,17 @@ and its runs into its own plan section.
   doing the work") -- neither lever is independently sufficient; they interact positively only together.
   No change to the practical recommendation (D053 + Tversky, now the frozen recipe). Full writeup
   `DECISIONS.md` D059.
-- [ ] **Rocio (26 Nov, from Philipp): the matched K=1 control (D060) on the frozen recipe (D053 +
-  Tversky), for the report's "looping helps" claim** -- offered as Rocio's choice, not mandatory. Config
-  built (`configs/w9_tversky_lr5e4_hole2_k1.json`), prediction registered
-  (`experiments/D060_v3l_frozen_k1_control.md`), training submitted (jobs 8968951-953). One judgement call
-  flagged in both files: `progress` (prog16) is removed, not just `step_weights`/`p_k6`, since prog16's
-  own forward-unrolling to depth 16 would defeat a true "trained with only one step" control -- revisit if
-  the team wants it built differently. Control B (cap 16) not yet started, per D006's own "A first"
-  sequencing.
+- [x] **Rocio (26-27 Nov, from Philipp): the matched K=1 control (D060) on the frozen recipe (D053 +
+  Tversky), for the report's "looping helps" claim.** Two clean results, 3/3 seeds each: (1) this
+  control's own A(1) (0.5313) matches the frozen recipe's own A(1) under multi-step training (0.5299,
+  +0.0014) -- multi-step training doesn't change single-step capability; (2) frozen A(4) (0.5483) minus
+  this control's A(1) is **+0.0171**, positive and consistent -- looping adds real value beyond what
+  single-step training alone achieves. **Bonus finding:** this control's quality *collapses* past K=1
+  (A(8) down to 0.23-0.40, below the untouched baseline on one seed) -- ten to thirty times steeper than
+  the shipped recipe's own gentle post-peak decay (D048/D057). The shipped model's K-stability is
+  specifically earned by multi-step training (prog16's depth-16 exposure), not a free architectural
+  property. Full writeup `DECISIONS.md` D060. Control B (cap 16) not started, per D006's own "A first"
+  sequencing -- A's result doesn't obviously require it.
 - [x] **Rocio (26 Nov): KL-155.** `train_h0_cv_v3l.qsub`/`train_h0_cv_all_v3l.qsub` still checked output
   under the old personal weights dir, stale since the 24 Nov `WEIGHTS_DIR` move. Fixed.
 - [ ] **Rocio: open a PR for `feat/refiner-rrquiroz`** (Philipp's request, 26 Nov evening) -- he wants to
