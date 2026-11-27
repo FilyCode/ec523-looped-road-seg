@@ -2140,3 +2140,46 @@ first-guess-level fix not surviving contact with the trained refiner. **Per Phil
 D053 (Train-only H0, no further normalisation) stays the recipe for the 5-fold CV; the 5 CV heads and the
 all-data head should NOT be retrained as `std` -- reported back so that prep work is skipped, not run
 speculatively ahead of this result.
+
+## D059 — LR 5e-4 alone completes the decomposition: D053 is a genuine synergy, not either lever alone (2026-11-26)
+
+Philipp's "still open from this morning" item, report-only (does not block the CV): `w6_lr5e4` (LR 5e-4
+alone, no hole loss) on DINOv3-L, 3 seeds -- the other half of D053's decomposition. D054 already showed
+the hole loss alone is a wash (53.842, -0.097 vs D047). This entry checks the remaining lever.
+
+Prediction registered first (`experiments/D059_v3l_lr5e4.md`): score 54.0, range [53.85, 54.15], reasoning
+that with the hole loss ruled out (D054), LR 5e-4 was the only remaining candidate for most of D053's gain.
+
+**Measured 2026-11-26 (jobs 8965109-111 train, 8968800-802 eval;
+`$TEAM/runs/{v2s_w6_lr5e4_v3l_s1{1,2,3},eval_w6_lr5e4_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5290 | 0.5417 | 0.5455 | 0.5453 | 0.5447 | 54.062 |
+| 12 | 0.4883 | 0.5257 | 0.5389 | 0.5438 | 0.5443 | 0.5435 | 53.863 |
+| 13 | 0.4883 | 0.5283 | 0.5414 | 0.5466 | 0.5469 | 0.5464 | 54.105 |
+| **mean** | 0.4883 | 0.5277 | 0.5407 | **0.5453** | 0.5455 | 0.5449 | **54.010** |
+
+| Quantity | Predicted | Measured | In range? |
+|---|---:|---:|---|
+| Official score | 54.0 [53.85, 54.15] | 54.010 | **Yes, squarely in range** |
+
+**Against D047 (prog16 alone):** paired by seed, +0.123 / -0.076 / +0.166, mean **+0.071**, positive on
+2/3 seeds -- a small, not clearly sign-consistent effect, well short of D053's own +0.231.
+
+**Against D053 (hole+lr5e4 combined):** paired by seed, +0.029 / **-0.296** / **-0.216**, mean **-0.160**
+-- LR 5e-4 alone falls well short of the combined recipe.
+
+**The decomposition is now complete, and the answer is a genuine synergy, not "one lever does the
+work":** hole-alone (D054) is -0.097 vs D047; LR-alone (D059) is +0.071 vs D047. Their naive sum is
+**-0.026** -- actually negative, nowhere near D053's own measured **+0.231**. Neither lever is
+independently sufficient, and simply adding their individual (small, partly negative) effects dramatically
+undershoots the real combined gain. This reverses my own working hypothesis after D054 (that "LR 5e-4,
+not the hole loss, is doing the work") -- the correct reading is that the two changes interact
+positively only together, each one inert or mildly harmful alone on DINOv3-L. This is a different pattern
+from DINOv2, where each lever did something measurable alone (hole +0.402, LR +0.097) even though DINOv2
+has never had the combined cell measured either (flagged as a gap in D055).
+
+**No change to the practical recommendation** (D053's full recipe, now frozen with Tversky on top per the
+team's 26 Nov decision) -- this entry only settles the "why" question raised in D054, closing it with a
+cleaner, more interesting answer than either single-lever story.
