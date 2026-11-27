@@ -129,6 +129,8 @@ the team folder `/projectnb/ec523kb/students/phitro/team_shared/`.
 
 Run everything from the repository root. Long work goes through `qsub`, never a login node.
 
+> **DINOv3-L runs need `ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l`**, passed with `qsub -v ...,ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l` (weights: `$TEAM/weights/dinov3_l16_1024`). Without it every script silently uses DINOv2. From PR w12 on, CV manifests record the encoder and refuse a mismatch.
+
 ### Train a refiner and evaluate it
 
 ```bash

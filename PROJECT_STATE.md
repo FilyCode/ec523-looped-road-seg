@@ -1,17 +1,27 @@
 # Project state
 
-**Last updated**: 2026-11-02
-**Phase**: Midway submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`). Wave 4 is running
-(`docs/superpowers/plans/2026-11-02-wave4.md`, D025): every allowed idea, cheapest first, confirmed ones combined; no
-fixed recipe-freeze date; a fixed model in about 2–3 weeks; final Dec 14–18. All labelled data may be used (professor
-2026-11-02, D030): final candidates by neighbourhood k-fold CV, final model on all data. G1 done; G2 waits on tblst800.
-**Submission code:** `cli/submission/model.py`: `RECIPE` = k_final (KL-100, merge 5054c83; bit-exact job 8396638),
-`MIDWAY` = strip s13 (D020).
+**Last updated**: 2026-11-26
+**Deadlines**: final model 5 Dec 2026; presentation and report 10 Dec 2026 (`docs/STAFF_ANSWERS.md`).
+**Phase**: recipe freeze (26 Nov evening). Midway submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`). Waves 4-9 are closed or
+running; per-item status in `docs/TEAM_TODO.md`, evidence in `DECISIONS.md` (D040-D057). All labelled data may be used
+(professor 2026-11-02, D030): final candidates by neighbourhood k-fold CV, final model on all data.
+**Encoder**: DINOv3-L/16 at 1024 px (D046/D047); weights `$TEAM/weights/dinov3_l16_1024`. Runs need
+`ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l`, otherwise DINOv2 is used silently (`CLAUDE.md`).
+**Best measured cell**: D053 = DINOv3-L + prog16 + interior-hole loss (lam 2) + lr 5e-4, dev mean **54.170**, 3 seeds
+(`$TEAM/runs/eval_w6_lr5e4_hole2_v3l_s1X/report.json`). The Tversky cell on top of it (`w9_tversky_lr5e4_hole2`) scores
+54.301; paired vs D053 +0.130, SE 0.030, higher on 3/3 seeds. **Decision entry pending (freeze, 26 Nov evening); not adopted yet.**
+Dev was reused for arm selection (KL-147).
+**Open tests**: D056 InstanceNorm head, full loop (Rocio); 2048 px pooled input (Philipp; H0 pilot in KL-154, full loop pending).
+**Plan**: freeze the recipe -> 5-fold CV (D040 procedure) -> `cv_epoch` stop epoch -> all-data final run with the all-data H0
+(D045, D052) -> package (`scripts/build_final_package.py`, gate: KL-140; DINOv3-L smoke PACKAGE_OK, job 8953352).
+**Submission code:** `cli/submission/model.py`: `RECIPE` = `K_FINAL` + `rgb_readout` (KL-100, KL-131, KL-145), `MIDWAY` = strip s13 (D020).
 **Allowed by the TA (2026-11-01, D024):** RGB image as features, step count in z, post-processing (ship raw: D029).
-**Reference recipe:** w3_gridd4 = k_final + random d4 grid flips, dev mean 51.279 (`docs/SCREEN_RESULTS.md` §4).
-Refiner architecture screening stopped (D023). Wave-4 status per track: the plan; ideas: `docs/IMPROVEMENT_IDEAS.md`.
-Earlier history (v1, controls, hypotheses, waves 1–3): `docs/REPORT_FACTS.md`, `docs/RESULTS_TABLES.md`,
-`docs/history/plans/`.
+**SUPERSEDED (2-Nov text, kept as history):** the former header said wave 4 was running, final Dec 14-18, reference recipe
+w3_gridd4 at 51.279 (`docs/SCREEN_RESULTS.md` §4), and that G2 waited on tblst800. Refiner architecture screening stopped (D023).
+Earlier history (v1, controls, hypotheses, waves 1-3): `docs/REPORT_FACTS.md`, `docs/RESULTS_TABLES.md`, `docs/history/plans/`.
+
+> The sections below ("What exists", "Measured results", "Not yet available from staff", "Gates", "Open decisions") are the
+> 2026-11-02 snapshot except where marked; the header above is current.
 
 ## What exists
 
@@ -68,9 +78,9 @@ the midterm — D002.) The data package is in use
 | G1 | Oct 11 | Data audit + memory table in repo | **Audit done 2026-10-16 (late)**: job 8140985, `docs/DATA_AUDIT.md`, `docs/MEMORY_TABLE.md`, commit `aae1d06` (D007); crop size = full tile (D008). 512 and 1024 px memory profile done (job 8149459). **G1 done 2026-10-16.** |
 | G2 | Oct 18 | End-to-end run passes for all 3 members | Owner done (job 8140986, `G2_OK`). rrquiroz [x] (job 8152342: 113 passed, staff OK, `G2_OK`). Pending: tblst800 [ ] — each runs `qsub scripts/qsub/g2_smoke.qsub` from their own clone (`docs/GETTING_STARTED.md` §6) and ticks here |
 | — | Nov 2 | Proposal + midway report | **Submitted 2026-11-02** (`docs/MIDWAY_HANDIN.md`; model strip s13, D020) |
-| G3 | — | Training recipe frozen | No fixed date (owner 2026-11-02, D025); wave 4 running |
+| G3 | 26 Nov | Training recipe frozen | Freeze 26 Nov evening (owner); decision entry pending. 2-Nov status: no fixed date (D025) |
 | G4 | — | Checkpoint frozen | Set by the owner after the final recipe (D030: final model on all data) |
-| Final | Dec 14–18 | Presentation, report, code, weights | Not started |
+| Final | Model 5 Dec; presentation and report 10 Dec | Presentation, report, code, weights | In progress (2-Nov text said Dec 14–18, wrong) |
 
 ## Open decisions (owner)
 

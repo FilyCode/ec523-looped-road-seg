@@ -8,9 +8,10 @@ from scripts import cv_epoch, screen
 ARM = "w4_x"
 
 
-def _write(runs, k, a_values, domain_offset=0.05):
+def _write(runs, k, a_values, domain_offset=0.05, encoder="dinov2_b14_896"):
     d = runs / screen.cv_run_name(ARM, k)
     d.mkdir(parents=True)
+    (d / "run.json").write_text(json.dumps({"config": {"encoder": encoder}}))
     rows = [{"epoch": e, "step": 10 * e, "train_loss": 1.0, "val_loss": 0.5, "a_k4": a,
              "a_k4_urban": a + domain_offset, "a_k4_rural": a - domain_offset, "val_sec": 1.0}
             for e, a in enumerate(a_values, start=1)]
@@ -87,3 +88,23 @@ def test_cli_writes_json_and_png(tmp_path):
     cv_epoch.main(["--arm", ARM, "--runs", str(runs), "--out", str(out)])
     assert json.loads(out.read_text())["arm"] == ARM
     assert (tmp_path / "o" / "epoch.png").stat().st_size > 0
+
+
+def test_mixed_encoders_refused(tmp_path):
+    for k in range(5):
+        _write(tmp_path, k, [0.1, 0.2], encoder="dinov3_l16_1024" if k == 3 else "dinov2_b14_896")
+    with pytest.raises(ValueError, match="not all trained on one recorded encoder"):
+        cv_epoch.choose(tmp_path, ARM)
+
+
+def test_round_without_recorded_encoder_refused(tmp_path):
+    _folds(tmp_path, [[0.1, 0.2]] * 5)
+    (tmp_path / screen.cv_run_name(ARM, 1) / "run.json").unlink()
+    with pytest.raises(ValueError, match="not all trained on one recorded encoder"):
+        cv_epoch.choose(tmp_path, ARM)
+
+
+def test_encoder_is_reported(tmp_path):
+    for k in range(5):
+        _write(tmp_path, k, [0.1, 0.2], encoder="dinov3_l16_1024")
+    assert cv_epoch.choose(tmp_path, ARM)["encoder"] == "dinov3_l16_1024"

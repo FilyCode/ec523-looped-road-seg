@@ -98,7 +98,7 @@ Names: Philipp, Rocio, Tzu-tong (Tony). "Team" = all three.
 | How the hand-in feeds RGB to the staff runner (KL-131) | Philipp | Partly: allowed by the TA, not built |
 | Other architectures: pick candidates, one owner each | Team | No |
 
-### 2.4 Planned for the final package (before 14 Dec)
+### 2.4 Planned for the final package (model 5 Dec, presentation and report 10 Dec)
 
 | Task | Who | How known? |
 |---|---|---|
