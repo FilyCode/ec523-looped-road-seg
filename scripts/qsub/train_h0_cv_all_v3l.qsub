@@ -21,7 +21,7 @@ export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
 export ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
-W=/projectnb/ec523kb/students/rrquiroz/weights/dinov3_l16_1024
+W=/projectnb/ec523kb/students/phitro/team_shared/weights/dinov3_l16_1024  # KL-155: side_v3l.WEIGHTS_DIR moved here (24 Nov)
 trap 'echo H0_CV_ALL_FAIL >&2' ERR
 echo "commit $(git rev-parse --short HEAD) cores ${NSLOTS:-?} start $(date +%s)"
 git ls-files --error-unmatch splits/cv5_v1.json >/dev/null  # the fold file must be committed
