@@ -2183,3 +2183,63 @@ has never had the combined cell measured either (flagged as a gap in D055).
 **No change to the practical recommendation** (D053's full recipe, now frozen with Tversky on top per the
 team's 26 Nov decision) -- this entry only settles the "why" question raised in D054, closing it with a
 cleaner, more interesting answer than either single-lever story.
+
+## D060 — Matched one-step control on the frozen recipe: the shipped model's K-stability is earned, not free (2026-11-26/27)
+
+Philipp's 26 Nov request, taken up as the offered "most useful" task: a direct control on the model the
+team is actually shipping (D053 + Tversky, `w9_tversky_lr5e4_hole2`, now the frozen recipe training in the
+5-fold CV) for the report's central claim -- that looping adds genuine value. Mirrors D006's original
+Control A: same recipe, trained allowed only one refinement step.
+
+Prediction registered first (`experiments/D060_v3l_frozen_k1_control.md`), including a deliberate,
+explicitly-flagged departure: `progress` (prog16) removed entirely, not just `step_weights`/`p_k6` --
+`progress_loss` draws its own depth independent of `step_weights`, so leaving it active would still
+expose the model to rollouts up to 16 steps deep during training (gradient-truncated, but still exposed),
+defeating the point of a true "trained for one step only" control.
+
+**Measured 2026-11-26/27 (jobs 8968951-953 train, 8970747-749 eval;
+`$TEAM/runs/{v2s_w9_tversky_lr5e4_hole2_k1_v3l_s1{1,2,3},eval_w9_tversky_lr5e4_hole2_k1_v3l_s1{1,2,3}}/`):**
+
+| seed | A(0) | A(1) | A(2) | A(4) | A(6) | A(8) | official score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 0.4883 | 0.5302 | 0.4837 | 0.4203 | 0.4039 | 0.3951 | 45.446 |
+| 12 | 0.4883 | 0.5316 | 0.4367 | 0.2656 | 0.2468 | 0.2348 | 35.182 |
+| 13 | 0.4883 | 0.5320 | 0.4681 | 0.3855 | 0.3679 | 0.3523 | 43.046 |
+| **mean** | 0.4883 | **0.5313** | 0.4628 | 0.3571 | 0.3395 | 0.3274 | **41.225** |
+
+**The official score (41.225) is not directly comparable to D053's/the frozen recipe's own score (54.170
+/ ~54.3 with Tversky)** -- the staff score formula itself evaluates every submission at K1/K2/K4/stress-K4
+regardless of what it was trained for, so a model trained for K=1 only gets scored at K's it was never
+prepared for by construction. That is not a fair "which model is better" comparison; it is the control
+working as designed.
+
+**The two comparisons that actually matter, both as predicted and both clean, 3/3 seeds:**
+
+1. **This control's own A(1) (0.5313) vs the frozen recipe's own A(1) under multi-step training (0.5299):**
+   nearly identical (+0.0010 to +0.0016 per seed, mean +0.0014) -- multi-step training does not
+   meaningfully help or hurt single-step capability. Single-step performance looks saturated regardless of
+   training regime.
+2. **Frozen recipe's A(4) (0.5483) minus this control's A(1) (0.5313):** +0.0162 / +0.0167 / +0.0183, mean
+   **+0.0171** -- positive and consistent on 3/3 seeds, squarely inside the registered range [0.010,
+   0.032]. Looping adds real value beyond what single-step training (at the same capacity, same recipe)
+   achieves alone.
+
+**The most striking finding, not explicitly predicted in these terms: this control's quality *collapses*
+past K=1, far more severely than any other recipe on this track's post-peak decay.** A(2) already drops
+0.05-0.10 below A(1); by A(8), quality is 0.23-0.40 -- on s12, *below the untouched baseline* sigma(y0)
+(A(0)=0.4883). Compare this to D048/D057's gentle, slow decay for prog16-trained recipes (peak-to-K16
+deltas of -0.004 to -0.009 on the SAME 0-1 scale) -- this control loses ten to thirty times more quality,
+and far faster (by K4, not K16). **The shipped recipe's own stability across K is not a free, generic
+property of the architecture -- it is specifically earned by multi-step training (prog16's depth-16
+exposure in particular).** A model that has never practiced continuing from its own output doesn't merely
+fail to improve when pushed further; it actively destroys an already-reasonable K=1 answer, immediately.
+
+**For the report's main claim:** this is a clean, direct demonstration that looping genuinely helps
+(comparison 2) and that the gain is not just "a bigger/better-trained model would have scored this well at
+K=1 anyway" (comparison 1 rules that out -- the K=1-trained control's own A(1) matches the frozen model's).
+The collapse pattern is a bonus finding, not originally asked for, that strengthens the same story from a
+different angle.
+
+**Not run:** Control B (one-step with cap 16, removing the cap confound) -- D006's own "A first, B only if
+A warrants it" sequencing; A's result here doesn't obviously require B to make the main point, but it
+remains a cheap, natural follow-up if the report wants the cap confound closed too.
