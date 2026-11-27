@@ -1885,8 +1885,12 @@ transfer case than D050's overlapping-mechanism case.
 |---|---:|---:|---|
 | Official score | 54.35 [53.9, 54.9] | 54.170 | **Yes, lower half of range** |
 
-**Against D047 (prog16 alone):** paired by seed, +0.094 / +0.219 / +0.381 -- positive on **3/3 seeds**,
-mean **+0.231**, a real sign-consistent gain, not just inside the predicted range by chance. Loop gain
+**Against D047 (prog16 alone):** paired by seed (D047's own per-seed scores 53.647/53.980/54.190, not its
+pooled mean -- **corrected 27 Nov**, this entry originally compared each seed against D047's mean instead
+of its matching seed, same error D054/D059 had; thanks to Philipp for catching it), +0.386 / +0.178 /
++0.130 -- positive on **3/3 seeds**, mean **+0.231** (unchanged -- the mean is the same either way, only
+the per-seed values and spread were wrong), a real sign-consistent gain, not just inside the predicted
+range by chance. Loop gain
 G = A4-A1 (0.0178/0.0201/0.0200, mean 0.0193) is essentially unchanged from D047's own (0.0137/0.0202/
 0.0229, mean 0.0189) -- not the lower-on-every-seed pattern D050/D051 showed when val_like H0 was stacked
 on. Score holds cleanly K4-K8 (0.5471 -> 0.5466), same as D047's own behaviour -- the K8 decay prog16
@@ -1971,10 +1975,13 @@ that the hole loss (DINOv2-alone delta +0.402) is the larger of the two DINOv2-m
 |---|---:|---:|---|
 | Official score | 54.05 [53.9, 54.3] | 53.842 | **No -- below the predicted range** |
 
-**Against D047:** paired by seed, **-0.171 / -0.140 / +0.020** -- negative on **2/3 seeds**, mean
-**-0.097**. The hole loss alone is a wash on DINOv3-L, not the clear positive lever it is on DINOv2
-(+0.402 alone there). Loop gain G=A4-A1 (0.0172/0.0143/0.0184, mean 0.0166) sits close to D047's own
-(0.0137/0.0202/0.0229, mean 0.0189) -- no clear pattern.
+**Against D047** (paired against D047's own per-seed scores 53.647/53.980/54.190, not its pooled mean --
+**corrected 27 Nov**, this entry originally paired against the mean; same fix as D053/D059, caught by
+Philipp): **+0.121 / -0.181 / -0.231** -- negative on **2/3 seeds** (unchanged conclusion; the specific
+per-seed values were wrong, the sign pattern and mean -0.097 were not). The hole loss alone is a wash on
+DINOv3-L, not the clear positive lever it is on DINOv2 (+0.402 alone there). Loop gain G=A4-A1
+(0.0172/0.0143/0.0184, mean 0.0166) sits close to D047's own (0.0137/0.0202/0.0229, mean 0.0189) -- no
+clear pattern.
 
 **Verdict: this reverses the DINOv2-derived intuition the hand-off was built on.** Since D053 (hole+lr5e4
 together) gave +0.231 on 3/3 seeds while this entry (hole alone) is a wash, **LR 5e-4 -- not the hole
@@ -2141,7 +2148,7 @@ D053 (Train-only H0, no further normalisation) stays the recipe for the 5-fold C
 all-data head should NOT be retrained as `std` -- reported back so that prep work is skipped, not run
 speculatively ahead of this result.
 
-## D059 — LR 5e-4 alone completes the decomposition: D053 is a genuine synergy, not either lever alone (2026-11-26)
+## D059 — LR 5e-4 alone completes the decomposition: the combination helps, interaction unresolved at n=3 (2026-11-26, wording corrected 27 Nov)
 
 Philipp's "still open from this morning" item, report-only (does not block the CV): `w6_lr5e4` (LR 5e-4
 alone, no hole loss) on DINOv3-L, 3 seeds -- the other half of D053's decomposition. D054 already showed
@@ -2164,21 +2171,34 @@ that with the hole loss ruled out (D054), LR 5e-4 was the only remaining candida
 |---|---:|---:|---|
 | Official score | 54.0 [53.85, 54.15] | 54.010 | **Yes, squarely in range** |
 
-**Against D047 (prog16 alone):** paired by seed, +0.123 / -0.076 / +0.166, mean **+0.071**, positive on
-2/3 seeds -- a small, not clearly sign-consistent effect, well short of D053's own +0.231.
+**Correction, 27 Nov (caught by Philipp, cross-checked and confirmed):** this entry originally paired each
+seed against D047's *pooled mean* (53.939) rather than D047's matching per-seed score
+(53.647/53.980/54.190) -- the same error made in D053 and D054's own "vs D047" comparisons. The mean
+deltas below are unchanged (mean-of-paired-deltas equals pooled-mean-difference either way), but the
+per-seed values and the sign-consistency count were wrong and are fixed here.
 
-**Against D053 (hole+lr5e4 combined):** paired by seed, +0.029 / **-0.296** / **-0.216**, mean **-0.160**
--- LR 5e-4 alone falls well short of the combined recipe.
+**Against D047 (prog16 alone), correctly paired:** +0.415 / -0.117 / -0.085, mean **+0.071** -- positive
+on only **1/3 seeds** (not 2/3 as originally reported), a small, not sign-consistent effect, well short
+of D053's own +0.231.
 
-**The decomposition is now complete, and the answer is a genuine synergy, not "one lever does the
-work":** hole-alone (D054) is -0.097 vs D047; LR-alone (D059) is +0.071 vs D047. Their naive sum is
-**-0.026** -- actually negative, nowhere near D053's own measured **+0.231**. Neither lever is
-independently sufficient, and simply adding their individual (small, partly negative) effects dramatically
-undershoots the real combined gain. This reverses my own working hypothesis after D054 (that "LR 5e-4,
-not the hole loss, is doing the work") -- the correct reading is that the two changes interact
-positively only together, each one inert or mildly harmful alone on DINOv3-L. This is a different pattern
-from DINOv2, where each lever did something measurable alone (hole +0.402, LR +0.097) even though DINOv2
-has never had the combined cell measured either (flagged as a gap in D055).
+**Against D053 (hole+lr5e4 combined):** paired by seed, +0.029 / -0.296 / -0.216, mean **-0.160** -- LR
+5e-4 alone falls well short of the combined recipe. (This comparison used D053's actual per-seed values
+already, not its mean, so it was correct in the original write-up.)
+
+**What the decomposition actually supports (revised wording, 27 Nov -- the original "genuine synergy"
+framing overclaimed):** hole-alone (D054) is -0.097 vs D047 (2/3 seeds negative); LR-alone (D059) is
++0.071 vs D047 (1/3 seeds positive, now corrected). Neither lever clearly helps alone. Philipp's own
+interaction-term analysis (combined - lr_alone - hole_alone, each already a delta vs D047): per seed
+-0.150 / +0.477 / +0.446, mean **+0.258**, SE **0.204** -- about 1.3 SE, with **one seed negative**.
+Combined with Tony's KL-150 (same-seed rerun noise up to 0.63 on this scale), this is not a resolved
+positive interaction at n=3. **The honest reading: the combination helps (D053 vs D047, 3/3 seeds, mean
++0.231, roughly 3 SE by the same Welch-style estimate D055 used elsewhere); neither lever clearly helps
+alone; whether they interact (beyond additively) is not resolved at this sample size.** This replaces the
+original "genuine synergy, not either lever alone" claim, which asserted more than the data support. The
+naive-sum observation itself still holds and is still worth noting: hole-alone + LR-alone = -0.026, well
+below D053's own +0.231 -- but "the sum undershoots the total" is consistent with everything from "no
+real interaction, just n=3 noise in the individual-lever estimates" to "a real but imprecisely-measured
+interaction," and this entry cannot distinguish those at 3 seeds.
 
 **No change to the practical recommendation** (D053's full recipe, now frozen with Tversky on top per the
 team's 26 Nov decision) -- this entry only settles the "why" question raised in D054, closing it with a
