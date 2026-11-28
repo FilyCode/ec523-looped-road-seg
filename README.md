@@ -54,7 +54,7 @@ score = 100 · (0.2·A(K=1) + 0.2·A(K=2) + 0.4·A(K=4) + 0.2·A_stress(K=4))
 | Training | AdamW (lr 5e-4 in the final recipe, wd 0.05), EMA 0.999, colour + grid-flip enrichment, 60-epoch cosine stopped at epoch 33 (D062); the final model trains on all labelled tiles | `roadseg/train.py`, `scripts/screen.py` |
 | Evaluation | Staff runner and metrics, plus long-K curves to K=32 with spatial block-bootstrap CIs | `scripts/run_eval.py`, `scripts/eval_long_k.py`, `scripts/k_curve_ci.py` |
 
-## Results so far (dev split, 1112 tiles)
+## Results (dev split, 1112 tiles)
 
 Scores are means over seeds 11–13 from `eval_dev/report.json`. The dev split was used to choose between
 configurations, so treat absolute numbers as selection-time estimates. Differences between runs on the
@@ -86,8 +86,22 @@ decline beyond that comes from pinholes inside predicted roads, not from the loo
 [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (KL-094) and
 [docs/RESEARCH_WAVE_2026-11-20.md](docs/RESEARCH_WAVE_2026-11-20.md).
 
-**Controls:** the one-step, untied-core, no-feedback and state-reset controls are in
-[docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md) and [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md).
+**Held-out estimate (5-fold cross-validation, frozen recipe):** neighbourhood folds over all 4191 labelled
+tiles, each round trained on about 80% of them. Mean staff score of the epoch-60 models is 57.926 (sd 0.866
+over 5 folds). Mean A_K4 at the shipped stop epoch 33 is 0.5882. Against the v1 recipe's CV (DINOv2, D040),
+the per-fold gain is +1.625 score points (SE 0.379, 5/5 folds positive). CV and dev scores come from
+different tiles and are not directly comparable. Tables:
+[docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.2.
+
+**Controls:** on the final recipe, a matched one-step control (trained for K = 1 only) reaches A(1) 0.531.
+The looped model's A(4) is higher by +0.017 on 3/3 seeds. The control collapses past K = 1, while the
+looped model holds to K16 (D057, D060). The October controls on the v1 refiner (untied cores, no feedback,
+state reset, cap 16) are in [docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md).
+
+**What was tested:** 203 refiner arms on dev. 13 are steps of the adopted path, and 22 tried a change that was
+later adopted. 148 were not adopted, 19 are references or placebos, and 1 (the v1 no-feedback control) has no score. Every arm, with its control, paired
+delta and verdict, is in [docs/REPORT_OVERVIEW.md](docs/REPORT_OVERVIEW.md). The main post-midway tests, the
+caveats to state, and where each number lives are in [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.
 
 ## Repository structure
 
@@ -194,7 +208,9 @@ qsub scripts/qsub/test_suite.qsub                 # staff unittest suite + pytes
 | [docs/TASK_OVERVIEW.md](docs/TASK_OVERVIEW.md) · [docs/TEAM_TODO.md](docs/TEAM_TODO.md) | Who does what, what is open |
 | [DECISIONS.md](DECISIONS.md) | Every decision with evidence and alternatives |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Open and closed limitations (KL rows) |
-| [docs/SCREEN_RESULTS.md](docs/SCREEN_RESULTS.md) · [docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md) | Screens and result tables |
+| [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) | Facts for the report: final model, CV estimate, controls, what was tested, caveats (section 0) |
+| [docs/REPORT_OVERVIEW.md](docs/REPORT_OVERVIEW.md) | Every refiner arm on dev with control, delta and verdict (generated; figures in `docs/figures/report/`) |
+| [docs/SCREEN_RESULTS.md](docs/SCREEN_RESULTS.md) · [docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md) | v2 screen waves 1-3 (Oct-Nov 2) and v1 refiner tables (Oct); generated snapshots of those phases |
 | [docs/STAFF_ANSWERS.md](docs/STAFF_ANSWERS.md) | Staff rulings and hand-in facts |
 | [docs/RESEARCH_WAVE_2026-11-20.md](docs/RESEARCH_WAVE_2026-11-20.md) | Audit and test plans (20 Nov) |
 | [handout/project_a.pdf](handout/project_a.pdf) | Course handout (contract, metrics, grading) |
