@@ -28,15 +28,25 @@
 #     (prefix consistency through the package).
 # Verdict line: PACKAGE_OK (1) and (3) all 0 differing pixels on 10 tiles at every K, and mask values only {0,1};
 # else PACKAGE_FAIL with the counts. Artifact: $DEST/CHECK_RESULT.json.
+# Encoder: ROADSEG_ENCODER_MODULE (default roadseg.encoders.side_v3l, DINOv3-L) is exported, because
+# run_predict.handin_loader resolves the loader through roadseg.encoder_select (KL-140). The builder gets
+# --baseline = RUN/eval_dev/report.json "baseline" (the file the evaluation ran; the builder checks its sha256 against
+# the run config) and --encoder-licence LICENCE; a DINOv3 package must then hold LICENSE_encoder.txt and the README
+# line "Built with DINOv3" (KL-144), else PACKAGE_FAIL (checked when weights/package.json names a dinov3 encoder). A dirty worktree is refused.
 # Usage (from the worktree root):
 #   qsub scripts/qsub/w6_final_package_check.qsub
-#   optional: -v RUN=<run dir>  (default $TEAM/runs/v2s_w4_rgb_enrich_color_e60s33_s12; needs RUN/eval_dev)
+#   optional: -v RUN=<run dir>  (default $TEAM/runs/cv5_w10_final_tversky_e60s33_final, the final all-data model;
+#             needs RUN/eval_dev), LICENCE=<encoder licence file> (default $TEAM/weights/dinov3_l16_1024/LICENSE.md),
+#             ROADSEG_ENCODER_MODULE=<module>
 set -euo pipefail
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache  # the builder looks for the encoder licence here
 PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 TEAM=/projectnb/ec523kb/students/phitro/team_shared
-RUN=${RUN:-$TEAM/runs/v2s_w4_rgb_enrich_color_e60s33_s12}
+RUN=${RUN:-$TEAM/runs/cv5_w10_final_tversky_e60s33_final}
+LICENCE=${LICENCE:-$TEAM/weights/dinov3_l16_1024/LICENSE.md}
+export ROADSEG_ENCODER_MODULE=${ROADSEG_ENCODER_MODULE:-roadseg.encoders.side_v3l}
+if [ -n "$(git status --porcelain)" ]; then echo "PACKAGE_FAIL dirty worktree $(pwd)" >&2; exit 2; fi
 DEST=$TEAM/handin/final_check_$JOB_ID
 KS="0 1 2 4 8"
 [ -e "$DEST" ] && { echo "PACKAGE_FAIL $DEST exists" >&2; exit 2; }
@@ -55,7 +65,11 @@ done
 echo "commit $(git rev-parse --short HEAD) run $RUN host $(hostname) start $(date)"
 
 BASE=$($PY -c 'import json, sys; print(json.load(open(sys.argv[1]))["baseline"])' "$RUN/eval_dev/report.json")
-$PY scripts/build_final_package.py --run "$RUN" --out "$DEST/package"
+$PY scripts/build_final_package.py --run "$RUN" --out "$DEST/package" --baseline "$BASE" --encoder-licence "$LICENCE"
+if grep -qi dinov3 "$DEST/package/weights/package.json"; then  # DINOv3 licence terms (KL-144)
+  [ -s "$DEST/package/LICENSE_encoder.txt" ] || { echo "PACKAGE_FAIL no LICENSE_encoder.txt" >&2; exit 3; }
+  grep -q "Built with DINOv3" "$DEST/package/README.md" || { echo "PACKAGE_FAIL README lacks Built with DINOv3" >&2; exit 3; }
+fi
 mkdir "$W/unzipped" && (cd "$W/unzipped" && unzip -q "$DEST/package.zip")
 PKG=$W/unzipped/package
 offline() {  # infer.py from the unzipped copy, run from an empty folder with no network-related environment
