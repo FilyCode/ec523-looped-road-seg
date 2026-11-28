@@ -327,6 +327,8 @@ ARMS = {
                                                 "interior_w", "tversky"}),
     "w11_nofb_tversky_lr5e4_hole2": ("diagnostic", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr",
                                                     "interior_w", "tversky", "feedback"}),
+    "w11_untied_tversky_lr5e4_hole2": ("diagnostic", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr",
+                                                      "interior_w", "tversky", "variant", "p_k6"}),
 }
 
 
@@ -369,7 +371,7 @@ def test_make_configs_cli_takes_arms_and_manifest_has_one_row_per_arm_and_seed(t
     assert sorted(p.name for p in tmp_path.glob("*.json")) == sorted(f"{a}.json" for a in ARMS)
     rows = screen.manifest_rows(tmp_path, [11, 12, 13], arms=list(ARMS))
     assert len(rows) == 3 * len(ARMS) and rows[0]["run"] == "v2s_w5e_ref_s11"
-    assert {r["variant"] for r in rows} == {"v2"}
+    assert {r["arm"]: r["variant"] for r in rows} == {a: "untied_v2" if "untied" in a else "v2" for a in ARMS}
 
 
 def test_fit_prints_the_empty_first_guess_share_once_per_epoch(tmp_path, capsys, monkeypatch):

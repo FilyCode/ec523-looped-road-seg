@@ -638,6 +638,14 @@ def build_wave5e(ref):
         # equal to w9_tversky_lr5e4_hole2. Evaluated with staff --ablation no-mask-feedback (its trained regime).
         "w11_nofb_tversky_lr5e4_hole2": ("diagnostic", final({**W9_BEST_V3L, "tversky": W9_TVERSKY,
                                                               "feedback": "initial"})),
+        # owner 2026-11-28: handout comparison 3 -- the untied-core control on the frozen recipe (DINOv3-L,
+        # dev, seeds 11-13): the v2 refiner with 4 untied cores (variant untied_v2, step t runs cores[t]),
+        # matched compute at K4 = 4 core calls. prog16 is dropped (progress None, p_k6 0): 4 cores cannot
+        # run 16 steps, like the D060 one-step control. All else equal to w9_tversky_lr5e4_hole2.
+        # Evaluated with run_eval --variant untied_v2.
+        "w11_untied_tversky_lr5e4_hole2": ("diagnostic", final({**W9_BEST_V3L, "tversky": W9_TVERSKY,
+                                                                "variant": "untied_v2", "progress": None,
+                                                                "p_k6": 0})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
@@ -662,6 +670,8 @@ def margin() -> float:
 
 def variant_of(arm):
     over = ALL_ARMS[arm]
+    if "variant" in over:  # an arm may name its own builder (untied_v2); unrolled.builder validates it
+        return over["variant"]
     return "v2" if ("model" in over or "v2" in over) else "looped"
 
 
