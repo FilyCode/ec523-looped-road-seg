@@ -632,6 +632,12 @@ def build_wave5e(ref):
         # round "final" has no held-out tile.
         "w10_final_tversky_e60s33": ("diagnostic", full({**W9_BEST_V3L, "tversky": W9_TVERSKY,
                                                           "epochs": 60, "stop_epoch": 33})),
+        # owner 2026-11-28: handout "Required comparisons" item 2 -- a retrained no-feedback control on the frozen
+        # recipe (DINOv3-L, dev, seeds 11-13): every step is fed y0 instead of its previous output, in the unroll
+        # and in L_prog (train.unroll_loss / progress_loss feedback="initial"; the state is still carried), all else
+        # equal to w9_tversky_lr5e4_hole2. Evaluated with staff --ablation no-mask-feedback (its trained regime).
+        "w11_nofb_tversky_lr5e4_hole2": ("diagnostic", final({**W9_BEST_V3L, "tversky": W9_TVERSKY,
+                                                              "feedback": "initial"})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
