@@ -625,6 +625,13 @@ def build_wave5e(ref):
         "w8_cv_prog16_lr5e4_hole2": ("diagnostic", full({**W9_BEST_V3L, "epochs": 60, "val_every": 1})),
         "w9_cv_prog16_lr5e4_hole2_tversky": ("diagnostic", full({**W9_BEST_V3L, "tversky": W9_TVERSKY,
                                                                   "epochs": 60, "val_every": 1})),
+        # owner 2026-11-27: the final all-data model (cv_round "final", ROADSEG_ENCODER_MODULE=
+        # roadseg.encoders.side_v3l): the CV arm's recipe stopped at epoch 33. The paired one-SE rule on its
+        # CV (cv_epoch_w9_cv_prog16_lr5e4_hole2_tversky.json) gave epoch 21 by a hair (gap 0.0048, SE 0.0050;
+        # argmax 36); the owner chose 33 (gap 0.0008, SE 0.0014), the epoch of every dev result. No val_every:
+        # round "final" has no held-out tile.
+        "w10_final_tversky_e60s33": ("diagnostic", full({**W9_BEST_V3L, "tversky": W9_TVERSKY,
+                                                          "epochs": 60, "stop_epoch": 33})),
     }
     return {a: o for a, (_, o) in arms.items()}, {a: kind for a, (kind, _) in arms.items()}
 
