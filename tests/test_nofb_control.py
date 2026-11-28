@@ -9,7 +9,8 @@ def test_nofb_control_is_the_frozen_dev_recipe_with_initial_feedback_only():
     assert nofb["feedback"] == "initial" and base.get("feedback", "previous") == "previous"
     assert "initial" in train.FEEDBACK
     drop = {"name", "feedback"}
-    assert {k: v for k, v in base.items() if k not in drop} == {k: v for k, v in nofb.items() if k not in drop}
+    same = {k: v for k, v in base.items() if k not in drop}
+    assert same == {k: v for k, v in nofb.items() if k not in drop}
 
 
 def test_nofb_control_is_not_in_any_screen_wave():
