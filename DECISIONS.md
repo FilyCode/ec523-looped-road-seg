@@ -2263,3 +2263,81 @@ different angle.
 **Not run:** Control B (one-step with cap 16, removing the cap confound) -- D006's own "A first, B only if
 A warrants it" sequencing; A's result here doesn't obviously require B to make the main point, but it
 remains a cheap, natural follow-up if the report wants the cap confound closed too.
+
+## D061 — Tversky loss adopted into the frozen recipe; the 5-fold CV keeps the sign (2026-11-26, CV check 2026-11-28)
+
+**What:** the frozen recipe is D053 (DINOv3-L/16 @ 1024, prog16, interior-hole loss `interior_w` lam 2 r 2,
+lr 5e-4) plus a Tversky term `{w 1.0, alpha 0.3, beta 0.7}` (`scripts/screen.py:W9_TVERSKY`).
+
+**Why (dev, 1112 tiles, seeds 11-13, paired per seed against D053):**
+
+| seed | D053 | + Tversky | delta |
+|---|---:|---:|---:|
+| 11 | 54.033 | 54.113 | +0.081 |
+| 12 | 54.158 | 54.342 | +0.183 |
+| 13 | 54.320 | 54.447 | +0.127 |
+| mean | 54.170 | 54.301 | **+0.130 (SE 0.030)** |
+
+Sources: `$TEAM/runs/eval_w6_lr5e4_hole2_v3l_s1X/report.json` and
+`$TEAM/runs/v2s_w9_tversky_lr5e4_hole2_v3l_s1X/eval_dev/report.json`, `score`. K8 - K4 quality moves from
+-0.0005 (D053) to +0.0011 (3/3 seeds >= 0).
+
+**CV check (owner, 2026-11-26: run a no-Tversky CV control at low priority).** Same folds, seed 11 and
+commit (`5651362`) for both arms: `cv5_w9_cv_prog16_lr5e4_hole2_tversky_r0..4` vs
+`cv5_w8_cv_prog16_lr5e4_hole2_r0..4` (array 8966496), paired per fold on `epoch_log.json` `a_k4`:
+
+| epoch | Tversky - no Tversky, folds r0..r4 | mean | SE |
+|---|---|---:|---:|
+| 21 | +0.0023 / +0.0061 / +0.0048 / +0.0089 / +0.0019 | +0.0048 | 0.0013 |
+| 33 (shipped stop) | +0.0046 / -0.0006 / +0.0027 / +0.0002 / +0.0069 | +0.0028 | 0.0014 |
+| 60 | +0.0116 / +0.0007 / +0.0021 / -0.0061 / +0.0057 | +0.0028 | 0.0029 |
+
+The full staff score of the epoch-60 models (`eval_cv/report.json`) differs by +0.164 (SE 0.209), inside
+noise. The gain is small but keeps its sign on held-out folds at the shipped epoch (about 2 SE in A_K4,
+roughly +0.17 score points at the score's A_K4 + stress weights), so the adoption stands.
+
+**Alternatives:** stop at D053 (no Tversky); Dice-style overlap losses (not run). **Reference:** Salehi et
+al. 2017, Tversky loss for imbalanced segmentation (alpha < beta favours recall on thin structures).
+**Revisit if:** a future recipe change makes the dev gain or the CV sign disappear; same-seed GPU
+nondeterminism reaches 0.63 score (KL-150), so single-run differences below that are not evidence.
+
+## D062 — Stop epoch of the final model: 33, an owner override of the paired one-SE rule's 21 (2026-11-27)
+
+**What:** the final all-data model trains the D061 recipe on the 60-epoch cosine schedule and stops at
+epoch 33 (`scripts/screen.py` arm `w10_final_tversky_e60s33`, tests `tests/test_final_arm.py`, PR #54).
+
+**Why:** `scripts/cv_epoch.py` (D040 procedure) on the 5-fold CV of the frozen recipe
+(`$TEAM/runs/screen/cv_epoch_w9_cv_prog16_lr5e4_hole2_tversky.json`, job 8993290) gives argmax epoch 36
+(mean A_K4 0.5890), plateau 21-53, and recommends 21, the earliest epoch whose paired per-fold gap to the
+argmax is within one SE. It does so by a hair: epoch 21 gap 0.0048 vs SE 0.0050. Epoch 33 has gap 0.0008
+(SE 0.0014), mean A_K4 0.5882 vs 0.5842 at epoch 21, and is the stop epoch of every dev result the recipe
+was chosen on (D040, D053, D061). The owner chose 33 (2026-11-27).
+
+**Alternatives:** 21 (the rule's output; 0.004 lower mean A_K4, decided by a gap 0.0002 below the SE);
+36 (the argmax; selecting the maximum of a noisy curve, which the one-SE rule exists to avoid).
+**Reference:** one-standard-error rule (Hastie, Tibshirani, Friedman, ESL 7.10). **Revisit if:** never for
+this hand-in; a new recipe re-runs `cv_epoch.py` and states any override again.
+
+## D063 — The final model and its hand-in package (2026-11-28)
+
+**What:** `$TEAM/runs/cv5_w10_final_tversky_e60s33_final` (job 8993428, commit `e3638fd` = the tree of main
+`24bc9e6`), cv_round `final`: all 4184 training items, seed 11, D061 recipe, stop epoch 33 (D062), first
+guess = the all-data head `baseline_h0_cv5_v1_all.safetensors` (sha256 `008a02a4...`, D045/D052; run.json
+`baseline_sha256` matches). 33/33 epochs, exit 0, 7.0 h. Refiner `refiner_ema.safetensors` sha256
+`1594c7c00c8e...`.
+
+**Package:** `$TEAM/handin/final_8996657/package.zip` (1.1 GB, sha256 `a355b682926d...`), built by
+`scripts/build_final_package.py` with `--baseline` and `--encoder-licence $TEAM/weights/dinov3_l16_1024/LICENSE.md`;
+it holds `LICENSE_encoder.txt` and the README line "Built with DINOv3" (KL-144) and bundles the encoder
+weights (staff allow bundling, `docs/STAFF_ANSWERS.md`). Check: PACKAGE_OK twice -- job 8996657 (findings
+copy) and job 8996939 (`scripts/qsub/w6_final_package_check.qsub` at `40ad40d`, PR #55): 0 differing pixels
+against the evaluator and against `run_predict` at K 0/1/2/4/8 on 10 dev tiles, all-rounds = separate runs,
+mask values {0, 1}; `SHA256SUMS` verifies.
+
+**Score claim:** the model has no out-of-sample number (KL-124). Its dev evaluation (job 8996652, score
+69.514) is in-sample and is not a result; it exists to pin the checkpoint hash and the package check's
+reference masks. The recipe's estimate is its 5-fold CV (D061, D062), trained on about 80% of the tiles.
+
+**Alternatives:** ship a Train-only seed of D061 (54.3 dev, but fewer training tiles and the Train-only
+head that misses about 200 dev-like road tiles, KL-135). **Revisit if:** the staff leaderboard run fails
+or exposes a test-time difference; the hand-in itself is uploaded by the owner.

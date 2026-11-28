@@ -8,8 +8,8 @@ All training and evaluation scripts are written for the
 [Boston University Shared Computing Cluster (BU SCC)](https://www.bu.edu/tech/support/research/computing-resources/scc/)
 and run as SGE batch jobs on one NVIDIA L40S GPU.
 
-> **Status (23 Nov 2026):** the final recipe is being assembled. The midway model was submitted on 2 Nov.
-> The final model must be done by 5 Dec; the presentation is on 10 Dec. Live status:
+> **Status (28 Nov 2026):** the final model is trained and its hand-in package passes the offline check
+> (D061-D063). The midway model was submitted on 2 Nov; the presentation is on 10 Dec. Live status:
 > [PROJECT_STATE.md](PROJECT_STATE.md) and [docs/TEAM_TODO.md](docs/TEAM_TODO.md).
 > Every design decision with its evidence: [DECISIONS.md](DECISIONS.md).
 
@@ -47,11 +47,11 @@ score = 100 · (0.2·A(K=1) + 0.2·A(K=2) + 0.4·A(K=4) + 0.2·A_stress(K=4))
 
 | Component | What we use | Where |
 |---|---|---|
-| Encoder | Frozen DINOv2-B/14 @ 896 px; DINOv3-L/16 @ 1024 px tested as the replacement (same 64×64 grid) | `roadseg/encoders/` |
-| First guess H0 | Small conv head on encoder features; "val_like" variant trained to fix missed rural roads | `roadseg/train_h0.py`, `scripts/train_h0*.py` |
+| Encoder | Frozen DINOv3-L/16 @ 1024 px in the final model (`ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l`); DINOv2-B/14 @ 896 px is the repo default (same 64×64 grid) | `roadseg/encoders/` |
+| First guess H0 | Small conv head on encoder features; the final model uses the all-data head `baseline_h0_cv5_v1_all` (D045, D052) | `roadseg/train_h0.py`, `scripts/train_h0*.py` |
 | Refiner core | d=192, depth 3, 6 heads, window-8 attention + 4 global memory tokens, MixFFN, depth-wise 7×7 local mixing, RGB readout | `roadseg/v2.py`, `cli/submission/` |
-| Loss | BCE + Lovász hinge + soft clDice per step; orientation auxiliary head; long progress loss ("prog16": up to 16 detached steps, then up to 4 steps with gradient) | `roadseg/losses.py`, `roadseg/train.py` |
-| Training | AdamW (lr 3e-4, wd 0.05), EMA 0.999, colour + grid-flip enrichment, 60-epoch cosine stopped at epoch 33 | `roadseg/train.py`, `configs/` |
+| Loss | BCE + Lovász hinge + soft clDice per step; orientation auxiliary head; long progress loss ("prog16": up to 16 detached steps, then up to 4 steps with gradient); interior-hole loss (D053); Tversky alpha 0.3 / beta 0.7 (D061) | `roadseg/losses.py`, `roadseg/train.py` |
+| Training | AdamW (lr 5e-4 in the final recipe, wd 0.05), EMA 0.999, colour + grid-flip enrichment, 60-epoch cosine stopped at epoch 33 (D062); the final model trains on all labelled tiles | `roadseg/train.py`, `scripts/screen.py` |
 | Evaluation | Staff runner and metrics, plus long-K curves to K=32 with spatial block-bootstrap CIs | `scripts/run_eval.py`, `scripts/eval_long_k.py`, `scripts/k_curve_ci.py` |
 
 ## Results so far (dev split, 1112 tiles)
@@ -71,10 +71,15 @@ same tiles are the informative part.
 | DINOv3-L + val_like H0 | 3 | 53.759 | not tabulated |
 | DINOv3-L + val_like H0 + prog16 | 3 | 53.961 | not tabulated |
 | DINOv2 + val_like H0 + prog16 + hole loss | 3 | 53.765 | not tabulated |
+| DINOv3-L + prog16 + hole loss + lr 5e-4 (D053) | 3 | 54.170 | −0.0005 (holds) |
+| + Tversky (D061, the frozen recipe) | 3 | 54.301 | +0.0011 (3/3 seeds ≥ 0) |
 
-The last four rows use the val_like H0, trained on Train plus 86 holdout tiles (D042, KL-147). Differences among the
+Rows 6–9 use the val_like H0, trained on Train plus 86 holdout tiles (D042, KL-147). Differences among the
 rows from 53.759 to 53.961 are within seed noise (per-row seed sd 0.11 to 0.49, pooled 0.28 over the five
 3-seed DINOv3-L / val_like rows, from their `eval_dev/report.json` scores).
+
+The final model is the frozen recipe retrained on all labelled tiles (D063); it has no dev score of its own
+(dev is in its training set, KL-124). The recipe's held-out estimate is its 5-fold CV (D061, D062).
 
 **Score against K:** with prog16, quality rises from K0 to about K7 and stays nearly flat to K16. The late
 decline beyond that comes from pinholes inside predicted roads, not from the loop becoming unstable. See
