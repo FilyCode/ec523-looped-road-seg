@@ -70,7 +70,8 @@ STEP_TOL = 1.02  # loss_log is every 50 steps: ratios within 2 % are the same bu
 CHRONO_SLACK_S = 86400  # a control may start up to one day after the arm's last seed (same submission wave)
 
 # ---- arm -> role / chapter config (the only place to move arms) -------------------------------------
-# Adopted path, in order (DECISIONS D020, D021, D025, D031, D032, D040, D044, D046); label = figure label.
+# Adopted path, in order (DECISIONS D020, D021, D025, D031, D032, D040, D044, D046, D053, D061);
+# label = figure label.
 MILESTONES = (
     ("refiner_v1", "refiner_v1"),
     ("v2s_strip", "strip (midway)"),
@@ -83,11 +84,13 @@ MILESTONES = (
     ("v2s_w4_rgb_enrich_color_e60s33_val_like", "v1 + val_like H0"),
     ("v2s_w4_rgb_enrich_color_e60s33_v3l", "v1 + DINOv3-L"),
     ("v2s_w5g_prog16_v3l", "v2 + DINOv3-L"),
+    ("v2s_w6_lr5e4_hole2_v3l", "+hole loss, lr 5e-4 (D053)"),
+    ("v2s_w9_tversky_lr5e4_hole2_v3l", "+Tversky = frozen (D061)"),
 )
 # Not milestones (2026-11-23): v1 + val_like + DINOv3-L failed its switch rule (D050), and
 # v2 + val_like + hole2 was never adopted; both stay FINAL_CANDIDATES, shown as tested arms.
 # Cells that are queued/training and have no run folder yet: shown as pending rows (name, what it tests).
-PLANNED_ARMS = (("v2s_w6b_vl_prog16", "hole-loss ablation: DINOv2 + val_like + prog16, no hole loss"),)
+PLANNED_ARMS = ()  # 2026-11-28: nothing queued (the w6b runs exist)
 REF_ARMS = ("v2s_base", "v2s_w4s_ref", "v2s_w5e_ref", "v2s_w5s_ref")
 # Also control candidates, but keep their own verdict: kitchen = base of the k_* ablations (screen.py _K);
 # x2_dup / x2r_dup = the two-copies controls (screen.py X2_ARMS / x2r comment).
@@ -107,6 +110,8 @@ FINAL_CANDIDATES = (
     "v2s_w5g_prog16_val_like_v3l",
     "v2s_w4_rgb_enrich_color_e60s33_val_like_v3l",
     "v2s_w6b_vl_prog16_hole2",
+    "v2s_w6_lr5e4_hole2_v3l",
+    "v2s_w9_tversky_lr5e4_hole2_v3l",
 )
 MIDWAY_SEED = 13  # D020: strip s13 was the midway model
 # Runs with epoch_log.json shown for the schedule story (Ch5); label is factual.
@@ -163,7 +168,10 @@ SUMMARY_RECIPES = ("midway", "v1", "v2", HIGHEST)
 ARCH_KEYS = r"^(model\.|v2\.(local|ffn|smooth|smooth_k|axial|gate|readout|state|ytok|cap|damp)$|variant$)"
 ARCH_PLAIN_VARIANTS = ("looped", "v2")
 # Theme of a changed config key (first match wins); a regex over the flattened key.
-NAME_THEMES = ((r"^refiner_v1_(k1|untied|nofb|cap16k4|capb|avgpool)$", "v1 controls (A/B/C, 2c, E1, E3)"),)
+NAME_THEMES = (
+    (r"^refiner_v1_(k1|untied|nofb|cap16k4|capb|avgpool)$", "v1 controls (A/B/C, 2c, E1, E3)"),
+    (r"^v2s_w9_tversky_lr5e4_hole2_k1_v3l$", "one-step control on the frozen recipe (D060)"),
+)
 THEMES = (
     ("H0 / encoder", r"^(encoder|baseline_sha256|fold_heads)"),
     ("core dropout", r"^core_dropout"),
@@ -171,7 +179,10 @@ THEMES = (
     ("empty tiles / negatives", r"^(neg_topk|wipe|blank|empty)"),
     ("hole loss", r"^interior_w"),
     ("loop stabiliser", r"^(stay_w|random_k|p_k6|grad_accum|progress|late_fixed_point|state_noise|v2\.damp)"),
-    ("loss variant", r"(lovasz|cldice|skel|edge|conn|loss_weights|step_weights|aux|label_smooth|ceil|resid)"),
+    (
+        "loss variant",
+        r"(lovasz|cldice|skel|edge|conn|loss_weights|step_weights|aux|label_smooth|ceil|resid|tversky)",
+    ),
     (
         "optimisation basics",
         r"^(lr|weight_decay|ema_decay|warmup_steps|cooldown_epochs|grad_clip|batch_size)$",
@@ -197,6 +208,7 @@ STAGES = (
     (r"^v2s_w6b_", "wave 6b"),
     (r"^v2s_w6_", "wave 6"),
     (r"^v2s_w7_", "wave 7"),
+    (r"^v2s_w9_", "wave 9 (freeze)"),
     (r"^tblst800_", "core dropout (Tony)"),
     (r"^v2s_", "wave 2"),
 )

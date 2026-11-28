@@ -2299,7 +2299,8 @@ roughly +0.17 score points at the score's A_K4 + stress weights), so the adoptio
 **Alternatives:** stop at D053 (no Tversky); Dice-style overlap losses (not run). **Reference:** Salehi et
 al. 2017, Tversky loss for imbalanced segmentation (alpha < beta favours recall on thin structures).
 **Revisit if:** a future recipe change makes the dev gain or the CV sign disappear; same-seed GPU
-nondeterminism reaches 0.63 score (KL-150), so single-run differences below that are not evidence.
+nondeterminism reaches 0.63 score (Tony's KL-150, branch `tony`, not yet on main), so single-run differences
+below that are not evidence.
 
 ## D062 — Stop epoch of the final model: 33, an owner override of the paired one-SE rule's 21 (2026-11-27)
 
