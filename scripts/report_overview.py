@@ -70,7 +70,8 @@ STEP_TOL = 1.02  # loss_log is every 50 steps: ratios within 2 % are the same bu
 CHRONO_SLACK_S = 86400  # a control may start up to one day after the arm's last seed (same submission wave)
 
 # ---- arm -> role / chapter config (the only place to move arms) -------------------------------------
-# Adopted path, in order (DECISIONS D020, D021, D025, D031, D032, D040, D044, D046, D053, D061); label = figure label.
+# Adopted path, in order (DECISIONS D020, D021, D025, D031, D032, D040, D044, D046, D053, D061);
+# label = figure label.
 MILESTONES = (
     ("refiner_v1", "refiner_v1"),
     ("v2s_strip", "strip (midway)"),
@@ -178,7 +179,10 @@ THEMES = (
     ("empty tiles / negatives", r"^(neg_topk|wipe|blank|empty)"),
     ("hole loss", r"^interior_w"),
     ("loop stabiliser", r"^(stay_w|random_k|p_k6|grad_accum|progress|late_fixed_point|state_noise|v2\.damp)"),
-    ("loss variant", r"(lovasz|cldice|skel|edge|conn|loss_weights|step_weights|aux|label_smooth|ceil|resid|tversky)"),
+    (
+        "loss variant",
+        r"(lovasz|cldice|skel|edge|conn|loss_weights|step_weights|aux|label_smooth|ceil|resid|tversky)",
+    ),
     (
         "optimisation basics",
         r"^(lr|weight_decay|ema_decay|warmup_steps|cooldown_epochs|grad_clip|batch_size)$",
