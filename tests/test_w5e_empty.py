@@ -322,6 +322,9 @@ ARMS = {
                                                 "val_every"}),
     "w9_cv_prog16_lr5e4_hole2_tversky": ("diagnostic", {"progress", "epochs", "log_gnorm", "lr", "interior_w",
                                                         "tversky", "val_every"}),
+    # the final all-data model: the Tversky CV recipe stopped at epoch 33 (owner 2026-11-27)
+    "w10_final_tversky_e60s33": ("diagnostic", {"progress", "epochs", "stop_epoch", "log_gnorm", "lr",
+                                                "interior_w", "tversky"}),
 }
 
 
