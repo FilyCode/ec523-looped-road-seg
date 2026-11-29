@@ -528,7 +528,7 @@ def param_table(runs):
     ch = active_encoder.CHANNELS
     cfg = {"step_weights": [1.0], "p_k6": 0.0}
     models = {v: unrolled.builder({**cfg, "variant": v}, ch)() for v in unrolled.VARIANTS
-              if v != "v2"}  # v2 has no "model" key; per-arm params are in docs/SCREEN_RESULTS.md
+              if v not in ("v2", "untied_v2")}  # both need "model"; per-arm params: SCREEN_RESULTS.md
     models["cap16"] = build_capb(ch, cap=16.0)  # control B / cap16k4 (cli/submission_rrquiroz)
     base = params(models["looped"])[0]
     diffs = {n: config_diff(runs, n) for n in ("refiner_v1_cap16k4_s11", "refiner_v1_capb_s11")}

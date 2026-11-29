@@ -104,7 +104,15 @@ informative part. Seed-to-seed sd is 0.06-0.27, and same-seed GPU reruns move a 
 | Control B (one step with cap 16) | not run; caveat: a K=1 model moves a logit at most 4 per step, so part of the +0.017 may be reach rather than looping | D060, owner 2026-11-27 |
 | Long K sweep to K16 (D053 recipe, 3 seeds) | peak at K4/K5/K7, A(16) - peak = -0.0038 / -0.0088 / -0.0069; no collapse; decay driven by growing pinholes | D057 (D048 for D047) |
 | K8 - K4 on dev (frozen recipe) | +0.0015 / +0.0005 / +0.0013 (3/3 >= 0) | D061 |
-| Untied cores, no-feedback, state reset, avgpool tokeniser | run on the v1 refiner only (October); not repeated on the final architecture | sections 5, 6, 8 below; `docs/RESULTS_TABLES.md` |
+| Staff intervention: no mask feedback at test time (every step fed y0; frozen recipe, trained normally) | A(4) change -0.0212 / -0.0189 / -0.0226, mean **-0.0209** (sd 0.0019); stress A4 -0.0215; K2 -0.014, K8 -0.023; D053 recipe gave -0.0216 / -0.0211 / -0.0229 | `$TEAM/runs/ablations_w9/s1*_no-mask-feedback`, `ablations_d053`; `$TEAM/runs/analysis_2026-11-28_phitro_w9/results_interventions.md` |
+| Staff intervention: state reset every step | A(4) change +0.0012 / -0.0020 / -0.0031, mean -0.0013 (sd 0.0022, sign mixed); K8 -0.0036 / -0.0063 / -0.0078 (3/3 below); D053 recipe gave A(4) -0.0040 / -0.0068 / -0.0038 | `$TEAM/runs/ablations_w9/s1*_reset-state`, `ablations_d053` |
+| Retrained no-feedback control (frozen recipe, trained and evaluated with every step fed y0) | A(4) vs frozen -0.0119 / -0.0124 / -0.0131 (3/3); stress A4 -0.0118 / -0.0131 / -0.0146; curve flat after K1 (s11: K1 0.532 -> K4 0.535; frozen 0.529 -> 0.546) | `$TEAM/runs/v2s_w11_nofb_tversky_lr5e4_hole2_v3l_s1*/eval_dev` (branch feat/w14-untied) |
+| Untied control (4 separate cores, one per step; no 16-step progress loss, which it cannot run) | score vs frozen -0.195 / -0.199 / -0.457 (mean -0.284, sd 0.150); A(4) -0.0024 / -0.0024 / -0.0054; stress A4 -0.0018 / -0.0027 / -0.0062. Core parameters 6.01M vs 1.50M (total 6.31M vs 1.80M), same compute per step: not matched on parameters or training | `$TEAM/runs/v2s_w11_untied_tversky_lr5e4_hole2_v3l_s1*/eval_dev` (branch feat/w14-untied) |
+| Stress by K (frozen recipe) | stress A K0/1/2/4: 0.482 / 0.526-0.528 / 0.538-0.542 / 0.543-0.548, about 0.003 below clean at K1-K4 (0.006 at K0); K4 equals the eval_dev stress A4 exactly | `$TEAM/runs/ablations_w9/s1*_stress_k0124` |
+| Stress regions (occlusion and shadow boxes, paired tile bootstrap, 95% CI, per seed) | occlusion, road under the box (n=56): IoU K0 0.131 -> K4 0.517-0.531, gain +0.386 to +0.400, outside the box +0.031 to +0.037 (locality DiD +0.354 to +0.366, CI excludes 0 on 3/3); shadow (n=141): box gain +0.063 to +0.070 equals outside gain +0.062 to +0.068 (DiD CI includes 0, 3/3); road-free FP rate +0.0014 to +0.0023 | `$TEAM/runs/analysis_2026-11-28_phitro_w9/results_interventions.md`; `stress_regions_w9_s1*.json` there |
+| Strata (domain x empty first guess, A pooled per stratum) | urban non-empty (n=415) A0 0.543 -> A4 0.593-0.601; rural non-empty (n=259) 0.487 -> 0.564-0.569; urban empty (n=36) 0 -> 0.178-0.204; rural empty (n=402) 0 -> 0.050-0.077 | `$TEAM/runs/v2s_w9_tversky_lr5e4_hole2_v3l_s1*/eval_dev/strata.json` |
+| Time per tile (staff runner, median, mean of 3 seeds) | K0 0.039 s, K1 0.044, K2 0.050, K4 0.062, K8 0.084 | `$TEAM/runs/analysis_2026-11-28_phitro_w9/timing.json` |
+| Avgpool tokeniser | run on the v1 refiner only (October); not repeated on the final architecture | sections 5, 6, 8 below; `docs/RESULTS_TABLES.md` |
 
 ### 0.5 What was tested after the midway
 
@@ -162,7 +170,7 @@ Banned by the handout, so not tested: test-time augmentation, ensembles, thresho
 - Tversky's gain is small: +0.130 on dev, A_K4 +0.0028 in CV (about 2 SE); the full CV score difference is
   inside noise.
 - The stop epoch 33 is an owner override of the pre-registered rule's 21 (D062).
-- Control B was not run (cap confound, D060). The untied, no-feedback and reset controls exist for v1 only.
+- Control B was not run (cap confound, D060). The untied control differs from the final model in two ways (untied cores and no 16-step progress loss), so its gap is not weight sharing alone. Every control is one training run per seed on dev (selection-time numbers).
 
 ## 1. Task and evaluation (staff-defined)
 

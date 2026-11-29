@@ -20,21 +20,21 @@ from submission.model import build_refiner
 from submission.refiner import Core, LoopRefiner
 from torch import nn
 
-from roadseg.v2 import build_v2
+from roadseg.v2 import V2Core, V2Options, V2Refiner, build_v2
 from roadseg.variants import AvgPoolRefiner
 
 N_CORES = 4
 # looped = refiner v1 (LoopRefiner); submission = the staff loader cli/submission/model.py build_refiner
 # (the hand-in model: screen arm strip since 2026-10-28)
-VARIANTS = ("looped", "submission", "untied", "avgpool", "v2")
+VARIANTS = ("looped", "submission", "untied", "avgpool", "v2", "untied_v2")
 
 
 class StepCores(nn.Module):
     """One Core per step; each call runs cores[t] and advances t. Reset t with `reset()`."""
 
-    def __init__(self, d, depth, heads, ws, n):
+    def __init__(self, cores):
         super().__init__()
-        self.cores = nn.ModuleList(Core(d, depth, heads, ws) for _ in range(n))
+        self.cores = nn.ModuleList(cores)
         self.t = 0
 
     def reset(self):
@@ -53,18 +53,54 @@ class UntiedRefiner(LoopRefiner):
     def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
                  n_cores=N_CORES):
         super().__init__(feature_channels, d, depth, heads, window, n_global, stride)
-        self.core = StepCores(d, depth, heads, window, n_cores)  # replaces the shared core entirely
+        # replaces the shared core entirely
+        self.core = StepCores(Core(d, depth, heads, window) for _ in range(n_cores))
 
     def initialize(self, features, initial_logits):
         self.core.reset()
         return super().initialize(features, initial_logits)
 
 
+class UntiedV2Refiner(V2Refiner):
+    """Untied control for the v2 refiner: step t runs its own core (V2Core, or Core with block_default);
+    every other module stays shared, as in UntiedRefiner. Evaluated by run_eval --variant untied_v2."""
+
+    def __init__(self, feature_channels, d=192, depth=3, heads=6, window=8, n_global=4, stride=16,
+                 opts=V2Options(), n_cores=N_CORES):  # noqa: B008  (frozen dataclass)
+        super().__init__(feature_channels, d, depth, heads, window, n_global, stride, opts)
+        if opts.block_default:
+            cores = [Core(d, depth, heads, window) for _ in range(n_cores)]
+        else:
+            cores = [V2Core(d, depth, heads, window, opts.ffn, opts.local, self.axial_block)
+                     for _ in range(n_cores)]
+        self.core = StepCores(cores)  # replaces the shared core entirely
+
+    def initialize(self, features, initial_logits):
+        self.core.reset()
+        return super().initialize(features, initial_logits)
+
+
+def build_untied_v2(feature_channels, model: dict, opts: dict) -> UntiedV2Refiner:
+    """As roadseg.v2.build_v2, but the untied control."""
+    return UntiedV2Refiner(feature_channels, **model, opts=V2Options.from_dict(opts))
+
+
+def _refuse_overlong(variant, config):
+    """ValueError if config can draw more than N_CORES steps (step weights, the k6 schedule, progress)."""
+    lengths = [len(config["step_weights"])] + ([len(config["step_weights_k6"])] if config["p_k6"] > 0 else [])
+    if max(lengths) > N_CORES:
+        raise ValueError(f"{variant} variant has {N_CORES} cores but the config can draw a "
+                         f"{max(lengths)}-step schedule (set p_k6 to 0 and use at most 4 step weights)")
+    if variant == "untied_v2" and config.get("progress"):
+        raise ValueError(f"untied_v2 variant has {N_CORES} cores but the progress loss draws up to "
+                         f"{config['progress'].get('m')} steps (set progress to None)")
+
+
 def builder(config, feature_channels):
     """Zero-argument model builder for train.fit, chosen by config["variant"] (default "looped").
 
-    For "untied", refuses a config that could draw a schedule longer than N_CORES steps, so the
-    run fails at start instead of at a random training step.
+    For "untied" and "untied_v2", refuses a config that could draw a schedule longer than N_CORES steps,
+    so the run fails at start instead of at a random training step.
     """
     variant = config.get("variant", "looped")
     if variant not in VARIANTS:
@@ -77,8 +113,7 @@ def builder(config, feature_channels):
         return lambda: AvgPoolRefiner(feature_channels)
     if variant == "v2":
         return lambda: build_v2(feature_channels, config["model"], config.get("v2", {}))
-    lengths = [len(config["step_weights"])] + ([len(config["step_weights_k6"])] if config["p_k6"] > 0 else [])
-    if max(lengths) > N_CORES:
-        raise ValueError(f"untied variant has {N_CORES} cores but the config can draw a {max(lengths)}-step "
-                         "schedule (set p_k6 to 0 and use at most 4 step weights)")
+    _refuse_overlong(variant, config)
+    if variant == "untied_v2":
+        return lambda: build_untied_v2(feature_channels, config["model"], config.get("v2", {}))
     return lambda: UntiedRefiner(feature_channels)

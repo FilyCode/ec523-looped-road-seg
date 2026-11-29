@@ -3,7 +3,7 @@
 
 Usage: run_eval.py --checkpoint C --baseline B --manifest splits/manifests/dev.json --out DIR
        [--stress-seed 1002] [--device cuda] [--keep-probs 0,1,4] [--ablation no-mask-feedback]
-       [--variant looped|submission|untied|avgpool|v2 (v2 needs --train-run)]
+       [--variant looped|submission|untied|avgpool|v2|untied_v2 (v2, untied_v2 need --train-run)]
        [--ks 0,1,2,4,6,8 | ''] [--stress-ks 4 | 0,1,2,4 | '']
 
 --ks overrides the ordinary K list ('' = none); --stress-ks (default 4) lists the K predicted on the stress
@@ -29,6 +29,9 @@ K is limited to 0,1,2,4, --ablation reset-state is refused (it would reset the s
 step), and report.json records "variant", "variant_note" and "unrolled_code_sha256" (the staff
 run.json source hash covers cli/submission/ only). The output layout is the same, so
 paired_bootstrap.py and strata.py read it unchanged.
+
+--variant untied_v2 evaluates the untied control of the v2 refiner (4 untied V2 cores; K <= 4, default
+Ks 0,1,2,4; reset-state refused; needs --train-run like v2; a control, never a submission).
 
 --variant avgpool evaluates hypothesis E1's control (roadseg/variants.py, 16x16 average-pool answer
 tokeniser; a control, never a submission) with the looped K list; report.json records "variant_note"
@@ -75,10 +78,11 @@ _ = _bootstrap
 ABLATIONS = ("none", "reset-state", "no-mask-feedback")  # staff predict.py --ablation choices
 DEFAULT_KS = {"looped": (0, 1, 2, 4, 6, 8), "untied": (0, 1, 2, 4)}
 DEFAULT_KS["avgpool"] = DEFAULT_KS["looped"]
+DEFAULT_KS["untied_v2"] = DEFAULT_KS["untied"]
 DEFAULT_KS["v2"] = DEFAULT_KS["submission"] = DEFAULT_KS["looped"]
 # submission: the staff runner's own build_refiner (not replaced); v2: built per run from the train-run config
 BUILDS = {"looped": LoopRefiner, "submission": build_refiner, "untied": unrolled.UntiedRefiner,
-          "avgpool": AvgPoolRefiner, "v2": None}
+          "avgpool": AvgPoolRefiner, "v2": None, "untied_v2": None}
 
 
 def check_checkpoint(checkpoint, variant, build):
@@ -175,27 +179,29 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
         raise ValueError(f"variant must be one of {unrolled.VARIANTS}, got {variant!r}")
     ks = DEFAULT_KS[variant] if ks is None else tuple(ks)
     stress_ks = tuple(stress_ks)
-    if variant == "untied":
+    if variant in ("untied", "untied_v2"):
         if max(ks + stress_ks, default=0) > unrolled.N_CORES:
-            raise ValueError(f"variant untied has {unrolled.N_CORES} cores: "
+            raise ValueError(f"variant {variant} has {unrolled.N_CORES} cores: "
                              f"K must be <= {unrolled.N_CORES}, got ks={ks} stress_ks={stress_ks}")
         if ablation == "reset-state":
-            raise ValueError("variant untied refuses ablation reset-state: initialize() every step resets "
-                             "the step counter, so every step would run cores[0]")
-    if variant == "v2" and not train_run:
-        raise ValueError("variant v2 needs train_run (the training run.json holding its config): "
+            raise ValueError(f"variant {variant} refuses ablation reset-state: initialize() every step "
+                             "resets the step counter, so every step would run cores[0]")
+    if variant in ("v2", "untied_v2") and not train_run:
+        raise ValueError(f"variant {variant} needs train_run (the training run.json holding its config): "
                          "the architecture options are not stored in the checkpoint")
     build = BUILDS[variant]
     v2_cfg = {}
-    if variant == "v2":
+    if variant in ("v2", "untied_v2"):
         v2_cfg = read_json(Path(train_run))["config"]
+        make = build_v2 if variant == "v2" else unrolled.build_untied_v2
 
         def build(fc):
-            return build_v2(fc, v2_cfg["model"], v2_cfg.get("v2", {}))
+            return make(fc, v2_cfg["model"], v2_cfg.get("v2", {}))
     if "holdout" in Path(manifest).name and not allow_holdout:
         raise ValueError("Holdout is opened only for midway/final numbers: pass --allow-holdout")
     loader = loader or active_encoder.load_baseline
-    rgb = bool({"v2": v2_cfg.get("v2", {}), "submission": RECIPE["v2"]}.get(variant, {}).get("rgb_readout"))
+    own = {"v2": v2_cfg.get("v2", {}), "untied_v2": v2_cfg.get("v2", {}), "submission": RECIPE["v2"]}
+    rgb = bool(own.get(variant, {}).get("rgb_readout"))
     if rgb:
         inner = loader
 
@@ -221,6 +227,13 @@ def evaluate_all(checkpoint, baseline_file, manifest, out_dir, stress_seed, devi
         report["variant_note"] = ("control C, not a submission: 4 untied cores (roadseg/unrolled.py), run "
                                   "through the staff runner with predict.build_refiner replaced; "
                                   "submission_source_sha256 in run.json does not cover roadseg/unrolled.py")
+        report["unrolled_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "unrolled.py")
+    if variant == "untied_v2":
+        report["variant_note"] = ("control, not a submission: the v2 refiner with 4 untied cores "
+                                  "(roadseg/unrolled.py UntiedV2Refiner), options from the training run.json "
+                                  "config, run through the staff runner with predict.build_refiner replaced; "
+                                  "submission_source_sha256 in run.json does not cover roadseg/unrolled.py")
+        report["v2_options"] = v2_cfg.get("v2", {})
         report["unrolled_code_sha256"] = sha256(_bootstrap.REPO / "roadseg" / "unrolled.py")
     if variant == "avgpool":
         report["variant_note"] = ("E1 control, not a submission: 16x16 average-pool answer tokeniser "
