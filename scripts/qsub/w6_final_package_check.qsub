@@ -13,7 +13,9 @@
 # Final hand-in check (scripts/build_final_package.py, handin/final/): build a package from RUN into
 # $TEAM/handin/final_check_$JOB_ID/package (+ package.zip), unzip it into an empty folder on local scratch and run
 # its infer.py there with `python -I` (no repo on sys.path), HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1, proxy
-# variables unset and an empty HF_HOME, on 10 dev tiles (the first 5 rural + 5 urban of RUN/eval_dev/inputs):
+# variables unset and an empty HF_HOME (so nothing can be downloaded: the encoder comes from --encoder-weights
+# ENCODER_WEIGHTS, a local copy of the same weights; the package itself has no weights/encoder.safetensors unless
+# WITH_ENCODER=1 is passed), on 10 dev tiles (the first 5 rural + 5 urban of RUN/eval_dev/inputs):
 #  1. one run per K in 0 1 2 4 8: masks_K<K> vs RUN/eval_dev/pred_k<K>/masks (the staff runner via
 #     scripts/run_eval.py --variant v2 on cuda; 0/255 there, 1/0 here) -> pixels differing must be 0.
 #     Why they can be equal: same baseline file (encoder = its vit.* tensors), same dinov2/common encode on
@@ -37,7 +39,8 @@
 #   qsub scripts/qsub/w6_final_package_check.qsub
 #   optional: -v RUN=<run dir>  (default $TEAM/runs/cv5_w10_final_tversky_e60s33_final, the final all-data model;
 #             needs RUN/eval_dev), LICENCE=<encoder licence file> (default $TEAM/weights/dinov3_l16_1024/LICENSE.md),
-#             ROADSEG_ENCODER_MODULE=<module>
+#             ROADSEG_ENCODER_MODULE=<module>, ENCODER_WEIGHTS=<safetensors file with the encoder's vit tensors>
+#             (default $TEAM/weights/dinov3_l16_1024/encoder.safetensors), WITH_ENCODER=1 (build with --with-encoder)
 set -euo pipefail
 export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}
 export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache  # the builder looks for the encoder licence here
@@ -45,6 +48,9 @@ PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
 TEAM=/projectnb/ec523kb/students/phitro/team_shared
 RUN=${RUN:-$TEAM/runs/cv5_w10_final_tversky_e60s33_final}
 LICENCE=${LICENCE:-$TEAM/weights/dinov3_l16_1024/LICENSE.md}
+ENCODER_WEIGHTS=${ENCODER_WEIGHTS:-$TEAM/weights/dinov3_l16_1024/encoder.safetensors}
+WITH_ENCODER=${WITH_ENCODER:-0}
+[ -s "$ENCODER_WEIGHTS" ] || { echo "PACKAGE_FAIL ENCODER_WEIGHTS $ENCODER_WEIGHTS is not a non-empty file" >&2; exit 2; }
 export ROADSEG_ENCODER_MODULE=${ROADSEG_ENCODER_MODULE:-roadseg.encoders.side_v3l}
 if [ -n "$(git status --porcelain)" ]; then echo "PACKAGE_FAIL dirty worktree $(pwd)" >&2; exit 2; fi
 DEST=$TEAM/handin/final_check_$JOB_ID
@@ -65,7 +71,14 @@ done
 echo "commit $(git rev-parse --short HEAD) run $RUN host $(hostname) start $(date)"
 
 BASE=$($PY -c 'import json, sys; print(json.load(open(sys.argv[1]))["baseline"])' "$RUN/eval_dev/report.json")
-$PY scripts/build_final_package.py --run "$RUN" --out "$DEST/package" --baseline "$BASE" --encoder-licence "$LICENCE"
+$PY scripts/build_final_package.py --run "$RUN" --out "$DEST/package" --baseline "$BASE" --encoder-licence "$LICENCE" \
+  $([ "$WITH_ENCODER" = 1 ] && echo --with-encoder)
+if [ "$WITH_ENCODER" = 1 ]; then
+  [ -s "$DEST/package/weights/encoder.safetensors" ] || { echo "PACKAGE_FAIL --with-encoder but no weights/encoder.safetensors" >&2; exit 3; }
+else
+  [ ! -e "$DEST/package/weights/encoder.safetensors" ] || { echo "PACKAGE_FAIL package bundles weights/encoder.safetensors without --with-encoder" >&2; exit 3; }
+  grep -q '"download"' "$DEST/package/weights/package.json" || { echo "PACKAGE_FAIL package.json has no encoder download entry" >&2; exit 3; }
+fi
 if grep -qi dinov3 "$DEST/package/weights/package.json"; then  # DINOv3 licence terms (KL-144)
   [ -s "$DEST/package/LICENSE_encoder.txt" ] || { echo "PACKAGE_FAIL no LICENSE_encoder.txt" >&2; exit 3; }
   grep -q "Built with DINOv3" "$DEST/package/README.md" || { echo "PACKAGE_FAIL README lacks Built with DINOv3" >&2; exit 3; }
@@ -75,7 +88,7 @@ PKG=$W/unzipped/package
 offline() {  # infer.py from the unzipped copy, run from an empty folder with no network-related environment
   (cd "$W/cwd" && env -u PYTHONPATH -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy \
      -u ALL_PROXY HF_HOME="$W/hf_empty" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
-     "$PY" -I "$PKG/infer.py" --device cuda "$@")
+     "$PY" -I "$PKG/infer.py" --device cuda --encoder-weights "$ENCODER_WEIGHTS" "$@")
 }
 for k in $KS; do
   offline --input "$W/in" --output "$DEST/pkg_k$k" --steps "$k"

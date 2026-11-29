@@ -3,7 +3,7 @@
 
     python scripts/build_final_package.py --run $TEAM/runs/<run> --out $TEAM/handin/<new folder>
         [--baseline <E+H0 file>] [--checkpoint-sha256 <sha>] [--report <run>/eval_dev/report.json]
-        [--encoder-licence <licence file>]
+        [--encoder-licence <licence file>] [--with-encoder]
 
 Everything is derived from <run>/run.json "config" (no encoder or recipe is named here):
   recipe   config "model" and "v2" (variant "v2"). "model" must have exactly the keys of
@@ -15,8 +15,15 @@ Everything is derived from <run>/run.json "config" (no encoder or recipe is name
            point ROADSEG_ENCODER_MODULE at); its constants go to weights/package.json "encoder".
   baseline the E+H0 file whose sha256 equals config "baseline_sha256": --baseline, else the report's
            "baseline", else the module's BASELINE_FILE (first one that matches). Its metadata (vit_name,
-           img_size, preprocess) must equal the module's. Its vit.* tensors become weights/encoder.safetensors
-           (exactly the encoder the evaluation ran), its head.* tensors weights/h0.safetensors.
+           img_size, preprocess) must equal the module's. Its vit.* tensors give package.json encoder
+           "tensors_sha256" (exactly the encoder the evaluation ran) and, with --with-encoder only,
+           weights/encoder.safetensors; its head.* tensors become weights/h0.safetensors.
+  download the pretrained encoder is public and unchanged, so by default it is NOT bundled (course rule: only
+           our own checkpoints are submitted; a link for unchanged pretrained weights). package.json encoder
+           "download" {repo, file, revision, url} comes from ENCODER_DOWNLOADS (keyed by the module's
+           VIT_NAME); infer.py downloads that revision and refuses weights whose tensor hash differs from
+           "tensors_sha256", or takes --encoder-weights PATH. An encoder without an ENCODER_DOWNLOADS entry
+           is refused unless --with-encoder (SystemExit, nothing written). --with-encoder bundles the file.
   refiner  <run>/refiner_ema.safetensors; its sha256 must equal the evaluated one: report.json
            "checkpoint_sha256" (default <run>/eval_dev/report.json) and/or --checkpoint-sha256 (both must
            agree when both exist; neither: SystemExit). The report's baseline_sha256 must equal the config's.
@@ -26,7 +33,8 @@ Contents:
   dinov2_core.py                                                  copy of roadseg/encoders/dinov2.py
   encoders_common.py      copy of roadseg/encoders/common.py (its dinov2 import rewritten to the bundled copy)
   submission/{__init__,model,refiner,v2}.py                       copy of cli/submission/
-  weights/{encoder,h0,refiner}.safetensors, weights/package.json  (encoder spec + tensor hash, recipe, source)
+  weights/{h0,refiner}.safetensors, weights/package.json   (encoder spec, hash, download; recipe; source)
+  weights/encoder.safetensors                                     only with --with-encoder
   LICENSE_encoder.txt   --encoder-licence PATH if given, else the encoder's licence file from the local HF
                         cache ($HF_HOME/hub) if there is one; otherwise a WARNING is printed (nothing is
                         downloaded). A DINOv3 encoder (module NAME or VIT_NAME contains "dinov3") REQUIRES
@@ -70,6 +78,13 @@ ENCODER_MODULES = (("roadseg.active_encoder", "dinov2"), ("roadseg.encoders.side
 COMMON_IMPORT = "from roadseg.encoders import dinov2\n"
 BUILT_WITH_DINOV3 = ("**Built with DINOv3.** The frozen encoder is a DINOv3 model; its licence is "
                      "`LICENSE_encoder.txt`.")
+# VIT_NAME -> where the public, unchanged pretrained weights are (HF repo files, pinned revision)
+ENCODER_DOWNLOADS = {
+    "vit_large_patch16_dinov3.lvd1689m": {
+        "repo": "timm/vit_large_patch16_dinov3.lvd1689m", "file": "model.safetensors",
+        "revision": "30c1109559f65dea34316b0d4842d35c5771fe11",
+        "url": "https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m"},
+}
 STRIDE = 16  # pixels per token: the refiner's stride and the adapters' grid check (side // 16)
 
 
@@ -205,13 +220,18 @@ def load_package_encoder(out):
 
 
 def build(run, out, baseline=None, checkpoint_sha=None, report=None, encoders=None, make_zip=True,
-          encoder_licence=None):
+          encoder_licence=None, with_encoder=False, downloads=None):
     run = Path(run)
     if out.exists():
         raise SystemExit(f"{out} exists; choose a new folder")
     cfg = json.loads((run / "run.json").read_text())["config"]
     recipe = package_recipe(cfg)
     module, kind = find_encoder(cfg.get("encoder"), encoders)
+    download = (ENCODER_DOWNLOADS if downloads is None else downloads).get(module.VIT_NAME)
+    if download is None and not with_encoder:
+        raise SystemExit(f"download check: no public download is recorded for encoder {module.VIT_NAME} "
+                         "(ENCODER_DOWNLOADS), so the package cannot fetch it; pass --with-encoder to "
+                         "bundle weights/encoder.safetensors (nothing written)")
     encoder_licence = Path(encoder_licence) if encoder_licence is not None else None
     if encoder_licence is not None and not (encoder_licence.is_file() and encoder_licence.stat().st_size):
         raise SystemExit(f"licence check: --encoder-licence {encoder_licence} is not a non-empty file")
@@ -262,14 +282,17 @@ def build(run, out, baseline=None, checkpoint_sha=None, report=None, encoders=No
         shutil.copy2(REPO / "cli" / "submission" / name, out / "submission" / name)
     weights = out / "weights"
     shutil.copy2(ckpt, weights / "refiner.safetensors")
-    for name, tensors in (("encoder", vit_sd), ("h0", head_sd)):
+    parts = [("h0", head_sd)] + ([("encoder", vit_sd)] if with_encoder else [])
+    for name, tensors in parts:
         save_file(tensors, str(weights / f"{name}.safetensors"),
                   metadata={"source_sha256": cfg["baseline_sha256"]})
-    tensors_sha = load_package_encoder(out).state_dict_hash(load_file(str(weights / "encoder.safetensors")))
+    tensors_sha = load_package_encoder(out).state_dict_hash(vit_sd)  # the tensors the evaluation ran
     spec = {"name": module.NAME, "module": module.__name__, "vit_name": module.VIT_NAME,
             "img_size": module.IMG_SIZE, "patch": module.IMG_SIZE // module.GRID, "grid": module.GRID,
             "channels": module.CHANNELS, "preprocess": module.PREPROCESS, "encode": kind,
             "tensors_sha256": tensors_sha, "baseline_metadata": meta}
+    if download is not None:
+        spec["download"] = dict(download)
     source = {"run": run.name, "checkpoint_sha256": ckpt_sha, "baseline_sha256": cfg["baseline_sha256"],
               "train_git_head": [s.get("git_head") for s in json.loads((run / "run.json").read_text())
                                  .get("segments", [])]}
@@ -284,7 +307,7 @@ def build(run, out, baseline=None, checkpoint_sha=None, report=None, encoders=No
     shutil.rmtree(out / "__pycache__", ignore_errors=True)  # left by load_package_encoder's import
     files = sorted(p for p in out.rglob("*") if p.is_file())
     (out / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.relative_to(out).as_posix()}\n" for p in files))
-    msg = f"FINAL_PACKAGE_DONE {out} encoder {module.NAME} recipe {json.dumps(recipe)}"
+    msg = f"FINAL_PACKAGE_DONE {out} encoder {module.NAME} bundled {with_encoder} recipe {json.dumps(recipe)}"
     if make_zip:
         archive = shutil.make_archive(str(out), "zip", root_dir=out.parent, base_dir=out.name)
         msg += f" zip {archive} ({Path(archive).stat().st_size / 2**20:.1f} MiB)"
@@ -300,8 +323,11 @@ def main(argv=None):
     p.add_argument("--report", type=Path, help="evaluation report.json (default <run>/eval_dev/report.json)")
     p.add_argument("--encoder-licence", type=Path, help="licence file of the encoder weights, copied to "
                    "LICENSE_encoder.txt; required when the encoder is a DINOv3 model")
+    p.add_argument("--with-encoder", action="store_true", help="also bundle weights/encoder.safetensors (the "
+                   "default relies on the public download recorded in package.json)")
     a = p.parse_args(argv)
-    build(a.run, a.out, a.baseline, a.checkpoint_sha256, a.report, encoder_licence=a.encoder_licence)
+    build(a.run, a.out, a.baseline, a.checkpoint_sha256, a.report, encoder_licence=a.encoder_licence,
+          with_encoder=a.with_encoder)
 
 
 if __name__ == "__main__":
