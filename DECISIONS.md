@@ -2334,6 +2334,7 @@ weights (staff allow bundling, `docs/STAFF_ANSWERS.md`). Check: PACKAGE_OK twice
 copy) and job 8996939 (`scripts/qsub/w6_final_package_check.qsub` at `40ad40d`, PR #55): 0 differing pixels
 against the evaluator and against `run_predict` at K 0/1/2/4/8 on 10 dev tiles, all-rounds = separate runs,
 mask values {0, 1}; `SHA256SUMS` verifies.
+**Superseded for the package (2026-11-29, D064):** the hand-in package no longer bundles the encoder; see D064.
 
 **Score claim:** the model has no out-of-sample number (KL-124). Its dev evaluation (job 8996652, score
 69.514) is in-sample and is not a result; it exists to pin the checkpoint hash and the package check's
@@ -2342,3 +2343,33 @@ reference masks. The recipe's estimate is its 5-fold CV (D061, D062), trained on
 **Alternatives:** ship a Train-only seed of D061 (54.3 dev, but fewer training tiles and the Train-only
 head that misses about 200 dev-like road tiles, KL-135). **Revisit if:** the staff leaderboard run fails
 or exposes a test-time difference; the hand-in itself is uploaded by the owner.
+
+## D064 — The final package ships without the unchanged DINOv3 encoder (2026-11-29)
+
+**What:** `scripts/build_final_package.py` no longer writes `weights/encoder.safetensors` by default (commit
+`87a9c31`). `weights/package.json` gains `encoder.download` = Hugging Face `timm/vit_large_patch16_dinov3.lvd1689m`,
+file `model.safetensors`, revision `30c1109559f65dea34316b0d4842d35c5771fe11` (table `ENCODER_DOWNLOADS` in the
+builder). `handin/final/infer.py` takes the encoder from `--encoder-weights PATH`, else a bundled file, else that
+pinned download, and refuses any source whose tensor hash differs from `tensors_sha256` (`403748a6...`). The
+package keeps our own trained files (h0 head, refiner), `LICENSE_encoder.txt` and "Built with DINOv3".
+`--with-encoder` still builds the bundled form. Package: `$TEAM/handin/final_check_9020277/package.zip`
+(11.1 MiB, sha256 `95db15a9cace...`), same final model as D063.
+
+**Why:** the course rule for the final (professor, 2026-11-29, same as the midterm): pretrained weights used
+unchanged are not submitted, only a download link in the comments; our own checkpoints are submitted; a file
+too large for Gradescope goes by email with a link. Our encoder is frozen and unchanged.
+
+**Evidence:** the public download equals the trained-with encoder: 318 tensors, `state_dict_hash` `403748a6...`
+for timm `pretrained=True` (job 9020150) and for the raw `model.safetensors` at the pinned revision (job
+9020200). The repo is public and not gated (HF API, `gated: False`). Package check PACKAGE_OK (job 9020277,
+`w6_final_package_check.qsub` at `87a9c31`, offline with `--encoder-weights`): 0 differing pixels against the
+evaluator and `run_predict` at K 0/1/2/4/8 on 10 dev tiles; package has no encoder file. Real download
+(job 9020386, empty HF cache, network on): masks equal the offline ones (2 tiles, 0 differing pixels). Full
+suite 1686 passed (job 9020384).
+
+**Alternatives:** keep the bundled 1.1 GB package and email the professor a download link (against his
+stated preference for unchanged weights; needs hosting); both forms (more to keep in sync). Best practice:
+pin the remote artifact by revision and verify it by content hash before use.
+
+**Revisit if:** the grader cannot reach Hugging Face (then send the bundled form by email, built with
+`--with-encoder`), or the pinned revision disappears.

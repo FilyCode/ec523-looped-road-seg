@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EC523 Project A final submission: looped road-segmentation refiner, inference only. Runs offline.
+"""EC523 Project A final submission: looped road-segmentation refiner, inference only.
 
 Input:  one RGB image (PNG/JPEG/TIFF) or a folder of them (searched recursively).
 Output: <output>/masks_K<K>/<id>.png, the FINAL masks after K refinement rounds (default K = 4: masks_K4/),
@@ -12,11 +12,14 @@ Output: <output>/masks_K<K>/<id>.png, the FINAL masks after K refinement rounds 
 Usage (see README.md):
     python infer.py --input path/to/images --output path/to/out              # K = 4 refinement steps, GPU
     python infer.py --input one_tile.png --output out --steps 2 --device cpu
+    python infer.py --input path/to/images --output out --encoder-weights model.safetensors  # no download
 
 Pipeline (the model contract of the handout, Section 3); weights/package.json names the encoder and the
 refiner recipe:
-    1. Frozen pretrained encoder E (weights/encoder.safetensors, bundled; never downloaded) -> features f,
-       one token per 16x16 pixel block of the tile (a grid x grid map).
+    1. Frozen pretrained encoder E (public weights, unchanged; from --encoder-weights, else
+       weights/encoder.safetensors if bundled, else downloaded from Hugging Face at the pinned revision in
+       weights/package.json; every tensor checked against the recorded hash) -> features f, one token per
+       16x16 pixel block of the tile (a grid x grid map).
     2. Our small head H0 (trained on frozen features) -> first guess y0 (road logits, full resolution).
        If the recipe reads the RGB image (v2.rgb_readout), the features passed to the refiner are f plus the
        RGB tile rearranged onto the same grid (submission/v2.py with_rgb; the TA allowed the image as a
@@ -37,7 +40,8 @@ the input. The model was trained on 1024x1024 tiles at about 0.3 m per pixel.
 import os
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # deterministic cuBLAS (set before torch import)
-os.environ.setdefault("HF_HUB_OFFLINE", "1")  # nothing is downloaded: every weight is in weights/
+# The frozen encoder is downloaded (public Hugging Face weights, hash-checked) unless it is bundled in
+# weights/ or passed with --encoder-weights; set HF_HUB_OFFLINE=1 yourself to forbid any network access.
 
 import argparse  # noqa: E402
 import hashlib  # noqa: E402
@@ -162,6 +166,12 @@ def main(argv=None):
         action="store_true",
         help="also write the masks after every earlier round, masks_K0 .. masks_K{K-1} (one loop run)",
     )
+    p.add_argument(
+        "--encoder-weights",
+        type=Path,
+        help="safetensors file with the frozen encoder weights (the Hugging Face model.safetensors you "
+        "downloaded); default: weights/encoder.safetensors if present, else a download",
+    )
     p.add_argument("--save-probs", action="store_true", help="also save float32 probabilities as .npy")
     p.add_argument("--keep-features", action="store_true", help="keep the phase-1 feature files")
     a = p.parse_args(argv)
@@ -185,7 +195,7 @@ def main(argv=None):
     t0 = time.perf_counter()
 
     # Phase 1: encode every image, then release the encoder.
-    vit = enc.load_encoder(WEIGHTS, spec, device)
+    vit = enc.load_encoder(WEIGHTS, spec, device, a.encoder_weights)
     sizes = {}
     with torch.inference_mode():
         for i, (path, iid) in enumerate(images):

@@ -20,6 +20,8 @@ from submission.model import build_refiner
 from roadseg.encoders import dinov2
 from scripts import build_final_package as bfp
 
+TOY_DOWNLOAD = {"test_vit": {"repo": "toy/test_vit", "file": "model.safetensors", "revision": "rev123",
+                             "url": "https://example.invalid/toy/test_vit"}}
 RECIPE = {"model": {"d": 32, "depth": 2, "heads": 2, "n_global": 1, "window": 2},
           "v2": {"ffn": "mixffn", "local": "dw7", "smooth": True, "rgb_readout": True}}
 
@@ -72,7 +74,8 @@ def built(tmp_path_factory):
     old = os.environ.get("HF_HOME")
     os.environ["HF_HOME"] = str(root / "hf")
     try:
-        bfp.build(run, root / "pkg", encoders=encoders)
+        bfp.build(run, root / "pkg", encoders=encoders, with_encoder=True, downloads=TOY_DOWNLOAD)
+        bfp.build(run, root / "slim", encoders=encoders, downloads=TOY_DOWNLOAD)
     finally:
         if old is None:
             del os.environ["HF_HOME"]
@@ -83,7 +86,8 @@ def built(tmp_path_factory):
     for name, hw in (("a", (64, 64)), ("sub/b", (64, 64)), ("c", (70, 90))):
         (images / name).parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(rng.integers(0, 256, (*hw, 3), dtype=np.uint8)).save(images / f"{name}.png")
-    return SimpleNamespace(root=root, run=run, encoders=encoders, pkg=root / "pkg", images=images)
+    return SimpleNamespace(root=root, run=run, encoders=encoders, pkg=root / "pkg", images=images,
+                           slim=root / "slim", enc_file=root / "pkg" / "weights" / "encoder.safetensors")
 
 
 def infer(pkg, *args, cwd):
@@ -120,7 +124,7 @@ def test_builder_refuses_an_unrepresentable_run_and_writes_nothing(tmp_path):
     run, encoders = toy_run(tmp_path)
     set_config(run, v2={**RECIPE["v2"], "state": "none"})
     with pytest.raises(SystemExit, match="recipe check"):
-        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, with_encoder=True)
     assert not (tmp_path / "pkg").exists()
 
 
@@ -128,7 +132,7 @@ def test_builder_accepts_a_training_option_at_its_default(tmp_path):
     """cap 4.0 is the V2Options default (the refusal above uses 2.0): dropped from the recipe, not refused."""
     run, encoders = toy_run(tmp_path)
     set_config(run, v2={**RECIPE["v2"], "cap": 4.0})
-    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, with_encoder=True)
     assert json.loads((tmp_path / "pkg" / "weights" / "package.json").read_text())["recipe"] == RECIPE
 
 
@@ -138,25 +142,25 @@ def test_builder_refuses_a_checkpoint_whose_sha_differs_from_the_evaluated_one(t
     report["checkpoint_sha256"] = "0" * 64
     (run / "eval_dev" / "report.json").write_text(json.dumps(report))
     with pytest.raises(SystemExit, match="checkpoint check"):
-        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, with_encoder=True)
     assert not (tmp_path / "pkg").exists()
     # --checkpoint-sha256 (the true sha) disagreeing with the report: refused too
     with pytest.raises(SystemExit, match="checkpoint check"):
         bfp.build(run, tmp_path / "pkg", checkpoint_sha=sha(run / "refiner_ema.safetensors"),
-                  encoders=encoders, make_zip=False)
+                  encoders=encoders, make_zip=False, with_encoder=True)
 
 
 def test_builder_refuses_an_encoder_the_run_was_not_trained_with(tmp_path):
     run, encoders = toy_run(tmp_path)
     set_config(run, encoder="other_encoder")
     with pytest.raises(SystemExit, match="encoder check"):
-        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, with_encoder=True)
 
 
 def test_builder_warns_when_no_licence_file_is_cached(tmp_path, monkeypatch, capsys):
     run, encoders = toy_run(tmp_path)
     monkeypatch.setenv("HF_HOME", str(tmp_path / "empty_hf"))
-    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, with_encoder=True)
     assert "WARNING: no licence file for encoder test_vit" in capsys.readouterr().out
     assert not (tmp_path / "pkg" / "LICENSE_encoder.txt").exists()
 
@@ -177,7 +181,7 @@ def test_builder_refuses_a_dinov3_encoder_without_a_licence_file(tmp_path, monke
     (snap / "LICENSE").write_text("cached\n")
     monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
     with pytest.raises(SystemExit, match="licence check.*DINOv3"):
-        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False)
+        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, with_encoder=True)
     assert not (tmp_path / "pkg").exists()
 
 
@@ -186,7 +190,8 @@ def test_builder_refuses_an_empty_or_missing_licence_path(tmp_path):
     (tmp_path / "empty.txt").write_text("")
     for bad in (tmp_path / "empty.txt", tmp_path / "absent.txt"):
         with pytest.raises(SystemExit, match="licence check: --encoder-licence"):
-            bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, encoder_licence=bad)
+            bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, encoder_licence=bad,
+                      with_encoder=True)
     assert not (tmp_path / "pkg").exists()
 
 
@@ -196,7 +201,8 @@ def test_dinov3_package_ships_the_supplied_licence_and_the_built_with_line(tmp_p
     monkeypatch.setenv("HF_HOME", str(tmp_path / "empty_hf"))
     licence = tmp_path / "meta_licence.txt"
     licence.write_text("DINOv3 licence text\n")
-    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, encoder_licence=licence)
+    bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, encoder_licence=licence,
+              with_encoder=True)
     pkg = tmp_path / "pkg"
     assert (pkg / "LICENSE_encoder.txt").read_text() == "DINOv3 licence text\n"
     readme = (pkg / "README.md").read_text()
@@ -235,37 +241,161 @@ def test_package_contents_and_sha256sums_cover_every_file(built):
     assert all(torch.equal(enc[k[4:]], v) for k, v in base.items() if k.startswith("vit."))
 
 
-def test_package_encoder_refuses_missing_or_changed_weights(built, tmp_path):
-    """load_encoder (the function infer.py calls first in phase 1) on a copy of the package's weights."""
-    mod = bfp.load_package_encoder(built.pkg)
-    spec = json.loads((built.pkg / "weights" / "package.json").read_text())["encoder"]
-    weights = tmp_path / "weights"
-    weights.mkdir()
-    with pytest.raises(SystemExit, match="encoder weights check: .* is missing"):
-        mod.load_encoder(weights, spec, "cpu")
-    sd = load_file(str(built.pkg / "weights" / "encoder.safetensors"))
-    save_file(sd, str(weights / "encoder.safetensors"))
-    assert mod.load_encoder(weights, spec, "cpu").embed_dim == spec["channels"]  # the intact copy loads
+def changed_copy(src, dst):
+    """src's tensors with one value of the first tensor shifted by 1e-3, saved to dst."""
+    sd = load_file(str(src))
     name = sorted(sd)[0]
     sd[name] = sd[name].clone()
     sd[name].view(-1)[0] += 1e-3
-    save_file(sd, str(weights / "encoder.safetensors"))
-    with pytest.raises(SystemExit, match="encoder weights check: tensor hash"):
+    save_file(sd, str(dst))
+
+
+def slim_spec(built):
+    return json.loads((built.slim / "weights" / "package.json").read_text())["encoder"]
+
+
+def test_default_package_has_no_encoder_file_but_a_download_entry(built):
+    files = {p.relative_to(built.slim).as_posix() for p in built.slim.rglob("*") if p.is_file()}
+    assert "weights/encoder.safetensors" not in files and "weights/h0.safetensors" in files
+    assert {"weights/refiner.safetensors", "LICENSE_encoder.txt"} <= files
+    assert "weights/encoder.safetensors" not in (built.slim / "SHA256SUMS").read_text()
+    spec = slim_spec(built)
+    assert spec["download"] == TOY_DOWNLOAD["test_vit"]
+    bundled = json.loads((built.pkg / "weights" / "package.json").read_text())["encoder"]
+    assert bundled["download"] == spec["download"]  # --with-encoder keeps the entry as well
+    # the hash is that of the baseline's vit tensors in both packages: the slim one does not lose it
+    assert spec["tensors_sha256"] == bundled["tensors_sha256"] and len(spec["tensors_sha256"]) == 64
+    slim_mb = sum(p.stat().st_size for p in built.slim.rglob("*") if p.is_file()) / 2**20
+    bundled_mb = sum(p.stat().st_size for p in built.pkg.rglob("*") if p.is_file()) / 2**20
+    print(f"RESULT: toy package MiB bundled {bundled_mb:.3f} default {slim_mb:.3f}")
+    assert slim_mb < bundled_mb
+
+
+def test_with_encoder_package_has_the_encoder_file(built):
+    assert (built.pkg / "weights" / "encoder.safetensors").stat().st_size > 0
+
+
+def test_builder_refuses_an_encoder_without_download_entry_unless_with_encoder(tmp_path):
+    """Fail proof: the same run builds with with_encoder=True (every test above) and is refused without it
+    when downloads has no entry for the encoder's VIT_NAME; nothing is written."""
+    run, encoders = toy_run(tmp_path)
+    with pytest.raises(SystemExit, match="download check: no public download is recorded"):
+        bfp.build(run, tmp_path / "pkg", encoders=encoders, make_zip=False, downloads={})
+    assert not (tmp_path / "pkg").exists()
+
+
+def test_the_real_dinov3_download_entry_is_pinned_to_the_checked_revision():
+    d = bfp.ENCODER_DOWNLOADS["vit_large_patch16_dinov3.lvd1689m"]
+    assert d["repo"] == "timm/vit_large_patch16_dinov3.lvd1689m" and d["file"] == "model.safetensors"
+    assert d["revision"] == "30c1109559f65dea34316b0d4842d35c5771fe11"
+    assert d["url"] == "https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m"
+
+
+def test_encoder_weights_path_loads_and_a_changed_tensor_is_refused(built, tmp_path):
+    """Explicit file source; the same file with one value changed is refused by the hash check."""
+    mod = bfp.load_package_encoder(built.slim)
+    spec = slim_spec(built)
+    empty = tmp_path / "weights"
+    empty.mkdir()
+    assert mod.load_encoder(empty, spec, "cpu", built.enc_file).embed_dim == spec["channels"]
+    changed_copy(built.enc_file, tmp_path / "changed.safetensors")
+    with pytest.raises(SystemExit, match="encoder weights check: tensor hash.*--encoder-weights"):
+        mod.load_encoder(empty, spec, "cpu", tmp_path / "changed.safetensors")
+    with pytest.raises(SystemExit, match="--encoder-weights .* is not a file"):
+        mod.load_encoder(empty, spec, "cpu", tmp_path / "absent.safetensors")
+
+
+def test_bundled_file_is_still_used_and_hash_checked(built, tmp_path):
+    """Old packages: weights_dir/encoder.safetensors, no download attempted (hf_hub_download would raise)."""
+    mod = bfp.load_package_encoder(built.slim)
+    spec = slim_spec(built)
+    weights = tmp_path / "weights"
+    weights.mkdir()
+    (weights / "encoder.safetensors").write_bytes(built.enc_file.read_bytes())
+
+    def no_download(*a, **k):
+        raise AssertionError("download attempted")
+    mod.hf_hub_download = no_download
+    assert mod.load_encoder(weights, spec, "cpu").embed_dim == spec["channels"]
+    changed_copy(built.enc_file, weights / "encoder.safetensors")
+    with pytest.raises(SystemExit, match="encoder weights check: tensor hash.*bundled"):
         mod.load_encoder(weights, spec, "cpu")
 
 
-def test_infer_refuses_to_run_without_the_bundled_encoder(built, tmp_path):
-    pkg = tmp_path / "pkg"
-    (pkg / "weights").mkdir(parents=True)
-    for p in built.pkg.rglob("*"):
-        rel = p.relative_to(built.pkg)
-        if p.is_file() and rel.as_posix() != "weights/encoder.safetensors":
-            (pkg / rel).parent.mkdir(parents=True, exist_ok=True)
-            (pkg / rel).write_bytes(p.read_bytes())
-    r = infer(pkg, "--input", built.images, "--output", tmp_path / "out", cwd=tmp_path)
+def test_download_path_uses_the_pinned_entry_and_checks_the_hash(built, tmp_path, capsys):
+    mod = bfp.load_package_encoder(built.slim)
+    spec = slim_spec(built)
+    empty = tmp_path / "weights"
+    empty.mkdir()
+    seen = []
+    served = {"file": built.enc_file}
+
+    def fake_download(repo, filename, revision=None, **kw):
+        seen.append((repo, filename, revision))
+        return str(served["file"])
+    mod.hf_hub_download = fake_download
+    assert mod.load_encoder(empty, spec, "cpu").embed_dim == spec["channels"]
+    assert seen == [("toy/test_vit", "model.safetensors", "rev123")]
+    assert "encoder weights: download toy/test_vit@rev123" in capsys.readouterr().out
+    changed_copy(built.enc_file, tmp_path / "changed.safetensors")
+    served["file"] = tmp_path / "changed.safetensors"  # a download with other weights: refused
+    with pytest.raises(SystemExit, match="encoder weights check: tensor hash.*download toy/test_vit@rev123"):
+        mod.load_encoder(empty, spec, "cpu")
+
+
+def test_failed_download_names_the_url_and_the_flag(built, tmp_path):
+    mod = bfp.load_package_encoder(built.slim)
+    empty = tmp_path / "weights"
+    empty.mkdir()
+
+    def offline(*a, **k):
+        raise ConnectionError("no network")
+    mod.hf_hub_download = offline
+    with pytest.raises(SystemExit, match=r"could not download.*https://example.invalid/toy/test_vit.*"
+                                         r"--encoder-weights"):
+        mod.load_encoder(empty, slim_spec(built), "cpu")
+    spec = {k: v for k, v in slim_spec(built).items() if k != "download"}  # no entry at all
+    with pytest.raises(SystemExit, match="no encoder download entry"):
+        mod.load_encoder(empty, spec, "cpu")
+
+
+def test_infer_offline_without_encoder_weights_exits_with_the_url_and_writes_no_masks(built, tmp_path):
+    """Real subprocess: default package, empty HF_HOME, HF_HUB_OFFLINE=1, no --encoder-weights."""
+    env = {**os.environ, "HF_HOME": str(tmp_path / "hf_empty"), "HF_HUB_OFFLINE": "1"}
+    r = subprocess.run([sys.executable, "-I", str(built.slim / "infer.py"), "--device", "cpu", "--input",
+                        str(built.images), "--output", str(tmp_path / "out")], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=300)
     assert r.returncode != 0
-    assert "encoder weights check" in r.stderr and "is missing" in r.stderr
-    assert not (tmp_path / "out" / "masks_K4").exists()
+    assert "https://example.invalid/toy/test_vit" in r.stderr and "--encoder-weights" in r.stderr
+    assert not list((tmp_path / "out").rglob("*.png"))
+
+
+def test_infer_with_encoder_weights_equals_the_bundled_package(built, tmp_path):
+    """The default package given the file gives the same masks as the bundled package, offline."""
+    env = {"HF_HOME": str(tmp_path / "hf_empty"), "HF_HUB_OFFLINE": "1"}
+    outs, printed = {}, {}
+    for name, pkg, extra in (("slim", built.slim, ["--encoder-weights", built.enc_file]),
+                             ("bundled", built.pkg, [])):
+        outs[name] = tmp_path / name
+        r = subprocess.run([sys.executable, "-I", str(pkg / "infer.py"), "--device", "cpu", "--input",
+                            str(built.images), "--output", str(outs[name]), "--save-probs",
+                            *map(str, extra)], cwd=tmp_path, env=env, capture_output=True, text=True,
+                           timeout=300)
+        assert r.returncode == 0, r.stderr
+        printed[name] = r.stdout
+    assert f"encoder weights: --encoder-weights {built.enc_file}" in printed["slim"]
+    assert "encoder weights: bundled" in printed["bundled"]
+    for i in ("a", "sub/b", "c"):
+        a, b = (np.load(outs[n] / "probabilities_K4" / f"{i}.npy") for n in ("slim", "bundled"))
+        assert np.array_equal(a, b) and a.std() > 0, i
+
+
+def test_infer_refuses_a_changed_encoder_file_and_writes_no_masks(built, tmp_path):
+    changed_copy(built.enc_file, tmp_path / "changed.safetensors")
+    r = infer(built.slim, "--input", built.images, "--output", tmp_path / "out", "--encoder-weights",
+              tmp_path / "changed.safetensors", cwd=tmp_path)
+    assert r.returncode != 0 and "encoder weights check: tensor hash" in r.stderr
+    assert not list((tmp_path / "out").rglob("*.png"))
 
 
 def test_infer_k2_equals_the_first_rounds_of_k4(built, tmp_path):

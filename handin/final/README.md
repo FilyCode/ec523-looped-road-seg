@@ -1,7 +1,24 @@
 # EC523 Project A — final submission (looped road-segmentation refiner)
 
-Inference only. One command turns an image or a folder of satellite tiles into road masks. Runs offline:
-every weight, the frozen encoder's included, is in `weights/`; nothing is downloaded.
+Inference only. One command turns an image or a folder of satellite tiles into road masks. Our own weights (head
+H0, refiner) are in `weights/`. The frozen encoder is a public pretrained model that we use unchanged, so it is
+not part of this package: `infer.py` downloads it once (about 1.2 GB, cached by `huggingface_hub`) or uses a copy
+you pass with `--encoder-weights` (see "Encoder weights").
+
+## Encoder weights
+
+- Model: DINOv3 ViT-L/16 (timm `vit_large_patch16_dinov3.lvd1689m`), frozen. Download page (public, not gated):
+  <https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m>, file `model.safetensors`. The exact revision
+  is pinned in `weights/package.json` (`encoder.download`).
+- Licence: the DINOv3 licence, <https://ai.meta.com/resources/models-and-libraries/dinov3-license>; a copy is in
+  `LICENSE_encoder.txt`.
+- `infer.py` takes the weights from, in this order: `--encoder-weights PATH` (your own copy of
+  `model.safetensors`), `weights/encoder.safetensors` if present, else the download. Whatever the source, it
+  stops unless every tensor matches the hash in `weights/package.json` (`encoder.tensors_sha256`): other
+  weights are refused.
+- No network (for example a cluster node)? Download `model.safetensors` from the page above on a machine that has
+  one, copy it over and run `python infer.py ... --encoder-weights path/to/model.safetensors`. Without network
+  and without that flag `infer.py` stops with a message naming the URL.
 
 ## Setup
 
@@ -26,6 +43,7 @@ python infer.py --input path/to/images --output out --steps 2 --device cpu --sav
 | `--device` | `cuda` (default when available) or `cpu` |
 | `--all-rounds` | also write the masks after every earlier round (`masks_K0/` .. `masks_K<K-1>/`), from the same run |
 | `--save-probs` | also write the float32 road probability per image (`probabilities_K<k>/<id>.npy`) |
+| `--encoder-weights` | safetensors file with the frozen encoder weights (the Hugging Face `model.safetensors`); default: `weights/encoder.safetensors` if present, else a download |
 | `--keep-features` | keep the temporary encoder features (`out/_features/`) |
 
 ## Output
@@ -44,8 +62,8 @@ python infer.py --input path/to/images --output out --steps 2 --device cpu --sav
 `weights/package.json` names the frozen encoder (timm model, input size, token grid) and the refiner recipe.
 
 1. **Phase 1 (encoder):** each image is resized to 1024×1024 if needed, then the frozen pretrained encoder
-   (`weights/encoder.safetensors`; `infer.py` stops if the file is missing or any tensor differs from the hash
-   in `package.json`) gives one feature vector per 16×16 pixel block (a 64×64 grid). Features go to
+   (see "Encoder weights"; `infer.py` stops if they cannot be found or downloaded or any tensor differs from the
+   hash in `package.json`) gives one feature vector per 16×16 pixel block (a 64×64 grid). Features go to
    `out/_features/`; then the encoder is deleted and the GPU cache emptied, as staff advised. Phase 2 checks
    that every feature file is present and has the expected shape before it refines anything.
 2. **Phase 2 (refiner):** our head H0 gives the first guess y0 (road logits). If the recipe reads the image
@@ -65,9 +83,9 @@ was trained on 1024×1024 tiles at about 0.3 m per pixel.
 | `infer.py` | the command above |
 | `submission/` | the refiner (model.py: `build_refiner`; refiner.py, v2.py: layers) |
 | `encoder.py`, `dinov2_core.py`, `encoders_common.py` | encoder E (loading, weight check, feature extraction) and head H0 |
-| `weights/encoder.safetensors` | frozen pretrained encoder weights |
+| `weights/encoder.safetensors` | frozen pretrained encoder weights; only in packages built with the encoder bundled (otherwise downloaded, see above) |
 | `weights/h0.safetensors` | head H0 weights |
 | `weights/refiner.safetensors` | refiner weights (one checkpoint, one shared core) |
-| `weights/package.json` | encoder description and tensor hash, refiner recipe, source run and hashes |
+| `weights/package.json` | encoder description, tensor hash and download source, refiner recipe, source run and hashes |
 | `LICENSE_encoder.txt` | licence of the pretrained encoder weights (always present when the encoder is a DINOv3 model) |
 | `SHA256SUMS` | sha256 of every file in this folder |
