@@ -1,27 +1,33 @@
 # Project state
 
-**Last updated**: 2026-11-26
-**Deadlines**: final model 5 Dec 2026; presentation and report 10 Dec 2026 (`docs/STAFF_ANSWERS.md`).
-**Phase**: recipe freeze (26 Nov evening). Midway submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`). Waves 4-9 are closed or
-running; per-item status in `docs/TEAM_TODO.md`, evidence in `DECISIONS.md` (D040-D057). All labelled data may be used
-(professor 2026-11-02, D030): final candidates by neighbourhood k-fold CV, final model on all data.
+**Last updated**: 2026-11-29
+**Deadlines**: final model 5 Dec 2026; presentation and report 10 Dec 2026 (`docs/STAFF_ANSWERS.md`); leaderboard upload open until 15 Dec.
+**Phase**: recipe frozen and final model trained and packaged (D061-D064). Midway submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`).
+Remaining: report and slides (team), upload of `package.zip` and the encoder link by the owner. All labelled data may be
+used (professor 2026-11-02, D030).
+**Final recipe**: D053 (DINOv3-L/16 @ 1024 + prog16 + interior-hole loss lam 2 + lr 5e-4) + Tversky (alpha 0.3, beta 0.7),
+60-epoch cosine stopped at epoch 33 (D061, D062). Dev 54.301 (3 seeds, selection-time, KL-147); 5-fold CV score 57.926 at
+epoch 60, a post-selection estimate (`docs/REPORT_FACTS.md` section 0.2).
+**Final model**: `$TEAM/runs/cv5_w10_final_tversky_e60s33_final` (all labelled data, seed 11, job 8993428, D063). It has no
+out-of-sample score (KL-124).
+**Hand-in package**: `$TEAM/handin/final_check_9020277/package.zip` (11.1 MiB, sha256 `95db15a9cace...`; PACKAGE_OK job
+9020277). The unchanged DINOv3-L encoder is not bundled (professor 2026-11-29, `docs/STAFF_ANSWERS.md`): `infer.py`
+downloads Hugging Face `timm/vit_large_patch16_dinov3.lvd1689m@30c1109` or takes `--encoder-weights`, and checks the tensor
+hash (D064, KL-157). Gradescope comment link: https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m. Earlier bundled
+1.1 GB package `$TEAM/handin/final_8996657/package.zip` is superseded.
 **Encoder**: DINOv3-L/16 at 1024 px (D046/D047); weights `$TEAM/weights/dinov3_l16_1024`. Runs need
 `ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l`, otherwise DINOv2 is used silently (`CLAUDE.md`).
-**Best measured cell**: D053 = DINOv3-L + prog16 + interior-hole loss (lam 2) + lr 5e-4, dev mean **54.170**, 3 seeds
-(`$TEAM/runs/eval_w6_lr5e4_hole2_v3l_s1X/report.json`). The Tversky cell on top of it (`w9_tversky_lr5e4_hole2`) scores
-54.301; paired vs D053 +0.130, SE 0.030, higher on 3/3 seeds. **Decision entry pending (freeze, 26 Nov evening); not adopted yet.**
-Dev was reused for arm selection (KL-147).
-**Open tests**: D056 InstanceNorm head, full loop (Rocio); 2048 px pooled input (Philipp; H0 pilot in KL-154, full loop pending).
-**Plan**: freeze the recipe -> 5-fold CV (D040 procedure) -> `cv_epoch` stop epoch -> all-data final run with the all-data H0
-(D045, D052) -> package (`scripts/build_final_package.py`, gate: KL-140; DINOv3-L smoke PACKAGE_OK, job 8953352).
+**Controls on the final recipe**: one-step (D060), retrained no-feedback and untied cores (D065), staff interventions,
+stress regions, strata (`docs/REPORT_FACTS.md` section 0.4; claim ledger 0.7; files in `docs/results/final_recipe_w9/`).
 **Submission code:** `cli/submission/model.py`: `RECIPE` = `K_FINAL` + `rgb_readout` (KL-100, KL-131, KL-145), `MIDWAY` = strip s13 (D020).
 **Allowed by the TA (2026-11-01, D024):** RGB image as features, step count in z, post-processing (ship raw: D029).
 **SUPERSEDED (2-Nov text, kept as history):** the former header said wave 4 was running, final Dec 14-18, reference recipe
 w3_gridd4 at 51.279 (`docs/SCREEN_RESULTS.md` §4), and that G2 waited on tblst800. Refiner architecture screening stopped (D023).
 Earlier history (v1, controls, hypotheses, waves 1-3): `docs/REPORT_FACTS.md`, `docs/RESULTS_TABLES.md`, `docs/history/plans/`.
 
-> The sections below ("What exists", "Measured results", "Not yet available from staff", "Gates", "Open decisions") are the
-> 2026-11-02 snapshot except where marked; the header above is current.
+> **Everything below this line is historical (2 Nov 2026 snapshot); do not read it as current status.** The sections
+> ("What exists", "Measured results", "Not yet available from staff", "Gates", "Open decisions") are kept as the record;
+> the header above is current.
 
 ## What exists
 

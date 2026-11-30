@@ -2373,3 +2373,34 @@ pin the remote artifact by revision and verify it by content hash before use.
 
 **Revisit if:** the grader cannot reach Hugging Face (then send the bundled form by email, built with
 `--with-encoder`), or the pinned revision disappears.
+
+## D065 — Retrained controls on the frozen recipe: no feedback and untied cores (2026-11-29)
+
+**What:** two controls trained and evaluated on the frozen recipe `v2s_w9_tversky_lr5e4_hole2_v3l` (dev, seeds
+11-13, one run each), added after the freeze in PR #58 (merge `1f3b101`): (1) `w11_nofb_tversky_lr5e4_hole2`, the
+same config with `feedback: initial` (every step is fed y0 in training and evaluation; same 4 core calls, state
+carried, prog16 on); (2) `w11_untied_tversky_lr5e4_hole2`, variant `untied_v2` (one core per step,
+`roadseg/unrolled.py:build_untied_v2`), which also drops the 16-step progress loss (an untied stack cannot run 16
+steps) and the K=6 schedule term (`p_k6` 0.1 -> 0). Both are reported as controls, not as candidate recipes;
+neither changes the final model (D063).
+
+**Why:** the October controls (no feedback, untied, state reset) ran on the v1 refiner only. Staff run
+interventions on the submitted model, and the report needs the controls on the architecture that is handed
+in. A test-time intervention alone mixes the value of a component with a distribution-shift penalty; a
+retrained control separates them.
+
+**Evidence:** `docs/REPORT_FACTS.md` section 0.4 and 0.7; files in `docs/results/final_recipe_w9/`. Retrained
+no-feedback A4 vs frozen -0.0119 / -0.0124 / -0.0131 (3/3); test-time no-feedback -0.0209, so about 0.008 of the
+test-time drop is distribution shift. Untied score vs frozen -0.195 / -0.199 / -0.457 (unpaired mean -0.284, Welch SE
+0.119), smaller than the +0.660 effect of the progress loss it lacks (D047): direction not determined (KL-158).
+Neither control was pre-registered in `experiments/`; both were chosen after the freeze (KL-159). The readings
+(direction not determined, distribution-shift share) come from the wave-15 review and were re-derived from the
+report files.
+
+**Alternatives:** test-time interventions only (confounded by distribution shift); a loss-matched untied
+control (needs an untied core that runs 16 steps, or a tied K=4 model without prog16; not run, KL-158); running
+the controls on the CV folds (held-out, but 5x the compute; not run, KL-159). Best practice: ablate by
+retraining with one change and report the matched comparison next to the intervention.
+
+**Revisit if:** the report wants a weight-sharing claim (then train the loss-matched pair), or a control delta
+below 0.3 score / 0.003 A4 is to be stated as an effect (KL-159).

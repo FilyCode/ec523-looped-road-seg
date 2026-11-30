@@ -1,7 +1,25 @@
-# Staff answers and handout rules (as of 2026-11-01)
+# Staff answers and handout rules (as of 2026-11-29)
 
 Where every answer we have from course staff lives, with what it changes for us. Newest first. The handout is
 `handout/project_a.pdf` (source `handout/project_a.tex`; same text as the "Lec6_project_a.pdf" the team has).
+
+## 2026-11-29: professor, pretrained weights in the final submission
+
+Professor's reply on how to submit DINOv3 weights, text as pasted by the owner on 2026-11-29:
+
+> The same requirement as the midterm. If you just used the weights as-it-is, you don't have to submit, just
+> provide us the link to download. Write the link in the comments. Otherwise, you should include the checkpoint
+> in your submission. Also if the checkpoint is too large that gradescope doesn't accept, you can send a separate
+> email to me, sharing me where I can download. You should also state in the email which submission link I
+> should pair in the gradescope submissions.
+
+| Topic | Answer | Consequence |
+|---|---|---|
+| Unchanged pretrained encoder | Not submitted; give the download link in the Gradescope comments | Final package ships without the DINOv3-L encoder; `infer.py` downloads the pinned revision or takes `--encoder-weights` (D064, KL-157). Comment link: https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m |
+| Our own checkpoints | Included in the submission | `weights/h0.safetensors`, `weights/refiner.safetensors` in `package.zip` (11.1 MiB) |
+| Checkpoint too large for Gradescope | Email the professor a download location and the submission link to pair | Not needed for the slim package; fallback `scripts/build_final_package.py --with-encoder` |
+
+This supersedes the 2026-11-20 rows "encoder included" and "Bundle the weights" below.
 
 ## 2026-11-20: final hand-in, as known to the owner (Philipp)
 
@@ -10,7 +28,7 @@ conversations. These are not new written staff replies.
 
 | Topic | Answer | Consequence |
 |---|---|---|
-| How the final is run | Exactly as at the midway: our own inference script and our own weights, encoder included | `handin/final/` + `scripts/build_final_package.py` (bundles encoder weights; GPU check job 8804471 PACKAGE_OK, 0 differing pixels at K 0/1/2/4/8 on 10 dev tiles). Encoder weights may instead be shared in a public project directory |
+| How the final is run | Exactly as at the midway: our own inference script and our own weights, encoder included (**superseded 2026-11-29, D064: the encoder is downloaded, not bundled**) | `handin/final/` + `scripts/build_final_package.py` (bundles encoder weights; GPU check job 8804471 PACKAGE_OK, 0 differing pixels at K 0/1/2/4/8 on 10 dev tiles). Encoder weights may instead be shared in a public project directory |
 | K=0 | Our own first guess y0 (H0 is ours) | No staff baseline file at test time |
 | Scoring | Our model runs on the staff test set and must beat the staff baseline (about 28); our first submission scored about 45 | No separate comparison target beyond the leaderboard |
 | Resources | Must fit on one GPU; no hard time limit for inference | Handout L208: 32 GiB training peak, "proposed". DINOv3-L training peak is 31.2 GiB (run.json), close to that line |

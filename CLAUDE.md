@@ -11,7 +11,8 @@ Personal tooling of individual members lives outside the repo.
 - `handout/EC523_ProjectA_Outline.pdf` (`.docx` source) — our team's plan: Must/Should/Could,
   timeline with gates G1–G4, roles, experiments 1–5, hypothesis H1.
 - `cli/README.md` — runner, evaluator and student interface.
-- `PROJECT_STATE.md` — where we are. `DECISIONS.md` — why things are the way they are.
+- `PROJECT_STATE.md` — where we are (header current as of 29 Nov: final model trained and packaged, D061-D065).
+  `DECISIONS.md` — why things are the way they are. `docs/REPORT_FACTS.md` section 0 — facts and claim ledger for the report.
 
 ## Hard rules (eligibility — breaking one invalidates the entry)
 
@@ -33,6 +34,10 @@ Personal tooling of individual members lives outside the repo.
   untouched: all labelled data may be used (D030), it sits inside the 5-fold CV (KL-122), and 86 holdout
   tiles train the val_like H0 (D042). Open it for midway/final numbers only with `--allow-holdout`
   (name-only guard, KL-043), and make no untouched-holdout claim in the report.
+- Final hand-in (professor, 2026-11-29, `docs/STAFF_ANSWERS.md`): pretrained weights used unchanged are not
+  submitted, only a download link in the Gradescope comments; our own checkpoints are submitted. The final
+  package downloads the pinned DINOv3-L revision or takes `--encoder-weights` (D064). Do not edit
+  `handin/final/` without rebuilding and re-checking the package (`scripts/qsub/w6_final_package_check.qsub`).
 
 ## AI use (course policy, handout §11)
 
