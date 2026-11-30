@@ -1,0 +1,7182 @@
+{
+  "git_head": "e3638fd854e61532b0c6cfa98db3f11e40bc9b30",
+  "git_dirty": false,
+  "provenance": {
+    "w9": {
+      "checkpoint_sha256": "cf4384f4a39e6e3df86748ec99b883de8f900e4720783f5efbc98a484c7a7de7",
+      "variant": "v2",
+      "ablation": "none",
+      "clean_ablation": "none"
+    }
+  },
+  "control_ks": {
+    "w9": 4
+  },
+  "stress_manifest_sha256": "3f8f62fe9f2b9ec3e11c04a8eb26e6f77483182a089724cff4896c6cacb087f0",
+  "ks": [
+    0,
+    1,
+    2,
+    4
+  ],
+  "margin": 32,
+  "n_boot": 2000,
+  "seed": 7,
+  "limitation": "tile bootstrap conditional on one training run per arm; spatial correlation not modelled",
+  "main": "w9",
+  "models": {
+    "w9": "/projectnb/ec523kb/students/phitro/team_shared/runs/ablations_w9/s13_stress_k0124"
+  },
+  "clean": {
+    "w9": "/projectnb/ec523kb/students/phitro/team_shared/runs/v2s_w9_tversky_lr5e4_hole2_v3l_s13/eval_dev"
+  },
+  "n_tiles": {
+    "occlusion": {
+      "all": 370,
+      "road_bearing": 56,
+      "road_free": 281
+    },
+    "shadow": {
+      "all": 372,
+      "road_bearing": 141,
+      "road_free": 219
+    },
+    "blur": {
+      "all": 370,
+      "road_bearing": 0,
+      "road_free": 0
+    }
+  },
+  "metrics": {
+    "w9/stress/K0/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 35757,
+      "counts": {
+        "tp": 33741,
+        "fp": 2016,
+        "fn": 222737,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 375,
+        "sk_pred": 554,
+        "sk_pred_hit": 491,
+        "pred_px": 35757
+      },
+      "iou": 0.13052914187563347,
+      "precision": 0.9436194311603322,
+      "recall": 0.13155514313118474,
+      "cldice": 0.1513587141928234,
+      "fp_rate": 0.0004320745945925093,
+      "fp_count_per_tile": 5.448648648648649
+    },
+    "w9/stress/K0/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 290161,
+      "counts": {
+        "tp": 253501,
+        "fp": 36660,
+        "fn": 351549,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 3863,
+        "sk_pred": 6724,
+        "sk_pred_hit": 5360,
+        "pred_px": 290161
+      },
+      "iou": 0.3950398154929797,
+      "precision": 0.8736563494060194,
+      "recall": 0.4189752912982398,
+      "cldice": 0.4710962104540744,
+      "fp_rate": 0.003244849089733974,
+      "fp_count_per_tile": 99.08108108108108
+    },
+    "w9/stress/K0/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 12050856,
+      "counts": {
+        "tp": 10234032,
+        "fp": 1816824,
+        "fn": 5990423,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 200821,
+        "sk_pred": 299310,
+        "sk_pred_hit": 229961,
+        "pred_px": 12050856
+      },
+      "iou": 0.5672564567068665,
+      "precision": 0.8492369338742409,
+      "recall": 0.630778167895316,
+      "cldice": 0.6032089041883831,
+      "fp_rate": 0.00496074571015229,
+      "fp_count_per_tile": 4910.335135135135
+    },
+    "w9/stress/K0/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 12341017,
+      "counts": {
+        "tp": 10487533,
+        "fp": 1853484,
+        "fn": 6341972,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 204684,
+        "sk_pred": 306034,
+        "sk_pred_hit": 235321,
+        "pred_px": 12341017
+      },
+      "iou": 0.561341282168501,
+      "precision": 0.8498110812099198,
+      "recall": 0.6231634857947397,
+      "cldice": 0.6000662206954896,
+      "fp_rate": 0.0049093971347334954,
+      "fp_count_per_tile": 5009.4162162162165
+    },
+    "w9/stress/K0/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 34935,
+      "counts": {
+        "tp": 33741,
+        "fp": 1194,
+        "fn": 222737,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 375,
+        "sk_pred": 545,
+        "sk_pred_hit": 491,
+        "pred_px": 34935
+      },
+      "iou": 0.13094554317116333,
+      "precision": 0.9658222413052813,
+      "recall": 0.13155514313118474,
+      "cldice": 0.15156897036409891,
+      "fp_rate": 0.0016415281885035285,
+      "fp_count_per_tile": 21.321428571428573
+    },
+    "w9/stress/K0/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 256425,
+      "counts": {
+        "tp": 235144,
+        "fp": 21281,
+        "fn": 333248,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 3337,
+        "sk_pred": 5294,
+        "sk_pred_hit": 4788,
+        "pred_px": 256425
+      },
+      "iou": 0.39877016583767616,
+      "precision": 0.9170088719898606,
+      "recall": 0.4137004039465721,
+      "cldice": 0.47802348758790303,
+      "fp_rate": 0.01216762865319028,
+      "fp_count_per_tile": 380.01785714285717
+    },
+    "w9/stress/K0/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4273329,
+      "counts": {
+        "tp": 3792026,
+        "fp": 481303,
+        "fn": 1634774,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 61037,
+        "sk_pred": 86249,
+        "sk_pred_hit": 71176,
+        "pred_px": 4273329
+      },
+      "iou": 0.6418347818242167,
+      "precision": 0.8873704786128098,
+      "recall": 0.6987591213975086,
+      "cldice": 0.6812664889079161,
+      "fp_rate": 0.008615004918111515,
+      "fp_count_per_tile": 8594.69642857143
+    },
+    "w9/stress/K0/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 4529754,
+      "counts": {
+        "tp": 4027170,
+        "fp": 502584,
+        "fn": 1968022,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 64374,
+        "sk_pred": 91543,
+        "sk_pred_hit": 75964,
+        "pred_px": 4529754
+      },
+      "iou": 0.6197766743575033,
+      "precision": 0.8890482794429896,
+      "recall": 0.6717332822701925,
+      "cldice": 0.6668390493055633,
+      "fp_rate": 0.008722846152940972,
+      "fp_count_per_tile": 8974.714285714286
+    },
+    "w9/stress/K0/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 157,
+      "counts": {
+        "tp": 0,
+        "fp": 157,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 9,
+        "sk_pred_hit": 0,
+        "pred_px": 157
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 4.387001733005398e-05,
+      "fp_count_per_tile": 0.5587188612099644
+    },
+    "w9/stress/K0/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 8639,
+      "counts": {
+        "tp": 0,
+        "fp": 8639,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 547,
+        "sk_pred_hit": 0,
+        "pred_px": 8639
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.001001531337821656,
+      "fp_count_per_tile": 30.743772241992882
+    },
+    "w9/stress/K0/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 6223808,
+      "counts": {
+        "tp": 5108062,
+        "fp": 1115746,
+        "fn": 3398452,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 102374,
+        "sk_pred": 165809,
+        "sk_pred_hit": 118670,
+        "pred_px": 6223808
+      },
+      "iou": 0.5308588626788301,
+      "precision": 0.8207293669727601,
+      "recall": 0.6004882846251708,
+      "cldice": 0.5559698345420927,
+      "fp_rate": 0.004015992356186681,
+      "fp_count_per_tile": 3970.626334519573
+    },
+    "w9/stress/K0/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 6232447,
+      "counts": {
+        "tp": 5108062,
+        "fp": 1124385,
+        "fn": 3398452,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 102374,
+        "sk_pred": 166356,
+        "sk_pred_hit": 118670,
+        "pred_px": 6232447
+      },
+      "iou": 0.5303826776711084,
+      "precision": 0.8195917269733701,
+      "recall": 0.6004882846251708,
+      "cldice": 0.5552583545057354,
+      "fp_rate": 0.003925219192152373,
+      "fp_count_per_tile": 4001.3701067615657
+    },
+    "w9/stress/K0/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1201495,
+      "counts": {
+        "tp": 1055694,
+        "fp": 145801,
+        "fn": 630644,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 21267,
+        "sk_pred": 26365,
+        "sk_pred_hit": 21642,
+        "pred_px": 1201495
+      },
+      "iou": 0.5762084645324399,
+      "precision": 0.8786503481079821,
+      "recall": 0.6260275223591,
+      "cldice": 0.614119262834268,
+      "fp_rate": 0.0046058216111817965,
+      "fp_count_per_tile": 391.93817204301075
+    },
+    "w9/stress/K0/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 1766878,
+      "counts": {
+        "tp": 1553772,
+        "fp": 213106,
+        "fn": 885479,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 31856,
+        "sk_pred": 40321,
+        "sk_pred_hit": 32863,
+        "pred_px": 1766878
+      },
+      "iou": 0.5858080190562582,
+      "precision": 0.8793883901435187,
+      "recall": 0.6369873375064723,
+      "cldice": 0.6270898900319718,
+      "fp_rate": 0.004559478910093994,
+      "fp_count_per_tile": 572.8655913978495
+    },
+    "w9/stress/K0/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 11416735,
+      "counts": {
+        "tp": 9987362,
+        "fp": 1429373,
+        "fn": 6070437,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 210938,
+        "sk_pred": 278237,
+        "sk_pred_hit": 225031,
+        "pred_px": 11416735
+      },
+      "iou": 0.5711250509802271,
+      "precision": 0.8748001946265723,
+      "recall": 0.6219633213742431,
+      "cldice": 0.6041179113341519,
+      "fp_rate": 0.00428943871445152,
+      "fp_count_per_tile": 3842.4005376344085
+    },
+    "w9/stress/K0/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 13183613,
+      "counts": {
+        "tp": 11541134,
+        "fp": 1642479,
+        "fn": 6955916,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 242794,
+        "sk_pred": 318558,
+        "sk_pred_hit": 257894,
+        "pred_px": 13183613
+      },
+      "iou": 0.5730587840460419,
+      "precision": 0.8754151081346213,
+      "recall": 0.6239445749457346,
+      "cldice": 0.6070289710923583,
+      "fp_rate": 0.0043226556601033425,
+      "fp_count_per_tile": 4415.2661290322585
+    },
+    "w9/stress/K0/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1141868,
+      "counts": {
+        "tp": 1055694,
+        "fp": 86174,
+        "fn": 630644,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 21267,
+        "sk_pred": 23360,
+        "sk_pred_hit": 21642,
+        "pred_px": 1141868
+      },
+      "iou": 0.5955920185589717,
+      "precision": 0.9245324328206063,
+      "recall": 0.6260275223591,
+      "cldice": 0.6414684950863273,
+      "fp_rate": 0.006856107743064072,
+      "fp_count_per_tile": 611.1631205673759
+    },
+    "w9/stress/K0/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1674185,
+      "counts": {
+        "tp": 1545384,
+        "fp": 128801,
+        "fn": 880492,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 31804,
+        "sk_pred": 35144,
+        "sk_pred_hit": 32638,
+        "pred_px": 1674185
+      },
+      "iou": 0.604923440419278,
+      "precision": 0.9230664472564263,
+      "recall": 0.6370416294979628,
+      "cldice": 0.6591368434746064,
+      "fp_rate": 0.0069823086585809845,
+      "fp_count_per_tile": 913.4822695035461
+    },
+    "w9/stress/K0/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 6336951,
+      "counts": {
+        "tp": 5694897,
+        "fp": 642054,
+        "fn": 3724324,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 134360,
+        "sk_pred": 153980,
+        "sk_pred_hit": 135142,
+        "pred_px": 6336951
+      },
+      "iou": 0.5660214038479219,
+      "precision": 0.898680927152506,
+      "recall": 0.6046038202097604,
+      "cldice": 0.6253854640190262,
+      "fp_rate": 0.0051865603128864604,
+      "fp_count_per_tile": 4553.574468085107
+    },
+    "w9/stress/K0/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 8011136,
+      "counts": {
+        "tp": 7240281,
+        "fp": 770855,
+        "fn": 4604816,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 166164,
+        "sk_pred": 189124,
+        "sk_pred_hit": 167780,
+        "pred_px": 8011136
+      },
+      "iou": 0.5738989019615801,
+      "precision": 0.9037770673222874,
+      "recall": 0.6112470839200388,
+      "cldice": 0.6316144519133986,
+      "fp_rate": 0.005419448839757558,
+      "fp_count_per_tile": 5467.056737588652
+    },
+    "w9/stress/K0/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 59627,
+      "counts": {
+        "tp": 0,
+        "fp": 59627,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 3005,
+        "sk_pred_hit": 0,
+        "pred_px": 59627
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0032954737322938134,
+      "fp_count_per_tile": 272.26940639269407
+    },
+    "w9/stress/K0/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 83613,
+      "counts": {
+        "tp": 0,
+        "fp": 83613,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 4935,
+        "sk_pred_hit": 0,
+        "pred_px": 83613
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0031158575584336484,
+      "fp_count_per_tile": 381.7945205479452
+    },
+    "w9/stress/K0/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 4633875,
+      "counts": {
+        "tp": 3902541,
+        "fp": 731334,
+        "fn": 2123662,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 71273,
+        "sk_pred": 114177,
+        "sk_pred_hit": 81705,
+        "pred_px": 4633875
+      },
+      "iou": 0.5775093795268897,
+      "precision": 0.8421765800760702,
+      "recall": 0.6475953432036724,
+      "cldice": 0.5802005532073979,
+      "fp_rate": 0.0036829270230891416,
+      "fp_count_per_tile": 3339.4246575342468
+    },
+    "w9/stress/K0/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 4717488,
+      "counts": {
+        "tp": 3902541,
+        "fp": 814947,
+        "fn": 2123662,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 71273,
+        "sk_pred": 119112,
+        "sk_pred_hit": 81705,
+        "pred_px": 4717488
+      },
+      "iou": 0.5704510206617308,
+      "precision": 0.8272497990455937,
+      "recall": 0.6475953432036724,
+      "cldice": 0.5702092774704384,
+      "fp_rate": 0.0036154180305720024,
+      "fp_count_per_tile": 3721.219178082192
+    },
+    "w9/stress/K0/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 13418216,
+      "counts": {
+        "tp": 11623633,
+        "fp": 1794583,
+        "fn": 6617958,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 209794,
+        "sk_pred": 307175,
+        "sk_pred_hit": 249252,
+        "pred_px": 13418216
+      },
+      "iou": 0.5801323645921621,
+      "precision": 0.8662577051971737,
+      "recall": 0.6372050003752414,
+      "cldice": 0.5975296695225021,
+      "fp_rate": 0.004750117221488931,
+      "fp_count_per_tile": 4850.224324324325
+    },
+    "w9/clean/K0/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 236253,
+      "counts": {
+        "tp": 198345,
+        "fp": 37908,
+        "fn": 58133,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 2918,
+        "sk_pred": 4675,
+        "sk_pred_hit": 3575,
+        "pred_px": 236253
+      },
+      "iou": 0.6737582629608745,
+      "precision": 0.8395448946680042,
+      "recall": 0.7733411832593828,
+      "cldice": 0.6991024861318442,
+      "fp_rate": 0.008124545501891291,
+      "fp_count_per_tile": 102.45405405405405
+    },
+    "w9/clean/K0/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 520745,
+      "counts": {
+        "tp": 443099,
+        "fp": 77646,
+        "fn": 161951,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 7083,
+        "sk_pred": 10819,
+        "sk_pred_hit": 8387,
+        "pred_px": 520745
+      },
+      "iou": 0.6490429122186157,
+      "precision": 0.8508943916888304,
+      "recall": 0.7323345178084456,
+      "cldice": 0.6846496090471988,
+      "fp_rate": 0.006872600993493839,
+      "fp_count_per_tile": 209.85405405405405
+    },
+    "w9/clean/K0/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 12361386,
+      "counts": {
+        "tp": 10386049,
+        "fp": 1975337,
+        "fn": 5838406,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 206998,
+        "sk_pred": 311760,
+        "sk_pred_hit": 234693,
+        "pred_px": 12361386
+      },
+      "iou": 0.5706685548933746,
+      "precision": 0.8402010098220377,
+      "recall": 0.6401477892477744,
+      "cldice": 0.6093277875606086,
+      "fp_rate": 0.005393557410544496,
+      "fp_count_per_tile": 5338.748648648649
+    },
+    "w9/clean/K0/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 12882131,
+      "counts": {
+        "tp": 10829148,
+        "fp": 2052983,
+        "fn": 6000357,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 214081,
+        "sk_pred": 322579,
+        "sk_pred_hit": 243080,
+        "pred_px": 12882131
+      },
+      "iou": 0.5735021783146373,
+      "precision": 0.8406332772116663,
+      "recall": 0.6434620626096846,
+      "cldice": 0.6115639717799094,
+      "fp_rate": 0.005437818107874994,
+      "fp_count_per_tile": 5548.602702702703
+    },
+    "w9/clean/K0/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 219959,
+      "counts": {
+        "tp": 198345,
+        "fp": 21614,
+        "fn": 58133,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 2918,
+        "sk_pred": 3826,
+        "sk_pred_hit": 3575,
+        "pred_px": 219959
+      },
+      "iou": 0.7132351883549329,
+      "precision": 0.9017362326615415,
+      "recall": 0.7733411832593828,
+      "cldice": 0.7623902623122096,
+      "fp_rate": 0.029715234728907258,
+      "fp_count_per_tile": 385.9642857142857
+    },
+    "w9/clean/K0/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 467080,
+      "counts": {
+        "tp": 423934,
+        "fp": 43146,
+        "fn": 144458,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 6493,
+        "sk_pred": 8332,
+        "sk_pred_hit": 7770,
+        "pred_px": 467080
+      },
+      "iou": 0.6932259319944141,
+      "precision": 0.9076261025948446,
+      "recall": 0.7458479359315402,
+      "cldice": 0.7534827283087042,
+      "fp_rate": 0.024669165258707194,
+      "fp_count_per_tile": 770.4642857142857
+    },
+    "w9/clean/K0/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4337639,
+      "counts": {
+        "tp": 3827319,
+        "fp": 510320,
+        "fn": 1599481,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 62168,
+        "sk_pred": 87090,
+        "sk_pred_hit": 71073,
+        "pred_px": 4337639
+      },
+      "iou": 0.6446423518473603,
+      "precision": 0.8823507442643337,
+      "recall": 0.7052625856858554,
+      "cldice": 0.6854162746764564,
+      "fp_rate": 0.00913438999925342,
+      "fp_count_per_tile": 9112.857142857143
+    },
+    "w9/clean/K0/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 4804719,
+      "counts": {
+        "tp": 4251253,
+        "fp": 553466,
+        "fn": 1743939,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 68661,
+        "sk_pred": 95422,
+        "sk_pred_hit": 78843,
+        "pred_px": 4804719
+      },
+      "iou": 0.6491792669582073,
+      "precision": 0.8848078316338583,
+      "recall": 0.7091104004675747,
+      "cldice": 0.6914677589938764,
+      "fp_rate": 0.009605953967662376,
+      "fp_count_per_tile": 9883.32142857143
+    },
+    "w9/clean/K0/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 13504,
+      "counts": {
+        "tp": 0,
+        "fp": 13504,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 769,
+        "sk_pred_hit": 0,
+        "pred_px": 13504
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.003773380344108592,
+      "fp_count_per_tile": 48.05693950177936
+    },
+    "w9/clean/K0/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 23810,
+      "counts": {
+        "tp": 0,
+        "fp": 23810,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 1463,
+        "sk_pred_hit": 0,
+        "pred_px": 23810
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0027603265601960445,
+      "fp_count_per_tile": 84.73309608540926
+    },
+    "w9/clean/K0/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 6418821,
+      "counts": {
+        "tp": 5193890,
+        "fp": 1224931,
+        "fn": 3312624,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 106023,
+        "sk_pred": 175223,
+        "sk_pred_hit": 122080,
+        "pred_px": 6418821
+      },
+      "iou": 0.5337223814140655,
+      "precision": 0.8091657330840041,
+      "recall": 0.6105779641343093,
+      "cldice": 0.561847916642053,
+      "fp_rate": 0.004408990516529844,
+      "fp_count_per_tile": 4359.185053380783
+    },
+    "w9/clean/K0/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 6442631,
+      "counts": {
+        "tp": 5193890,
+        "fp": 1248741,
+        "fn": 3312624,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 106023,
+        "sk_pred": 176686,
+        "sk_pred_hit": 122080,
+        "pred_px": 6442631
+      },
+      "iou": 0.5324197060968678,
+      "precision": 0.8061753032262751,
+      "recall": 0.6105779641343093,
+      "cldice": 0.5599627587560017,
+      "fp_rate": 0.00435934501014114,
+      "fp_count_per_tile": 4443.9181494661925
+    },
+    "w9/clean/K0/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1221702,
+      "counts": {
+        "tp": 1082548,
+        "fp": 139154,
+        "fn": 603790,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 22447,
+        "sk_pred": 27412,
+        "sk_pred_hit": 22587,
+        "pred_px": 1221702
+      },
+      "iou": 0.5930171153858795,
+      "precision": 0.8860982465445747,
+      "recall": 0.6419519692967839,
+      "cldice": 0.6359455561683615,
+      "fp_rate": 0.004395844339081294,
+      "fp_count_per_tile": 374.0698924731183
+    },
+    "w9/clean/K0/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 1790975,
+      "counts": {
+        "tp": 1587796,
+        "fp": 203179,
+        "fn": 851455,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 33187,
+        "sk_pred": 41381,
+        "sk_pred_hit": 33960,
+        "pred_px": 1790975
+      },
+      "iou": 0.6008847916501099,
+      "precision": 0.8865539719984924,
+      "recall": 0.6509358815472455,
+      "cldice": 0.6447014337757595,
+      "fp_rate": 0.00434708720295997,
+      "fp_count_per_tile": 546.1801075268817
+    },
+    "w9/clean/K0/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 11518194,
+      "counts": {
+        "tp": 10055786,
+        "fp": 1462408,
+        "fn": 6002013,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 213346,
+        "sk_pred": 281027,
+        "sk_pred_hit": 226926,
+        "pred_px": 11518194
+      },
+      "iou": 0.5739536068266773,
+      "precision": 0.873034956695468,
+      "recall": 0.6262244283914626,
+      "cldice": 0.6080560014574128,
+      "fp_rate": 0.004388574215074455,
+      "fp_count_per_tile": 3931.2043010752686
+    },
+    "w9/clean/K0/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 13309169,
+      "counts": {
+        "tp": 11643582,
+        "fp": 1665587,
+        "fn": 6853468,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 246533,
+        "sk_pred": 322408,
+        "sk_pred_hit": 260886,
+        "pred_px": 13309169
+      },
+      "iou": 0.5774830941012329,
+      "precision": 0.8748541700837971,
+      "recall": 0.6294831878596857,
+      "cldice": 0.612727911270518,
+      "fp_rate": 0.0043834710050749785,
+      "fp_count_per_tile": 4477.384408602151
+    },
+    "w9/clean/K0/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1158849,
+      "counts": {
+        "tp": 1082548,
+        "fp": 76301,
+        "fn": 603790,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 22447,
+        "sk_pred": 24005,
+        "sk_pred_hit": 22587,
+        "pred_px": 1158849
+      },
+      "iou": 0.6141631950728424,
+      "precision": 0.9341579446502521,
+      "recall": 0.6419519692967839,
+      "cldice": 0.6679838581701334,
+      "fp_rate": 0.006070599913007773,
+      "fp_count_per_tile": 541.1418439716313
+    },
+    "w9/clean/K0/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1697080,
+      "counts": {
+        "tp": 1579689,
+        "fp": 117391,
+        "fn": 846187,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 33135,
+        "sk_pred": 35816,
+        "sk_pred_hit": 33754,
+        "pred_px": 1697080
+      },
+      "iou": 0.6211258983032454,
+      "precision": 0.9308276569165861,
+      "recall": 0.6511829128941463,
+      "cldice": 0.6802840789682866,
+      "fp_rate": 0.006363771987325257,
+      "fp_count_per_tile": 832.5602836879433
+    },
+    "w9/clean/K0/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 6385824,
+      "counts": {
+        "tp": 5719795,
+        "fp": 666029,
+        "fn": 3699426,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 135418,
+        "sk_pred": 154778,
+        "sk_pred_hit": 135864,
+        "pred_px": 6385824
+      },
+      "iou": 0.5671445923502144,
+      "precision": 0.8957019485660739,
+      "recall": 0.6072471385903356,
+      "cldice": 0.6285824332981165,
+      "fp_rate": 0.005380232159026275,
+      "fp_count_per_tile": 4723.609929078014
+    },
+    "w9/clean/K0/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 8082904,
+      "counts": {
+        "tp": 7299484,
+        "fp": 783420,
+        "fn": 4545613,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 168553,
+        "sk_pred": 190594,
+        "sk_pred_hit": 169618,
+        "pred_px": 8082904
+      },
+      "iou": 0.5780159301365315,
+      "precision": 0.9030769139408311,
+      "recall": 0.6162451856662718,
+      "cldice": 0.6381546109199755,
+      "fp_rate": 0.005507786302278465,
+      "fp_count_per_tile": 5556.170212765957
+    },
+    "w9/clean/K0/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 62853,
+      "counts": {
+        "tp": 0,
+        "fp": 62853,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 3407,
+        "sk_pred_hit": 0,
+        "pred_px": 62853
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0034737687707894586,
+      "fp_count_per_tile": 287.0
+    },
+    "w9/clean/K0/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 85461,
+      "counts": {
+        "tp": 0,
+        "fp": 85461,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 5359,
+        "sk_pred_hit": 0,
+        "pred_px": 85461
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0031847237008754384,
+      "fp_count_per_tile": 390.2328767123288
+    },
+    "w9/clean/K0/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 4682213,
+      "counts": {
+        "tp": 3943697,
+        "fp": 738516,
+        "fn": 2082506,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 72504,
+        "sk_pred": 116242,
+        "sk_pred_hit": 82938,
+        "pred_px": 4682213
+      },
+      "iou": 0.5829801651775928,
+      "precision": 0.8422720196624972,
+      "recall": 0.6544248509384765,
+      "cldice": 0.5854102899879082,
+      "fp_rate": 0.00371909487783106,
+      "fp_count_per_tile": 3372.219178082192
+    },
+    "w9/clean/K0/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 4767674,
+      "counts": {
+        "tp": 3943697,
+        "fp": 823977,
+        "fn": 2082506,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 72504,
+        "sk_pred": 121601,
+        "sk_pred_hit": 82938,
+        "pred_px": 4767674
+      },
+      "iou": 0.575707061712247,
+      "precision": 0.8271742153511334,
+      "recall": 0.6544248509384765,
+      "cldice": 0.5745439371923402,
+      "fp_rate": 0.0036554785802961746,
+      "fp_count_per_tile": 3762.4520547945203
+    },
+    "w9/clean/K0/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 13750092,
+      "counts": {
+        "tp": 11800459,
+        "fp": 1949633,
+        "fn": 6441132,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 214490,
+        "sk_pred": 311740,
+        "sk_pred_hit": 248599,
+        "pred_px": 13750092
+      },
+      "iou": 0.5844350496037288,
+      "precision": 0.8582094577985369,
+      "recall": 0.6468985627404978,
+      "cldice": 0.6019717987911898,
+      "fp_rate": 0.005160522131817324,
+      "fp_count_per_tile": 5269.278378378378
+    },
+    "w9/stress/K1/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 71479,
+      "counts": {
+        "tp": 65577,
+        "fp": 5902,
+        "fn": 190901,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 695,
+        "sk_pred": 1525,
+        "sk_pred_hit": 1334,
+        "pred_px": 71479
+      },
+      "iou": 0.2499313972101532,
+      "precision": 0.9174302942122862,
+      "recall": 0.25568274861781515,
+      "cldice": 0.2609589134597779,
+      "fp_rate": 0.0012649326673040623,
+      "fp_count_per_tile": 15.95135135135135
+    },
+    "w9/stress/K1/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 370680,
+      "counts": {
+        "tp": 318049,
+        "fp": 52631,
+        "fn": 287001,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 4780,
+        "sk_pred": 10807,
+        "sk_pred_hit": 8744,
+        "pred_px": 370680
+      },
+      "iou": 0.4835915892355108,
+      "precision": 0.858014999460451,
+      "recall": 0.5256573836872985,
+      "cldice": 0.5474820172344175,
+      "fp_rate": 0.004658473880026971,
+      "fp_count_per_tile": 142.24594594594595
+    },
+    "w9/stress/K1/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 13531651,
+      "counts": {
+        "tp": 11228893,
+        "fp": 2302758,
+        "fn": 4995562,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 235813,
+        "sk_pred": 444282,
+        "sk_pred_hit": 347052,
+        "pred_px": 13531651
+      },
+      "iou": 0.6060756682615999,
+      "precision": 0.8298243133820108,
+      "recall": 0.6920967761320796,
+      "cldice": 0.6677055361106726,
+      "fp_rate": 0.0062875638311795014,
+      "fp_count_per_tile": 6223.6702702702705
+    },
+    "w9/stress/K1/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 13902331,
+      "counts": {
+        "tp": 11546942,
+        "fp": 2355389,
+        "fn": 5282563,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 240593,
+        "sk_pred": 455089,
+        "sk_pred_hit": 355796,
+        "pred_px": 13902331
+      },
+      "iou": 0.6018767682531893,
+      "precision": 0.8305759660016727,
+      "recall": 0.6861129902513473,
+      "cldice": 0.6648511486479084,
+      "fp_rate": 0.006238812964008749,
+      "fp_count_per_tile": 6365.9162162162165
+    },
+    "w9/stress/K1/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 69740,
+      "counts": {
+        "tp": 65577,
+        "fp": 4163,
+        "fn": 190901,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 695,
+        "sk_pred": 1525,
+        "sk_pred_hit": 1334,
+        "pred_px": 69740
+      },
+      "iou": 0.2515989426068807,
+      "precision": 0.9403068540292515,
+      "recall": 0.25568274861781515,
+      "cldice": 0.2609589134597779,
+      "fp_rate": 0.005723351632110711,
+      "fp_count_per_tile": 74.33928571428571
+    },
+    "w9/stress/K1/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 324528,
+      "counts": {
+        "tp": 296512,
+        "fp": 28016,
+        "fn": 271880,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 4088,
+        "sk_pred": 8734,
+        "sk_pred_hit": 7912,
+        "pred_px": 324528
+      },
+      "iou": 0.4971630159219863,
+      "precision": 0.9136715476014396,
+      "recall": 0.5216681445199791,
+      "cldice": 0.5530036009919792,
+      "fp_rate": 0.016018433548601045,
+      "fp_count_per_tile": 500.2857142857143
+    },
+    "w9/stress/K1/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4671913,
+      "counts": {
+        "tp": 4083591,
+        "fp": 588322,
+        "fn": 1343209,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 69355,
+        "sk_pred": 133103,
+        "sk_pred_hit": 112302,
+        "pred_px": 4671913
+      },
+      "iou": 0.6788874772614754,
+      "precision": 0.8740725694164253,
+      "recall": 0.7524859954300878,
+      "cldice": 0.7400819310152983,
+      "fp_rate": 0.010530574136112183,
+      "fp_count_per_tile": 10505.75
+    },
+    "w9/stress/K1/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 4996441,
+      "counts": {
+        "tp": 4380103,
+        "fp": 616338,
+        "fn": 1615089,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 73443,
+        "sk_pred": 141837,
+        "sk_pred_hit": 120214,
+        "pred_px": 4996441
+      },
+      "iou": 0.6624946116859486,
+      "precision": 0.8766445956231645,
+      "recall": 0.7306026229018187,
+      "cldice": 0.7266215134748196,
+      "fp_rate": 0.010697160180609276,
+      "fp_count_per_tile": 11006.035714285714
+    },
+    "w9/stress/K1/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 658,
+      "counts": {
+        "tp": 0,
+        "fp": 658,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 0,
+        "sk_pred_hit": 0,
+        "pred_px": 658
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 1.0,
+      "fp_rate": 0.0001838628751794619,
+      "fp_count_per_tile": 2.3416370106761564
+    },
+    "w9/stress/K1/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 15566,
+      "counts": {
+        "tp": 0,
+        "fp": 15566,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 1020,
+        "sk_pred_hit": 0,
+        "pred_px": 15566
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0018045881241500056,
+      "fp_count_per_tile": 55.395017793594306
+    },
+    "w9/stress/K1/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7107486,
+      "counts": {
+        "tp": 5655581,
+        "fp": 1451905,
+        "fn": 2850933,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 121392,
+        "sk_pred": 250819,
+        "sk_pred_hit": 183046,
+        "pred_px": 7107486
+      },
+      "iou": 0.5679195663488351,
+      "precision": 0.7957217221391643,
+      "recall": 0.6648529585679869,
+      "cldice": 0.6200278101292889,
+      "fp_rate": 0.005225955891313277,
+      "fp_count_per_tile": 5166.921708185054
+    },
+    "w9/stress/K1/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7123052,
+      "counts": {
+        "tp": 5655581,
+        "fp": 1467471,
+        "fn": 2850933,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 121392,
+        "sk_pred": 251839,
+        "sk_pred_hit": 183046,
+        "pred_px": 7123052
+      },
+      "iou": 0.567033236965967,
+      "precision": 0.7939828320781598,
+      "recall": 0.6648529585679869,
+      "cldice": 0.6189585517305856,
+      "fp_rate": 0.005122929719915362,
+      "fp_count_per_tile": 5222.316725978648
+    },
+    "w9/stress/K1/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1299381,
+      "counts": {
+        "tp": 1140398,
+        "fp": 158983,
+        "fn": 545940,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 23783,
+        "sk_pred": 33707,
+        "sk_pred_hit": 28769,
+        "pred_px": 1299381
+      },
+      "iou": 0.6179943760462272,
+      "precision": 0.8776471258237576,
+      "recall": 0.6762570730185763,
+      "cldice": 0.6679005676532935,
+      "fp_rate": 0.005022238099947981,
+      "fp_count_per_tile": 427.3736559139785
+    },
+    "w9/stress/K1/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 1920575,
+      "counts": {
+        "tp": 1673558,
+        "fp": 247017,
+        "fn": 765693,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 35620,
+        "sk_pred": 51696,
+        "sk_pred_hit": 43385,
+        "pred_px": 1920575
+      },
+      "iou": 0.6230048528292784,
+      "precision": 0.8713838303633027,
+      "recall": 0.6860950349103064,
+      "cldice": 0.6787508823741442,
+      "fp_rate": 0.005285016855155125,
+      "fp_count_per_tile": 664.0241935483871
+    },
+    "w9/stress/K1/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 12691119,
+      "counts": {
+        "tp": 10886707,
+        "fp": 1804412,
+        "fn": 5171092,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 242808,
+        "sk_pred": 386466,
+        "sk_pred_hit": 319762,
+        "pred_px": 12691119
+      },
+      "iou": 0.6094826110832527,
+      "precision": 0.8578208903407177,
+      "recall": 0.6779700630204675,
+      "cldice": 0.6643346413625606,
+      "fp_rate": 0.005414901981232958,
+      "fp_count_per_tile": 4850.569892473119
+    },
+    "w9/stress/K1/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 14611694,
+      "counts": {
+        "tp": 12560265,
+        "fp": 2051429,
+        "fn": 5936785,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 278428,
+        "sk_pred": 438162,
+        "sk_pred_hit": 363147,
+        "pred_px": 14611694
+      },
+      "iou": 0.6112503509383833,
+      "precision": 0.8596036161173373,
+      "recall": 0.6790415228374255,
+      "cldice": 0.6661126967770867,
+      "fp_rate": 0.005398925147992844,
+      "fp_count_per_tile": 5514.594086021505
+    },
+    "w9/stress/K1/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1231819,
+      "counts": {
+        "tp": 1140398,
+        "fp": 91421,
+        "fn": 545940,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 23783,
+        "sk_pred": 30424,
+        "sk_pred_hit": 28769,
+        "pred_px": 1231819
+      },
+      "iou": 0.6414806506393724,
+      "precision": 0.9257837393318337,
+      "recall": 0.6762570730185763,
+      "cldice": 0.6943620335807416,
+      "fp_rate": 0.007273565413914412,
+      "fp_count_per_tile": 648.3758865248227
+    },
+    "w9/stress/K1/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1809005,
+      "counts": {
+        "tp": 1664765,
+        "fp": 144240,
+        "fn": 761111,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 35566,
+        "sk_pred": 46046,
+        "sk_pred_hit": 43077,
+        "pred_px": 1809005
+      },
+      "iou": 0.6477392460106859,
+      "precision": 0.9202655603494739,
+      "recall": 0.6862531308277917,
+      "cldice": 0.7093811289902532,
+      "fp_rate": 0.007819257621553569,
+      "fp_count_per_tile": 1022.9787234042553
+    },
+    "w9/stress/K1/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 7081355,
+      "counts": {
+        "tp": 6284402,
+        "fp": 796953,
+        "fn": 3134819,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 156786,
+        "sk_pred": 213530,
+        "sk_pred_hit": 189624,
+        "pred_px": 7081355
+      },
+      "iou": 0.6151424202446043,
+      "precision": 0.8874575557926414,
+      "recall": 0.6671891444101375,
+      "cldice": 0.6919826411388307,
+      "fp_rate": 0.006437846039485468,
+      "fp_count_per_tile": 5652.148936170212
+    },
+    "w9/stress/K1/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 8890360,
+      "counts": {
+        "tp": 7949167,
+        "fp": 941193,
+        "fn": 3895930,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 192352,
+        "sk_pred": 259576,
+        "sk_pred_hit": 232701,
+        "pred_px": 8890360
+      },
+      "iou": 0.6216945650380212,
+      "precision": 0.8941333084374536,
+      "recall": 0.671093449044782,
+      "cldice": 0.6951380201290202,
+      "fp_rate": 0.006616999710500594,
+      "fp_count_per_tile": 6675.127659574468
+    },
+    "w9/stress/K1/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 67562,
+      "counts": {
+        "tp": 0,
+        "fp": 67562,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 3283,
+        "sk_pred_hit": 0,
+        "pred_px": 67562
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0037340264695730897,
+      "fp_count_per_tile": 308.50228310502285
+    },
+    "w9/stress/K1/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 102302,
+      "counts": {
+        "tp": 0,
+        "fp": 102302,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 5339,
+        "sk_pred_hit": 0,
+        "pred_px": 102302
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.003812307415627703,
+      "fp_count_per_tile": 467.1324200913242
+    },
+    "w9/stress/K1/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5121957,
+      "counts": {
+        "tp": 4183534,
+        "fp": 938423,
+        "fn": 1842669,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 79858,
+        "sk_pred": 155249,
+        "sk_pred_hit": 114518,
+        "pred_px": 5121957
+      },
+      "iou": 0.6006832240525192,
+      "precision": 0.816784287724399,
+      "recall": 0.6942238752992556,
+      "cldice": 0.6279468627239367,
+      "fp_rate": 0.004725807122037785,
+      "fp_count_per_tile": 4285.036529680366
+    },
+    "w9/stress/K1/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5224259,
+      "counts": {
+        "tp": 4183534,
+        "fp": 1040725,
+        "fn": 1842669,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 79858,
+        "sk_pred": 160588,
+        "sk_pred_hit": 114518,
+        "pred_px": 5224259
+      },
+      "iou": 0.5919876359289354,
+      "precision": 0.800789930208284,
+      "recall": 0.6942238752992556,
+      "cldice": 0.618887641278534,
+      "fp_rate": 0.004617055992435149,
+      "fp_count_per_tile": 4752.16894977169
+    },
+    "w9/stress/K1/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 15215313,
+      "counts": {
+        "tp": 12813214,
+        "fp": 2402099,
+        "fn": 5428377,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 250309,
+        "sk_pred": 477520,
+        "sk_pred_hit": 389781,
+        "pred_px": 15215313
+      },
+      "iou": 0.6206842865786107,
+      "precision": 0.8421262185010587,
+      "recall": 0.7024175687307099,
+      "cldice": 0.6672147916904744,
+      "fp_rate": 0.0063581633324406505,
+      "fp_count_per_tile": 6492.15945945946
+    },
+    "w9/clean/K1/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 255385,
+      "counts": {
+        "tp": 214824,
+        "fp": 40561,
+        "fn": 41654,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 3025,
+        "sk_pred": 5794,
+        "sk_pred_hit": 4514,
+        "pred_px": 255385
+      },
+      "iou": 0.7232181632714896,
+      "precision": 0.8411770464201108,
+      "recall": 0.8375923081121968,
+      "cldice": 0.7189734031678038,
+      "fp_rate": 0.008693143666302961,
+      "fp_count_per_tile": 109.62432432432432
+    },
+    "w9/clean/K1/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 573868,
+      "counts": {
+        "tp": 481640,
+        "fp": 92228,
+        "fn": 123410,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 7575,
+        "sk_pred": 14294,
+        "sk_pred_hit": 10868,
+        "pred_px": 573868
+      },
+      "iou": 0.6907431469227482,
+      "precision": 0.8392870834407913,
+      "recall": 0.7960333856706058,
+      "cldice": 0.7040969480750663,
+      "fp_rate": 0.008163282647244542,
+      "fp_count_per_tile": 249.26486486486488
+    },
+    "w9/clean/K1/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 13769234,
+      "counts": {
+        "tp": 11336172,
+        "fp": 2433062,
+        "fn": 4888283,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 240546,
+        "sk_pred": 452659,
+        "sk_pred_hit": 349695,
+        "pred_px": 13769234
+      },
+      "iou": 0.6075927466661293,
+      "precision": 0.8232972146453463,
+      "recall": 0.6987089550927905,
+      "cldice": 0.6720736789115039,
+      "fp_rate": 0.006643352288958397,
+      "fp_count_per_tile": 6575.843243243243
+    },
+    "w9/clean/K1/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 14343102,
+      "counts": {
+        "tp": 11817812,
+        "fp": 2525290,
+        "fn": 5011693,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 248121,
+        "sk_pred": 466953,
+        "sk_pred_hit": 360563,
+        "pred_px": 14343102
+      },
+      "iou": 0.610588332245317,
+      "precision": 0.8239369698409731,
+      "recall": 0.7022079377854548,
+      "cldice": 0.6730099907498457,
+      "fp_rate": 0.006688836531834722,
+      "fp_count_per_tile": 6825.108108108108
+    },
+    "w9/clean/K1/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 236863,
+      "counts": {
+        "tp": 214824,
+        "fp": 22039,
+        "fn": 41654,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 3025,
+        "sk_pred": 4794,
+        "sk_pred_hit": 4514,
+        "pred_px": 236863
+      },
+      "iou": 0.771313779769278,
+      "precision": 0.9069546531117144,
+      "recall": 0.8375923081121968,
+      "cldice": 0.7811855947450662,
+      "fp_rate": 0.030299530775903905,
+      "fp_count_per_tile": 393.55357142857144
+    },
+    "w9/clean/K1/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 506372,
+      "counts": {
+        "tp": 459350,
+        "fp": 47022,
+        "fn": 109042,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 6834,
+        "sk_pred": 10905,
+        "sk_pred_hit": 10020,
+        "pred_px": 506372
+      },
+      "iou": 0.7464081090127946,
+      "precision": 0.9071394152915248,
+      "recall": 0.8081570465453419,
+      "cldice": 0.7717847164001665,
+      "fp_rate": 0.02688530776421753,
+      "fp_count_per_tile": 839.6785714285714
+    },
+    "w9/clean/K1/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4713524,
+      "counts": {
+        "tp": 4101187,
+        "fp": 612337,
+        "fn": 1325613,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 69848,
+        "sk_pred": 133624,
+        "sk_pred_hit": 112136,
+        "pred_px": 4713524
+      },
+      "iou": 0.6791015007607875,
+      "precision": 0.8700893429204986,
+      "recall": 0.7557284219060957,
+      "cldice": 0.7412635647467103,
+      "fp_rate": 0.010960426730233659,
+      "fp_count_per_tile": 10934.589285714286
+    },
+    "w9/clean/K1/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 5219896,
+      "counts": {
+        "tp": 4560537,
+        "fp": 659359,
+        "fn": 1434655,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 76682,
+        "sk_pred": 144529,
+        "sk_pred_hit": 122156,
+        "pred_px": 5219896
+      },
+      "iou": 0.6853260272556331,
+      "precision": 0.8736834986750693,
+      "recall": 0.7606990735242508,
+      "cldice": 0.7436825881200139,
+      "fp_rate": 0.011443832506719287,
+      "fp_count_per_tile": 11774.267857142857
+    },
+    "w9/clean/K1/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 16369,
+      "counts": {
+        "tp": 0,
+        "fp": 16369,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 953,
+        "sk_pred_hit": 0,
+        "pred_px": 16369
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004573938303666584,
+      "fp_count_per_tile": 58.25266903914591
+    },
+    "w9/clean/K1/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 33762,
+      "counts": {
+        "tp": 0,
+        "fp": 33762,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 2097,
+        "sk_pred_hit": 0,
+        "pred_px": 33762
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0039140758221477895,
+      "fp_count_per_tile": 120.14946619217082
+    },
+    "w9/clean/K1/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7268334,
+      "counts": {
+        "tp": 5724491,
+        "fp": 1543843,
+        "fn": 2782023,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 124717,
+        "sk_pred": 257757,
+        "sk_pred_hit": 185315,
+        "pred_px": 7268334
+      },
+      "iou": 0.5695808616549641,
+      "precision": 0.7875932779093531,
+      "recall": 0.6729538092807466,
+      "cldice": 0.6256143867873563,
+      "fp_rate": 0.005556875567694004,
+      "fp_count_per_tile": 5494.103202846975
+    },
+    "w9/clean/K1/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7302096,
+      "counts": {
+        "tp": 5724491,
+        "fp": 1577605,
+        "fn": 2782023,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 124717,
+        "sk_pred": 259854,
+        "sk_pred_hit": 185315,
+        "pred_px": 7302096
+      },
+      "iou": 0.5676738840547201,
+      "precision": 0.7839517585087898,
+      "recall": 0.6729538092807466,
+      "cldice": 0.6234077199707856,
+      "fp_rate": 0.005507406647754589,
+      "fp_count_per_tile": 5614.252669039146
+    },
+    "w9/clean/K1/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1330532,
+      "counts": {
+        "tp": 1157948,
+        "fp": 172584,
+        "fn": 528390,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 24514,
+        "sk_pred": 35328,
+        "sk_pred_hit": 29880,
+        "pred_px": 1330532
+      },
+      "iou": 0.622913710204086,
+      "precision": 0.870289478193685,
+      "recall": 0.6866642393161988,
+      "cldice": 0.6777850165817864,
+      "fp_rate": 0.005451890706814077,
+      "fp_count_per_tile": 463.93548387096774
+    },
+    "w9/clean/K1/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 1953946,
+      "counts": {
+        "tp": 1694831,
+        "fp": 259115,
+        "fn": 744420,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 36513,
+        "sk_pred": 53930,
+        "sk_pred_hit": 44724,
+        "pred_px": 1953946
+      },
+      "iou": 0.6280952991551183,
+      "precision": 0.8673888633565103,
+      "recall": 0.6948161546310733,
+      "cldice": 0.6854143945392795,
+      "fp_rate": 0.0055438578819414054,
+      "fp_count_per_tile": 696.5456989247311
+    },
+    "w9/clean/K1/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 12825696,
+      "counts": {
+        "tp": 10967422,
+        "fp": 1858274,
+        "fn": 5090377,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 245485,
+        "sk_pred": 394250,
+        "sk_pred_hit": 326138,
+        "pred_px": 12825696
+      },
+      "iou": 0.6121554650955039,
+      "precision": 0.8551132039929841,
+      "recall": 0.682996592496892,
+      "cldice": 0.6686458557831209,
+      "fp_rate": 0.005576537711051408,
+      "fp_count_per_tile": 4995.360215053764
+    },
+    "w9/clean/K1/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 14779642,
+      "counts": {
+        "tp": 12662253,
+        "fp": 2117389,
+        "fn": 5834797,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 281998,
+        "sk_pred": 448180,
+        "sk_pred_hit": 370862,
+        "pred_px": 14779642
+      },
+      "iou": 0.6142419398364418,
+      "precision": 0.8567361103875182,
+      "recall": 0.6845552669209415,
+      "cldice": 0.670764649192224,
+      "fp_rate": 0.005572517849841949,
+      "fp_count_per_tile": 5691.905913978495
+    },
+    "w9/clean/K1/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1255598,
+      "counts": {
+        "tp": 1157948,
+        "fp": 97650,
+        "fn": 528390,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 24514,
+        "sk_pred": 31597,
+        "sk_pred_hit": 29880,
+        "pred_px": 1255598
+      },
+      "iou": 0.6490783570293074,
+      "precision": 0.9222282928134642,
+      "recall": 0.6866642393161988,
+      "cldice": 0.7077336110665929,
+      "fp_rate": 0.007769152193355382,
+      "fp_count_per_tile": 692.5531914893617
+    },
+    "w9/clean/K1/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1834447,
+      "counts": {
+        "tp": 1686469,
+        "fp": 147978,
+        "fn": 739407,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 36461,
+        "sk_pred": 47453,
+        "sk_pred_hit": 44429,
+        "pred_px": 1834447
+      },
+      "iou": 0.6552310270901147,
+      "precision": 0.9193337283660962,
+      "recall": 0.6952000019786667,
+      "cldice": 0.7205826010396063,
+      "fp_rate": 0.008021894788701151,
+      "fp_count_per_tile": 1049.4893617021276
+    },
+    "w9/clean/K1/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 7152615,
+      "counts": {
+        "tp": 6325641,
+        "fp": 826974,
+        "fn": 3093580,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 158313,
+        "sk_pred": 218593,
+        "sk_pred_hit": 194325,
+        "pred_px": 7152615
+      },
+      "iou": 0.6173648852086067,
+      "precision": 0.8843815863149351,
+      "recall": 0.671567319632908,
+      "cldice": 0.6963684814973683,
+      "fp_rate": 0.006680357926574661,
+      "fp_count_per_tile": 5865.063829787234
+    },
+    "w9/clean/K1/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 8987062,
+      "counts": {
+        "tp": 8012110,
+        "fp": 974952,
+        "fn": 3832987,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 194774,
+        "sk_pred": 266046,
+        "sk_pred_hit": 238754,
+        "pred_px": 8987062
+      },
+      "iou": 0.624967190063002,
+      "precision": 0.8915160482925343,
+      "recall": 0.6764072932454669,
+      "cldice": 0.700761210944225,
+      "fp_rate": 0.0068543402912601085,
+      "fp_count_per_tile": 6914.553191489362
+    },
+    "w9/clean/K1/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 74934,
+      "counts": {
+        "tp": 0,
+        "fp": 74934,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 3731,
+        "sk_pred_hit": 0,
+        "pred_px": 74934
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004141463240741688,
+      "fp_count_per_tile": 342.16438356164383
+    },
+    "w9/clean/K1/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 110995,
+      "counts": {
+        "tp": 0,
+        "fp": 110995,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 6182,
+        "sk_pred_hit": 0,
+        "pred_px": 110995
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004136254047795712,
+      "fp_count_per_tile": 506.82648401826486
+    },
+    "w9/clean/K1/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5183503,
+      "counts": {
+        "tp": 4221399,
+        "fp": 962104,
+        "fn": 1804804,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 80935,
+        "sk_pred": 157304,
+        "sk_pred_hit": 115644,
+        "pred_px": 5183503
+      },
+      "iou": 0.6040660491875929,
+      "precision": 0.8143911559422267,
+      "recall": 0.7005072680093917,
+      "cldice": 0.6318695166126477,
+      "fp_rate": 0.004845062338988964,
+      "fp_count_per_tile": 4393.16894977169
+    },
+    "w9/clean/K1/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5294498,
+      "counts": {
+        "tp": 4221399,
+        "fp": 1073099,
+        "fn": 1804804,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 80935,
+        "sk_pred": 163486,
+        "sk_pred_hit": 115644,
+        "pred_px": 5294498
+      },
+      "iou": 0.5946216966118641,
+      "precision": 0.7973180837918912,
+      "recall": 0.7005072680093917,
+      "cldice": 0.6213751273474927,
+      "fp_rate": 0.004760679495953461,
+      "fp_count_per_tile": 4899.995433789954
+    },
+    "w9/clean/K1/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 15294840,
+      "counts": {
+        "tp": 12845928,
+        "fp": 2448912,
+        "fn": 5395663,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 250174,
+        "sk_pred": 473752,
+        "sk_pred_hit": 385154,
+        "pred_px": 15294840
+      },
+      "iou": 0.620861078147786,
+      "precision": 0.8398863930580509,
+      "recall": 0.7042109430038203,
+      "cldice": 0.6659061174808846,
+      "fp_rate": 0.00648207358763061,
+      "fp_count_per_tile": 6618.681081081081
+    },
+    "w9/stress/K2/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 102224,
+      "counts": {
+        "tp": 93119,
+        "fp": 9105,
+        "fn": 163359,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 1171,
+        "sk_pred": 3141,
+        "sk_pred_hit": 2782,
+        "pred_px": 102224
+      },
+      "iou": 0.35062108644002066,
+      "precision": 0.9109308968539678,
+      "recall": 0.3630681773875342,
+      "cldice": 0.40006078790333005,
+      "fp_rate": 0.0019514083252801574,
+      "fp_count_per_tile": 24.60810810810811
+    },
+    "w9/stress/K2/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 411248,
+      "counts": {
+        "tp": 355051,
+        "fp": 56197,
+        "fn": 249999,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 5550,
+        "sk_pred": 15912,
+        "sk_pred_hit": 13637,
+        "pred_px": 411248
+      },
+      "iou": 0.5369415664645738,
+      "precision": 0.8633500953196125,
+      "recall": 0.5868126601107346,
+      "cldice": 0.6156446352750063,
+      "fp_rate": 0.004974107591265142,
+      "fp_count_per_tile": 151.88378378378377
+    },
+    "w9/stress/K2/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 13935485,
+      "counts": {
+        "tp": 11436446,
+        "fp": 2499039,
+        "fn": 4788009,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 245185,
+        "sk_pred": 632002,
+        "sk_pred_hit": 515962,
+        "pred_px": 13935485
+      },
+      "iou": 0.6108072563806733,
+      "precision": 0.820670827028984,
+      "recall": 0.7048893784105537,
+      "cldice": 0.6957703214763815,
+      "fp_rate": 0.006823499138470908,
+      "fp_count_per_tile": 6754.15945945946
+    },
+    "w9/stress/K2/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 14346733,
+      "counts": {
+        "tp": 11791497,
+        "fp": 2555236,
+        "fn": 5038008,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 250735,
+        "sk_pred": 647914,
+        "sk_pred_hit": 529599,
+        "pred_px": 14346733
+      },
+      "iou": 0.6082875701047541,
+      "precision": 0.8218942249779096,
+      "recall": 0.7006443148506151,
+      "cldice": 0.6938221980377375,
+      "fp_rate": 0.006768155698656087,
+      "fp_count_per_tile": 6906.0432432432435
+    },
+    "w9/stress/K2/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 98944,
+      "counts": {
+        "tp": 93119,
+        "fp": 5825,
+        "fn": 163359,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 1171,
+        "sk_pred": 3019,
+        "sk_pred_hit": 2782,
+        "pred_px": 98944
+      },
+      "iou": 0.35500547077235106,
+      "precision": 0.9411283150064683,
+      "recall": 0.3630681773875342,
+      "cldice": 0.40360117802629,
+      "fp_rate": 0.008008292879424667,
+      "fp_count_per_tile": 104.01785714285714
+    },
+    "w9/stress/K2/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 362924,
+      "counts": {
+        "tp": 333572,
+        "fp": 29352,
+        "fn": 234820,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 4883,
+        "sk_pred": 13773,
+        "sk_pred_hit": 12850,
+        "pred_px": 362924
+      },
+      "iou": 0.5580516073770712,
+      "precision": 0.9191235630600346,
+      "recall": 0.5868696251882504,
+      "cldice": 0.6298312753857603,
+      "fp_rate": 0.016782305165567456,
+      "fp_count_per_tile": 524.1428571428571
+    },
+    "w9/stress/K2/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4757058,
+      "counts": {
+        "tp": 4127497,
+        "fp": 629561,
+        "fn": 1299303,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 70860,
+        "sk_pred": 206113,
+        "sk_pred_hit": 181421,
+        "pred_px": 4757058
+      },
+      "iou": 0.6815143615118056,
+      "precision": 0.8676574891456021,
+      "recall": 0.7605765828849415,
+      "cldice": 0.7630501890542162,
+      "fp_rate": 0.01126872492224483,
+      "fp_count_per_tile": 11242.160714285714
+    },
+    "w9/stress/K2/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 5119982,
+      "counts": {
+        "tp": 4461069,
+        "fp": 658913,
+        "fn": 1534123,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 75743,
+        "sk_pred": 219886,
+        "sk_pred_hit": 194271,
+        "pred_px": 5119982
+      },
+      "iou": 0.6704235956601226,
+      "precision": 0.8713056022462579,
+      "recall": 0.7441077783663976,
+      "cldice": 0.7528157727565901,
+      "fp_rate": 0.011436091732273201,
+      "fp_count_per_tile": 11766.30357142857
+    },
+    "w9/stress/K2/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 1912,
+      "counts": {
+        "tp": 0,
+        "fp": 1912,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 122,
+        "sk_pred_hit": 0,
+        "pred_px": 1912
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.000534264160095944,
+      "fp_count_per_tile": 6.804270462633452
+    },
+    "w9/stress/K2/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 17822,
+      "counts": {
+        "tp": 0,
+        "fp": 17822,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 1177,
+        "sk_pred_hit": 0,
+        "pred_px": 17822
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.002066129355557073,
+      "fp_count_per_tile": 63.42348754448398
+    },
+    "w9/stress/K2/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7409404,
+      "counts": {
+        "tp": 5798453,
+        "fp": 1610951,
+        "fn": 2708061,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 127625,
+        "sk_pred": 346286,
+        "sk_pred_hit": 264085,
+        "pred_px": 7409404
+      },
+      "iou": 0.573113225496703,
+      "precision": 0.7825802183279519,
+      "recall": 0.6816485577993524,
+      "cldice": 0.6501818468137008,
+      "fp_rate": 0.005798422671639683,
+      "fp_count_per_tile": 5732.921708185054
+    },
+    "w9/stress/K2/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7427226,
+      "counts": {
+        "tp": 5798453,
+        "fp": 1628773,
+        "fn": 2708061,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 127625,
+        "sk_pred": 347463,
+        "sk_pred_hit": 264085,
+        "pred_px": 7427226
+      },
+      "iou": 0.5721054569051671,
+      "precision": 0.7807023779806889,
+      "recall": 0.6816485577993524,
+      "cldice": 0.6492411631108663,
+      "fp_rate": 0.00568603373333831,
+      "fp_count_per_tile": 5796.345195729537
+    },
+    "w9/stress/K2/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1345559,
+      "counts": {
+        "tp": 1168903,
+        "fp": 176656,
+        "fn": 517435,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 25164,
+        "sk_pred": 56813,
+        "sk_pred_hit": 50794,
+        "pred_px": 1345559
+      },
+      "iou": 0.6274325091760897,
+      "precision": 0.8687118141976681,
+      "recall": 0.693160564489444,
+      "cldice": 0.7039088854870934,
+      "fp_rate": 0.00558052429369436,
+      "fp_count_per_tile": 474.8817204301075
+    },
+    "w9/stress/K2/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 1987469,
+      "counts": {
+        "tp": 1714083,
+        "fp": 273386,
+        "fn": 725168,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 37676,
+        "sk_pred": 84541,
+        "sk_pred_hit": 74303,
+        "pred_px": 1987469
+      },
+      "iou": 0.6318880852838031,
+      "precision": 0.8624451500878756,
+      "recall": 0.7027087413308429,
+      "cldice": 0.7150416810356119,
+      "fp_rate": 0.00584919101909358,
+      "fp_count_per_tile": 734.9086021505376
+    },
+    "w9/stress/K2/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 12954339,
+      "counts": {
+        "tp": 11049784,
+        "fp": 1904555,
+        "fn": 5008015,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 254056,
+        "sk_pred": 559757,
+        "sk_pred_hit": 480612,
+        "pred_px": 12954339
+      },
+      "iou": 0.6151634691087816,
+      "precision": 0.8529793762537787,
+      "recall": 0.6881256889565002,
+      "cldice": 0.6928030476768631,
+      "fp_rate": 0.005715423441468543,
+      "fp_count_per_tile": 5119.771505376344
+    },
+    "w9/stress/K2/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 14941808,
+      "counts": {
+        "tp": 12763867,
+        "fp": 2177941,
+        "fn": 5733183,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 291732,
+        "sk_pred": 644298,
+        "sk_pred_hit": 554915,
+        "pred_px": 14941808
+      },
+      "iou": 0.6173578019937227,
+      "precision": 0.8542384562832022,
+      "recall": 0.6900487915640602,
+      "cldice": 0.6956279005339603,
+      "fp_rate": 0.005731877845026411,
+      "fp_count_per_tile": 5854.680107526881
+    },
+    "w9/stress/K2/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1267016,
+      "counts": {
+        "tp": 1168903,
+        "fp": 98113,
+        "fn": 517435,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 25164,
+        "sk_pred": 52926,
+        "sk_pred_hit": 50794,
+        "pred_px": 1267016
+      },
+      "iou": 0.6550490879267629,
+      "precision": 0.9225637245307083,
+      "recall": 0.693160564489444,
+      "cldice": 0.7233921796266884,
+      "fp_rate": 0.0078059890337601285,
+      "fp_count_per_tile": 695.8368794326241
+    },
+    "w9/stress/K2/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1857816,
+      "counts": {
+        "tp": 1705085,
+        "fp": 152731,
+        "fn": 720791,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 37588,
+        "sk_pred": 77559,
+        "sk_pred_hit": 73938,
+        "pred_px": 1857816
+      },
+      "iou": 0.6612426787021054,
+      "precision": 0.9177900287218971,
+      "recall": 0.702873930901662,
+      "cldice": 0.7393040968277093,
+      "fp_rate": 0.00827955515666596,
+      "fp_count_per_tile": 1083.1985815602836
+    },
+    "w9/stress/K2/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 7287451,
+      "counts": {
+        "tp": 6448623,
+        "fp": 838828,
+        "fn": 2970598,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 166235,
+        "sk_pred": 319302,
+        "sk_pred_hit": 289644,
+        "pred_px": 7287451
+      },
+      "iou": 0.6286402999244788,
+      "precision": 0.8848941831650051,
+      "recall": 0.6846238133705537,
+      "cldice": 0.722989433345138,
+      "fp_rate": 0.006776115426643123,
+      "fp_count_per_tile": 5949.13475177305
+    },
+    "w9/stress/K2/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 9145267,
+      "counts": {
+        "tp": 8153708,
+        "fp": 991559,
+        "fn": 3691389,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 203823,
+        "sk_pred": 396861,
+        "sk_pred_hit": 363582,
+        "pred_px": 9145267
+      },
+      "iou": 0.6351894138161839,
+      "precision": 0.8915768123555059,
+      "recall": 0.688361437647999,
+      "cldice": 0.7262105033098738,
+      "fp_rate": 0.006971094787088577,
+      "fp_count_per_tile": 7032.333333333333
+    },
+    "w9/stress/K2/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 77403,
+      "counts": {
+        "tp": 0,
+        "fp": 77403,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 3791,
+        "sk_pred_hit": 0,
+        "pred_px": 77403
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004277920292832744,
+      "fp_count_per_tile": 353.43835616438355
+    },
+    "w9/stress/K2/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 118652,
+      "counts": {
+        "tp": 0,
+        "fp": 118652,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 6473,
+        "sk_pred_hit": 0,
+        "pred_px": 118652
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004421593903140292,
+      "fp_count_per_tile": 541.7899543378995
+    },
+    "w9/stress/K2/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5161605,
+      "counts": {
+        "tp": 4171669,
+        "fp": 989936,
+        "fn": 1854534,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 80866,
+        "sk_pred": 217435,
+        "sk_pred_hit": 170690,
+        "pred_px": 5161605
+      },
+      "iou": 0.5945818633296747,
+      "precision": 0.8082115930994332,
+      "recall": 0.692254973820165,
+      "cldice": 0.6492734735492316,
+      "fp_rate": 0.004985221588944002,
+      "fp_count_per_tile": 4520.255707762557
+    },
+    "w9/stress/K2/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5280257,
+      "counts": {
+        "tp": 4171669,
+        "fp": 1108588,
+        "fn": 1854534,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 80866,
+        "sk_pred": 223908,
+        "sk_pred_hit": 170690,
+        "pred_px": 5280257
+      },
+      "iou": 0.5846939314690507,
+      "precision": 0.7900503706543072,
+      "recall": 0.692254973820165,
+      "cldice": 0.6413774420157242,
+      "fp_rate": 0.004918122336392127,
+      "fp_count_per_tile": 5062.045662100457
+    },
+    "w9/stress/K2/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 15620117,
+      "counts": {
+        "tp": 13080723,
+        "fp": 2539394,
+        "fn": 5160868,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 267024,
+        "sk_pred": 692800,
+        "sk_pred_hit": 585658,
+        "pred_px": 15620117
+      },
+      "iou": 0.6294563515637012,
+      "precision": 0.837427978292352,
+      "recall": 0.7170823531785139,
+      "cldice": 0.7031284956336226,
+      "fp_rate": 0.006721572182253851,
+      "fp_count_per_tile": 6863.227027027027
+    },
+    "w9/clean/K2/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 260381,
+      "counts": {
+        "tp": 217068,
+        "fp": 43313,
+        "fn": 39410,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 3130,
+        "sk_pred": 10861,
+        "sk_pred_hit": 9159,
+        "pred_px": 260381
+      },
+      "iou": 0.7240644315539826,
+      "precision": 0.8336552974295359,
+      "recall": 0.8463415965501915,
+      "cldice": 0.7593730930524323,
+      "fp_rate": 0.009282959779556227,
+      "fp_count_per_tile": 117.06216216216217
+    },
+    "w9/clean/K2/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 584235,
+      "counts": {
+        "tp": 487020,
+        "fp": 97215,
+        "fn": 118030,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 7759,
+        "sk_pred": 23881,
+        "sk_pred_hit": 19946,
+        "pred_px": 584235
+      },
+      "iou": 0.6934988928680769,
+      "precision": 0.8336029166345734,
+      "recall": 0.8049252127923312,
+      "cldice": 0.744492961967033,
+      "fp_rate": 0.008604691878300279,
+      "fp_count_per_tile": 262.7432432432432
+    },
+    "w9/clean/K2/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 14158701,
+      "counts": {
+        "tp": 11532878,
+        "fp": 2625823,
+        "fn": 4691577,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 249407,
+        "sk_pred": 641501,
+        "sk_pred_hit": 520059,
+        "pred_px": 14158701
+      },
+      "iou": 0.6118147435279204,
+      "precision": 0.8145435093233483,
+      "recall": 0.710832998704733,
+      "cldice": 0.7004757220140052,
+      "fp_rate": 0.007169676414924735,
+      "fp_count_per_tile": 7096.818918918919
+    },
+    "w9/clean/K2/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 14742936,
+      "counts": {
+        "tp": 12019898,
+        "fp": 2723038,
+        "fn": 4809607,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 257166,
+        "sk_pred": 665382,
+        "sk_pred_hit": 540005,
+        "pred_px": 14742936
+      },
+      "iou": 0.6147485777169752,
+      "precision": 0.8152987980141811,
+      "recall": 0.7142157775882297,
+      "cldice": 0.7017878476370529,
+      "fp_rate": 0.007212619561307477,
+      "fp_count_per_tile": 7359.562162162162
+    },
+    "w9/clean/K2/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 238491,
+      "counts": {
+        "tp": 217068,
+        "fp": 21423,
+        "fn": 39410,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 3130,
+        "sk_pred": 9599,
+        "sk_pred_hit": 9159,
+        "pred_px": 238491
+      },
+      "iou": 0.7810983047919943,
+      "precision": 0.9101727109199089,
+      "recall": 0.8463415965501915,
+      "cldice": 0.8012937683598743,
+      "fp_rate": 0.029452645211315822,
+      "fp_count_per_tile": 382.55357142857144
+    },
+    "w9/clean/K2/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 510965,
+      "counts": {
+        "tp": 464803,
+        "fp": 46162,
+        "fn": 103589,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 7036,
+        "sk_pred": 20052,
+        "sk_pred_hit": 19084,
+        "pred_px": 510965
+      },
+      "iou": 0.7563257256481937,
+      "precision": 0.9096572172262288,
+      "recall": 0.8177507776323383,
+      "cldice": 0.7966085099546532,
+      "fp_rate": 0.02639359399880502,
+      "fp_count_per_tile": 824.3214285714286
+    },
+    "w9/clean/K2/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4795802,
+      "counts": {
+        "tp": 4144628,
+        "fp": 651174,
+        "fn": 1282172,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 71173,
+        "sk_pred": 205177,
+        "sk_pred_hit": 180074,
+        "pred_px": 4795802
+      },
+      "iou": 0.681909465226406,
+      "precision": 0.8642199990741903,
+      "recall": 0.763733323505565,
+      "cldice": 0.7639916645972499,
+      "fp_rate": 0.011655583307285323,
+      "fp_count_per_tile": 11628.107142857143
+    },
+    "w9/clean/K2/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 5306767,
+      "counts": {
+        "tp": 4609431,
+        "fp": 697336,
+        "fn": 1385761,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 78209,
+        "sk_pred": 225229,
+        "sk_pred_hit": 199158,
+        "pred_px": 5306767
+      },
+      "iou": 0.688742878625237,
+      "precision": 0.868594946791521,
+      "recall": 0.7688546088265397,
+      "cldice": 0.7669690655604425,
+      "fp_rate": 0.01210296118640316,
+      "fp_count_per_tile": 12452.42857142857
+    },
+    "w9/clean/K2/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 19170,
+      "counts": {
+        "tp": 0,
+        "fp": 19170,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 1149,
+        "sk_pred_hit": 0,
+        "pred_px": 19170
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.005356612944058183,
+      "fp_count_per_tile": 68.22064056939502
+    },
+    "w9/clean/K2/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 38926,
+      "counts": {
+        "tp": 0,
+        "fp": 38926,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 2489,
+        "sk_pred_hit": 0,
+        "pred_px": 38926
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004512745555740917,
+      "fp_count_per_tile": 138.52669039145908
+    },
+    "w9/clean/K2/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7566611,
+      "counts": {
+        "tp": 5863923,
+        "fp": 1702688,
+        "fn": 2642591,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 130755,
+        "sk_pred": 354901,
+        "sk_pred_hit": 268611,
+        "pred_px": 7566611
+      },
+      "iou": 0.5743762343031317,
+      "precision": 0.7749734987037129,
+      "recall": 0.6893450125398018,
+      "cldice": 0.6570744684893876,
+      "fp_rate": 0.006128618872907264,
+      "fp_count_per_tile": 6059.387900355872
+    },
+    "w9/clean/K2/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7605537,
+      "counts": {
+        "tp": 5863923,
+        "fp": 1741614,
+        "fn": 2642591,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 130755,
+        "sk_pred": 357390,
+        "sk_pred_hit": 268611,
+        "pred_px": 7605537
+      },
+      "iou": 0.572194551043859,
+      "precision": 0.7710070965403232,
+      "recall": 0.6893450125398018,
+      "cldice": 0.6550802158150174,
+      "fp_rate": 0.006079960776888043,
+      "fp_count_per_tile": 6197.914590747331
+    },
+    "w9/clean/K2/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1377401,
+      "counts": {
+        "tp": 1188317,
+        "fp": 189084,
+        "fn": 498021,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 25938,
+        "sk_pred": 61240,
+        "sk_pred_hit": 54535,
+        "pred_px": 1377401
+      },
+      "iou": 0.6336264584717466,
+      "precision": 0.8627240723652735,
+      "recall": 0.7046730845180503,
+      "cldice": 0.7157379579530304,
+      "fp_rate": 0.0059731220878368385,
+      "fp_count_per_tile": 508.2903225806452
+    },
+    "w9/clean/K2/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 2025205,
+      "counts": {
+        "tp": 1738859,
+        "fp": 286346,
+        "fn": 700392,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 38691,
+        "sk_pred": 90495,
+        "sk_pred_hit": 79137,
+        "pred_px": 2025205
+      },
+      "iou": 0.6379736255946862,
+      "precision": 0.8586088815700139,
+      "recall": 0.7128659576238772,
+      "cldice": 0.7248352133963112,
+      "fp_rate": 0.006126474843457128,
+      "fp_count_per_tile": 769.747311827957
+    },
+    "w9/clean/K2/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 13122429,
+      "counts": {
+        "tp": 11156834,
+        "fp": 1965595,
+        "fn": 4900965,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 257935,
+        "sk_pred": 575393,
+        "sk_pred_hit": 494068,
+        "pred_px": 13122429
+      },
+      "iou": 0.6190195919813993,
+      "precision": 0.8502110394348485,
+      "recall": 0.6947922314882631,
+      "cldice": 0.699092461854842,
+      "fp_rate": 0.005898599798605637,
+      "fp_count_per_tile": 5283.85752688172
+    },
+    "w9/clean/K2/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 15147634,
+      "counts": {
+        "tp": 12895693,
+        "fp": 2251941,
+        "fn": 5601357,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 296626,
+        "sk_pred": 665888,
+        "sk_pred_hit": 573205,
+        "pred_px": 15147634
+      },
+      "iou": 0.6215094025535989,
+      "precision": 0.8513338122640143,
+      "recall": 0.697175657740018,
+      "cldice": 0.7023857260762207,
+      "fp_rate": 0.005926630118174284,
+      "fp_count_per_tile": 6053.604838709677
+    },
+    "w9/clean/K2/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1293104,
+      "counts": {
+        "tp": 1188317,
+        "fp": 104787,
+        "fn": 498021,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 25938,
+        "sk_pred": 56999,
+        "sk_pred_hit": 54535,
+        "pred_px": 1293104
+      },
+      "iou": 0.6634472747574848,
+      "precision": 0.918964754575038,
+      "recall": 0.7046730845180503,
+      "cldice": 0.7362273443605984,
+      "fp_rate": 0.008336980551819051,
+      "fp_count_per_tile": 743.1702127659574
+    },
+    "w9/clean/K2/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1888261,
+      "counts": {
+        "tp": 1730530,
+        "fp": 157731,
+        "fn": 695346,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 38639,
+        "sk_pred": 82923,
+        "sk_pred_hit": 78767,
+        "pred_px": 1888261
+      },
+      "iou": 0.6698116238266888,
+      "precision": 0.9164675857839568,
+      "recall": 0.7133629253927242,
+      "cldice": 0.7507549679613297,
+      "fp_rate": 0.00855060540699713,
+      "fp_count_per_tile": 1118.659574468085
+    },
+    "w9/clean/K2/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 7373050,
+      "counts": {
+        "tp": 6503461,
+        "fp": 869589,
+        "fn": 2915760,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 168485,
+        "sk_pred": 328909,
+        "sk_pred_hit": 297844,
+        "pred_px": 7373050
+      },
+      "iou": 0.6320906888162965,
+      "precision": 0.8820584425712561,
+      "recall": 0.6904457385594839,
+      "cldice": 0.7283382551881333,
+      "fp_rate": 0.007024605089171042,
+      "fp_count_per_tile": 6167.297872340426
+    },
+    "w9/clean/K2/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 9261311,
+      "counts": {
+        "tp": 8233991,
+        "fp": 1027320,
+        "fn": 3611106,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 207124,
+        "sk_pred": 411832,
+        "sk_pred_hit": 376611,
+        "pred_px": 9261311
+      },
+      "iou": 0.6396616113353071,
+      "precision": 0.8890740198660859,
+      "recall": 0.6951391786829606,
+      "cldice": 0.7327304421372814,
+      "fp_rate": 0.007222510306166186,
+      "fp_count_per_tile": 7285.95744680851
+    },
+    "w9/clean/K2/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 83593,
+      "counts": {
+        "tp": 0,
+        "fp": 83593,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 4170,
+        "sk_pred_hit": 0,
+        "pred_px": 83593
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004620030115612671,
+      "fp_count_per_tile": 381.70319634703196
+    },
+    "w9/clean/K2/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 127685,
+      "counts": {
+        "tp": 0,
+        "fp": 127685,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 7127,
+        "sk_pred_hit": 0,
+        "pred_px": 127685
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.004758210713030275,
+      "fp_count_per_tile": 583.0365296803653
+    },
+    "w9/clean/K2/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5245531,
+      "counts": {
+        "tp": 4221492,
+        "fp": 1024039,
+        "fn": 1804711,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 82528,
+        "sk_pred": 224082,
+        "sk_pred_hit": 176294,
+        "pred_px": 5245531
+      },
+      "iou": 0.5987726378754091,
+      "precision": 0.8047787726352204,
+      "recall": 0.7005227006126412,
+      "cldice": 0.6576359182087796,
+      "fp_rate": 0.0051569609860845815,
+      "fp_count_per_tile": 4675.977168949772
+    },
+    "w9/clean/K2/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5373216,
+      "counts": {
+        "tp": 4221492,
+        "fp": 1151724,
+        "fn": 1804711,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 82528,
+        "sk_pred": 231209,
+        "sk_pred_hit": 176294,
+        "pred_px": 5373216
+      },
+      "iou": 0.5881213336385283,
+      "precision": 0.7856546247163709,
+      "recall": 0.7005227006126412,
+      "cldice": 0.6490086119318069,
+      "fp_rate": 0.005109490207145384,
+      "fp_count_per_tile": 5259.013698630137
+    },
+    "w9/clean/K2/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 15582715,
+      "counts": {
+        "tp": 13046948,
+        "fp": 2535767,
+        "fn": 5194643,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 262349,
+        "sk_pred": 679981,
+        "sk_pred_hit": 572327,
+        "pred_px": 15582715
+      },
+      "iou": 0.6279406650258421,
+      "precision": 0.837270526990964,
+      "recall": 0.7152308151191418,
+      "cldice": 0.6946389798827561,
+      "fp_rate": 0.006711971804248298,
+      "fp_count_per_tile": 6853.4243243243245
+    },
+    "w9/stress/K4/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 162956,
+      "counts": {
+        "tp": 142618,
+        "fp": 20338,
+        "fn": 113860,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 1914,
+        "sk_pred": 7702,
+        "sk_pred_hit": 6493,
+        "pred_px": 162956
+      },
+      "iou": 0.5152086584590486,
+      "precision": 0.8751933037138859,
+      "recall": 0.5560632880792894,
+      "cldice": 0.562743570534839,
+      "fp_rate": 0.004358895389296852,
+      "fp_count_per_tile": 54.96756756756757
+    },
+    "w9/stress/K4/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 481673,
+      "counts": {
+        "tp": 409516,
+        "fp": 72157,
+        "fn": 195534,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 6616,
+        "sk_pred": 25857,
+        "sk_pred_hit": 22214,
+        "pred_px": 481673
+      },
+      "iou": 0.604713182232316,
+      "precision": 0.8501950493384516,
+      "recall": 0.6768300140484258,
+      "cldice": 0.6871982942304684,
+      "fp_rate": 0.006386758749807265,
+      "fp_count_per_tile": 195.01891891891893
+    },
+    "w9/stress/K4/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 14078489,
+      "counts": {
+        "tp": 11492302,
+        "fp": 2586187,
+        "fn": 4732153,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 250859,
+        "sk_pred": 863455,
+        "sk_pred_hit": 739421,
+        "pred_px": 14078489
+      },
+      "iou": 0.6109468246750962,
+      "precision": 0.8163022324341767,
+      "recall": 0.7083320826493094,
+      "cldice": 0.7194128413485122,
+      "fp_rate": 0.007061452328845073,
+      "fp_count_per_tile": 6989.6945945945945
+    },
+    "w9/stress/K4/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 14560162,
+      "counts": {
+        "tp": 11901818,
+        "fp": 2658344,
+        "fn": 4927687,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 257475,
+        "sk_pred": 889312,
+        "sk_pred_hit": 761635,
+        "pred_px": 14560162
+      },
+      "iou": 0.6107302042416277,
+      "precision": 0.8174234599862282,
+      "recall": 0.7071995284472122,
+      "cldice": 0.7185506630474645,
+      "fp_rate": 0.007041261978380163,
+      "fp_count_per_tile": 7184.713513513513
+    },
+    "w9/stress/K4/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 155818,
+      "counts": {
+        "tp": 142618,
+        "fp": 13200,
+        "fn": 113860,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 1914,
+        "sk_pred": 7123,
+        "sk_pred_hit": 6493,
+        "pred_px": 155818
+      },
+      "iou": 0.5288455120551175,
+      "precision": 0.9152857821304342,
+      "recall": 0.5560632880792894,
+      "cldice": 0.5772266215150881,
+      "fp_rate": 0.018147547812601823,
+      "fp_count_per_tile": 235.71428571428572
+    },
+    "w9/stress/K4/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 424950,
+      "counts": {
+        "tp": 386038,
+        "fp": 38912,
+        "fn": 182354,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 5762,
+        "sk_pred": 22302,
+        "sk_pred_hit": 20926,
+        "pred_px": 424950
+      },
+      "iou": 0.6356585828514221,
+      "precision": 0.9084315801859042,
+      "recall": 0.6791756393474926,
+      "cldice": 0.7021313554240585,
+      "fp_rate": 0.02224833260433909,
+      "fp_count_per_tile": 694.8571428571429
+    },
+    "w9/stress/K4/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4758646,
+      "counts": {
+        "tp": 4118821,
+        "fp": 639825,
+        "fn": 1307979,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 70838,
+        "sk_pred": 304396,
+        "sk_pred_hit": 275971,
+        "pred_px": 4758646
+      },
+      "iou": 0.6789312014505594,
+      "precision": 0.86554473688524,
+      "recall": 0.7589778506670598,
+      "cldice": 0.7726729128756609,
+      "fp_rate": 0.011452443724079633,
+      "fp_count_per_tile": 11425.44642857143
+    },
+    "w9/stress/K4/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 5183596,
+      "counts": {
+        "tp": 4504859,
+        "fp": 678737,
+        "fn": 1490333,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 76600,
+        "sk_pred": 326698,
+        "sk_pred_hit": 296897,
+        "pred_px": 5183596
+      },
+      "iou": 0.6749935457809035,
+      "precision": 0.8690605903700829,
+      "recall": 0.7514119647877833,
+      "cldice": 0.7668254277023373,
+      "fp_rate": 0.011780157007204162,
+      "fp_count_per_tile": 12120.30357142857
+    },
+    "w9/stress/K4/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 5519,
+      "counts": {
+        "tp": 0,
+        "fp": 5519,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 414,
+        "sk_pred_hit": 0,
+        "pred_px": 5519
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0015421568512392861,
+      "fp_count_per_tile": 19.640569395017792
+    },
+    "w9/stress/K4/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 24182,
+      "counts": {
+        "tp": 0,
+        "fp": 24182,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 1884,
+        "sk_pred_hit": 0,
+        "pred_px": 24182
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0028034530398429545,
+      "fp_count_per_tile": 86.05693950177935
+    },
+    "w9/stress/K4/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7514227,
+      "counts": {
+        "tp": 5852572,
+        "fp": 1661655,
+        "fn": 2653942,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 132170,
+        "sk_pred": 448560,
+        "sk_pred_hit": 363948,
+        "pred_px": 7514227
+      },
+      "iou": 0.5755777662625395,
+      "precision": 0.7788654774469815,
+      "recall": 0.688010623388147,
+      "cldice": 0.6810615595597761,
+      "fp_rate": 0.005980925567843738,
+      "fp_count_per_tile": 5913.362989323843
+    },
+    "w9/stress/K4/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7538409,
+      "counts": {
+        "tp": 5852572,
+        "fp": 1685837,
+        "fn": 2653942,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 132170,
+        "sk_pred": 450444,
+        "sk_pred_hit": 363948,
+        "pred_px": 7538409
+      },
+      "iou": 0.5742121714607356,
+      "precision": 0.7763670026394164,
+      "recall": 0.688010623388147,
+      "cldice": 0.6798631109625528,
+      "fp_rate": 0.005885243708552301,
+      "fp_count_per_tile": 5999.419928825623
+    },
+    "w9/stress/K4/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1390589,
+      "counts": {
+        "tp": 1188462,
+        "fp": 202127,
+        "fn": 497876,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 26045,
+        "sk_pred": 84200,
+        "sk_pred_hit": 76526,
+        "pred_px": 1390589
+      },
+      "iou": 0.629326993086978,
+      "precision": 0.8546464843314595,
+      "recall": 0.7047590696527031,
+      "cldice": 0.7233839762545468,
+      "fp_rate": 0.0063851475970901645,
+      "fp_count_per_tile": 543.3521505376344
+    },
+    "w9/stress/K4/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 2043338,
+      "counts": {
+        "tp": 1738413,
+        "fp": 304925,
+        "fn": 700838,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 38809,
+        "sk_pred": 123102,
+        "sk_pred_hit": 110641,
+        "pred_px": 2043338
+      },
+      "iou": 0.6334918022750727,
+      "precision": 0.8507711401637909,
+      "recall": 0.7126831146118214,
+      "cldice": 0.7343660507686864,
+      "fp_rate": 0.006523979177782,
+      "fp_count_per_tile": 819.6908602150538
+    },
+    "w9/stress/K4/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 13108218,
+      "counts": {
+        "tp": 11133487,
+        "fp": 1974731,
+        "fn": 4924312,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 259332,
+        "sk_pred": 792836,
+        "sk_pred_hit": 703802,
+        "pred_px": 13108218
+      },
+      "iou": 0.6174112562130771,
+      "precision": 0.8493516815176556,
+      "recall": 0.693338296238482,
+      "cldice": 0.7108290967875729,
+      "fp_rate": 0.0059260162337105605,
+      "fp_count_per_tile": 5308.416666666667
+    },
+    "w9/stress/K4/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 15151556,
+      "counts": {
+        "tp": 12871900,
+        "fp": 2279656,
+        "fn": 5625150,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 298141,
+        "sk_pred": 915938,
+        "sk_pred_hit": 814443,
+        "pred_px": 15151556
+      },
+      "iou": 0.6195351659690425,
+      "precision": 0.8495431096317765,
+      "recall": 0.6958893445170987,
+      "cldice": 0.7138272075566271,
+      "fp_rate": 0.005999570108043114,
+      "fp_count_per_tile": 6128.10752688172
+    },
+    "w9/stress/K4/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1293716,
+      "counts": {
+        "tp": 1188462,
+        "fp": 105254,
+        "fn": 497876,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 26045,
+        "sk_pred": 79525,
+        "sk_pred_hit": 76526,
+        "pred_px": 1293716
+      },
+      "iou": 0.6633552728523012,
+      "precision": 0.9186421131067406,
+      "recall": 0.7047590696527031,
+      "cldice": 0.7397289453352658,
+      "fp_rate": 0.008374135637065308,
+      "fp_count_per_tile": 746.4822695035461
+    },
+    "w9/stress/K4/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1891698,
+      "counts": {
+        "tp": 1729758,
+        "fp": 161940,
+        "fn": 696118,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 38728,
+        "sk_pred": 115336,
+        "sk_pred_hit": 110388,
+        "pred_px": 1891698
+      },
+      "iou": 0.6684238755769344,
+      "precision": 0.9143943695029545,
+      "recall": 0.7130446898357542,
+      "cldice": 0.7540503379348268,
+      "fp_rate": 0.008778775507725907,
+      "fp_count_per_tile": 1148.5106382978724
+    },
+    "w9/stress/K4/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 7392794,
+      "counts": {
+        "tp": 6522732,
+        "fp": 870062,
+        "fn": 2896489,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 169878,
+        "sk_pred": 435707,
+        "sk_pred_hit": 400672,
+        "pred_px": 7392794
+      },
+      "iou": 0.6339345511246993,
+      "precision": 0.8823094489038921,
+      "recall": 0.6924916614654226,
+      "cldice": 0.7364702653418947,
+      "fp_rate": 0.007028426018606876,
+      "fp_count_per_tile": 6170.652482269504
+    },
+    "w9/stress/K4/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 9284492,
+      "counts": {
+        "tp": 8252490,
+        "fp": 1032002,
+        "fn": 3592607,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 208606,
+        "sk_pred": 551043,
+        "sk_pred_hit": 511060,
+        "pred_px": 9284492
+      },
+      "iou": 0.6408656173257656,
+      "precision": 0.8888466918814729,
+      "recall": 0.6967009219088708,
+      "cldice": 0.7400257518229777,
+      "fp_rate": 0.007255426820254756,
+      "fp_count_per_tile": 7319.163120567376
+    },
+    "w9/stress/K4/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 92546,
+      "counts": {
+        "tp": 0,
+        "fp": 92546,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 4222,
+        "sk_pred_hit": 0,
+        "pred_px": 92546
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0051148458253620546,
+      "fp_count_per_tile": 422.58447488584477
+    },
+    "w9/stress/K4/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 137523,
+      "counts": {
+        "tp": 0,
+        "fp": 137523,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 6973,
+        "sk_pred_hit": 0,
+        "pred_px": 137523
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.005124826031938462,
+      "fp_count_per_tile": 627.9589041095891
+    },
+    "w9/stress/K4/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5205005,
+      "counts": {
+        "tp": 4179195,
+        "fp": 1025810,
+        "fn": 1847008,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 82307,
+        "sk_pred": 329011,
+        "sk_pred_hit": 277755,
+        "pred_px": 5205005
+      },
+      "iou": 0.5926244038404354,
+      "precision": 0.8029185370619241,
+      "recall": 0.6935038530895823,
+      "cldice": 0.675808977424393,
+      "fp_rate": 0.005165879570148622,
+      "fp_count_per_tile": 4684.063926940639
+    },
+    "w9/stress/K4/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5342528,
+      "counts": {
+        "tp": 4179195,
+        "fp": 1163333,
+        "fn": 1847008,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 82307,
+        "sk_pred": 335984,
+        "sk_pred_hit": 277755,
+        "pred_px": 5342528
+      },
+      "iou": 0.5812885560347706,
+      "precision": 0.7822504627023013,
+      "recall": 0.6935038530895823,
+      "cldice": 0.6701242833691,
+      "fp_rate": 0.005160992191835075,
+      "fp_count_per_tile": 5312.022831050228
+    },
+    "w9/stress/K4/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 15742854,
+      "counts": {
+        "tp": 13138556,
+        "fp": 2604298,
+        "fn": 5103035,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 272702,
+        "sk_pred": 990440,
+        "sk_pred_hit": 868825,
+        "pred_px": 15742854
+      },
+      "iou": 0.6302708414114648,
+      "precision": 0.8345726892976331,
+      "recall": 0.7202527454979119,
+      "cldice": 0.7228385733995827,
+      "fp_rate": 0.0068933678630017006,
+      "fp_count_per_tile": 7038.643243243243
+    },
+    "w9/clean/K4/occlusion/box/all": {
+      "n_tiles": 370,
+      "n_valid_px": 4665861,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 258961,
+      "counts": {
+        "tp": 216216,
+        "fp": 42745,
+        "fn": 40262,
+        "valid": 4665861,
+        "sk_true": 4532,
+        "sk_true_hit": 3078,
+        "sk_pred": 18010,
+        "sk_pred_hit": 16031,
+        "pred_px": 258961
+      },
+      "iou": 0.7225915120161217,
+      "precision": 0.8349365348450153,
+      "recall": 0.8430196742020758,
+      "cldice": 0.7704655931777514,
+      "fp_rate": 0.009161224477111513,
+      "fp_count_per_tile": 115.52702702702703
+    },
+    "w9/clean/K4/occlusion/affected/all": {
+      "n_tiles": 370,
+      "n_valid_px": 11297906,
+      "n_gt_road_px": 605050,
+      "n_pred_px": 584950,
+      "counts": {
+        "tp": 488136,
+        "fp": 96814,
+        "fn": 116914,
+        "valid": 11297906,
+        "sk_true": 11554,
+        "sk_true_hit": 7890,
+        "sk_pred": 39233,
+        "sk_pred_hit": 34747,
+        "pred_px": 584950
+      },
+      "iou": 0.6954851652171931,
+      "precision": 0.8344918369091375,
+      "recall": 0.8067696884554996,
+      "cldice": 0.77116164862679,
+      "fp_rate": 0.008569198575382022,
+      "fp_count_per_tile": 261.65945945945947
+    },
+    "w9/clean/K4/occlusion/outside/all": {
+      "n_tiles": 370,
+      "n_valid_px": 366240099,
+      "n_gt_road_px": 16224455,
+      "n_pred_px": 14325312,
+      "counts": {
+        "tp": 11599935,
+        "fp": 2725377,
+        "fn": 4624520,
+        "valid": 366240099,
+        "sk_true": 404460,
+        "sk_true_hit": 255848,
+        "sk_pred": 887687,
+        "sk_pred_hit": 758088,
+        "pred_px": 14325312
+      },
+      "iou": 0.6121391999675776,
+      "precision": 0.8097509499269545,
+      "recall": 0.7149660805247388,
+      "cldice": 0.726792885940311,
+      "fp_rate": 0.007441503558571286,
+      "fp_count_per_tile": 7365.883783783784
+    },
+    "w9/clean/K4/occlusion/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377538005,
+      "n_gt_road_px": 16829505,
+      "n_pred_px": 14910262,
+      "counts": {
+        "tp": 12088071,
+        "fp": 2822191,
+        "fn": 4741434,
+        "valid": 377538005,
+        "sk_true": 416014,
+        "sk_true_hit": 263738,
+        "sk_pred": 926920,
+        "sk_pred_hit": 792835,
+        "pred_px": 14910262
+      },
+      "iou": 0.6151159167127357,
+      "precision": 0.8107215688094549,
+      "recall": 0.7182665800331026,
+      "cldice": 0.7282003295895648,
+      "fp_rate": 0.007475250074492501,
+      "fp_count_per_tile": 7627.5432432432435
+    },
+    "w9/clean/K4/occlusion/box/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 727371,
+      "n_gt_road_px": 256478,
+      "n_pred_px": 237177,
+      "counts": {
+        "tp": 216216,
+        "fp": 20961,
+        "fn": 40262,
+        "valid": 727371,
+        "sk_true": 4532,
+        "sk_true_hit": 3078,
+        "sk_pred": 16707,
+        "sk_pred_hit": 16031,
+        "pred_px": 237177
+      },
+      "iou": 0.7793280685123577,
+      "precision": 0.91162296512731,
+      "recall": 0.8430196742020758,
+      "cldice": 0.7953700034973546,
+      "fp_rate": 0.028817481037874758,
+      "fp_count_per_tile": 374.30357142857144
+    },
+    "w9/clean/K4/occlusion/affected/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 1748985,
+      "n_gt_road_px": 568392,
+      "n_pred_px": 509392,
+      "counts": {
+        "tp": 463505,
+        "fp": 45887,
+        "fn": 104887,
+        "valid": 1748985,
+        "sk_true": 10272,
+        "sk_true_hit": 6971,
+        "sk_pred": 35086,
+        "sk_pred_hit": 33569,
+        "pred_px": 509392
+      },
+      "iou": 0.7545512706766795,
+      "precision": 0.9099180984389232,
+      "recall": 0.8154671423946853,
+      "cldice": 0.7940529524342193,
+      "fp_rate": 0.026236359945911485,
+      "fp_count_per_tile": 819.4107142857143
+    },
+    "w9/clean/K4/occlusion/outside/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 55867989,
+      "n_gt_road_px": 5426800,
+      "n_pred_px": 4811446,
+      "counts": {
+        "tp": 4135035,
+        "fp": 676411,
+        "fn": 1291765,
+        "valid": 55867989,
+        "sk_true": 105224,
+        "sk_true_hit": 71370,
+        "sk_pred": 312587,
+        "sk_pred_hit": 283042,
+        "pred_px": 4811446
+      },
+      "iou": 0.6775179491582382,
+      "precision": 0.8594162752735872,
+      "recall": 0.7619656150954522,
+      "cldice": 0.7755759455903684,
+      "fp_rate": 0.012107308892038336,
+      "fp_count_per_tile": 12078.767857142857
+    },
+    "w9/clean/K4/occlusion/tile/road_bearing": {
+      "n_tiles": 56,
+      "n_valid_px": 57616974,
+      "n_gt_road_px": 5995192,
+      "n_pred_px": 5320838,
+      "counts": {
+        "tp": 4598540,
+        "fp": 722298,
+        "fn": 1396652,
+        "valid": 57616974,
+        "sk_true": 115496,
+        "sk_true_hit": 78341,
+        "sk_pred": 347673,
+        "sk_pred_hit": 316611,
+        "pred_px": 5320838
+      },
+      "iou": 0.6845622397651504,
+      "precision": 0.8642510822543367,
+      "recall": 0.7670379864398005,
+      "cldice": 0.7774899542930568,
+      "fp_rate": 0.012536201571432752,
+      "fp_count_per_tile": 12898.17857142857
+    },
+    "w9/clean/K4/occlusion/box/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 3578754,
+      "n_gt_road_px": 0,
+      "n_pred_px": 19020,
+      "counts": {
+        "tp": 0,
+        "fp": 19020,
+        "fn": 0,
+        "valid": 3578754,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 1226,
+        "sk_pred_hit": 0,
+        "pred_px": 19020
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.005314698914761953,
+      "fp_count_per_tile": 67.68683274021352
+    },
+    "w9/clean/K4/occlusion/affected/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 8625791,
+      "n_gt_road_px": 0,
+      "n_pred_px": 38936,
+      "counts": {
+        "tp": 0,
+        "fp": 38936,
+        "fn": 0,
+        "valid": 8625791,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 2556,
+        "sk_pred_hit": 0,
+        "pred_px": 38936
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.0045139048697099195,
+      "fp_count_per_tile": 138.56227758007117
+    },
+    "w9/clean/K4/occlusion/outside/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 277825728,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7672391,
+      "counts": {
+        "tp": 5931612,
+        "fp": 1740779,
+        "fn": 2574902,
+        "valid": 277825728,
+        "sk_true": 225232,
+        "sk_true_hit": 136018,
+        "sk_pred": 463443,
+        "sk_pred_hit": 374392,
+        "pred_px": 7672391
+      },
+      "iou": 0.5788467256669639,
+      "precision": 0.7731112765238373,
+      "recall": 0.6973023261937852,
+      "cldice": 0.6911438821417762,
+      "fp_rate": 0.006265722805916665,
+      "fp_count_per_tile": 6194.943060498221
+    },
+    "w9/clean/K4/occlusion/tile/road_free": {
+      "n_tiles": 281,
+      "n_valid_px": 286451519,
+      "n_gt_road_px": 8506514,
+      "n_pred_px": 7711327,
+      "counts": {
+        "tp": 5931612,
+        "fp": 1779715,
+        "fn": 2574902,
+        "valid": 286451519,
+        "sk_true": 225232,
+        "sk_true_hit": 136018,
+        "sk_pred": 465999,
+        "sk_pred_hit": 374392,
+        "pred_px": 7711327
+      },
+      "iou": 0.576655643190522,
+      "precision": 0.7692076863035376,
+      "recall": 0.6973023261937852,
+      "cldice": 0.6895171433236478,
+      "fp_rate": 0.006212971068238602,
+      "fp_count_per_tile": 6333.505338078292
+    },
+    "w9/clean/K4/shadow/box/all": {
+      "n_tiles": 372,
+      "n_valid_px": 31655807,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1422394,
+      "counts": {
+        "tp": 1204586,
+        "fp": 217808,
+        "fn": 481752,
+        "valid": 31655807,
+        "sk_true": 43352,
+        "sk_true_hit": 26600,
+        "sk_pred": 87063,
+        "sk_pred_hit": 78375,
+        "pred_px": 1422394
+      },
+      "iou": 0.6326122051565374,
+      "precision": 0.8468722449616632,
+      "recall": 0.7143206166260856,
+      "cldice": 0.7297602515602802,
+      "fp_rate": 0.006880506947745796,
+      "fp_count_per_tile": 585.505376344086
+    },
+    "w9/clean/K4/shadow/affected/all": {
+      "n_tiles": 372,
+      "n_valid_px": 46739113,
+      "n_gt_road_px": 2439251,
+      "n_pred_px": 2085418,
+      "counts": {
+        "tp": 1760967,
+        "fp": 324451,
+        "fn": 678284,
+        "valid": 46739113,
+        "sk_true": 62514,
+        "sk_true_hit": 39551,
+        "sk_pred": 127871,
+        "sk_pred_hit": 114015,
+        "pred_px": 2085418
+      },
+      "iou": 0.6371768736281987,
+      "precision": 0.8444192003713404,
+      "recall": 0.7219293955398604,
+      "cldice": 0.7401595740255924,
+      "fp_rate": 0.006941744915013684,
+      "fp_count_per_tile": 872.1801075268817
+    },
+    "w9/clean/K4/shadow/outside/all": {
+      "n_tiles": 372,
+      "n_valid_px": 333230778,
+      "n_gt_road_px": 16057799,
+      "n_pred_px": 13284453,
+      "counts": {
+        "tp": 11245468,
+        "fp": 2038985,
+        "fn": 4812331,
+        "valid": 333230778,
+        "sk_true": 437522,
+        "sk_true_hit": 264061,
+        "sk_pred": 816833,
+        "sk_pred_hit": 726141,
+        "pred_px": 13284453
+      },
+      "iou": 0.6214069859042358,
+      "precision": 0.8465134394317929,
+      "recall": 0.7003119169694427,
+      "cldice": 0.7189606757463504,
+      "fp_rate": 0.006118837558276205,
+      "fp_count_per_tile": 5481.14247311828
+    },
+    "w9/clean/K4/shadow/tile/all": {
+      "n_tiles": 372,
+      "n_valid_px": 379969891,
+      "n_gt_road_px": 18497050,
+      "n_pred_px": 15369871,
+      "counts": {
+        "tp": 13006435,
+        "fp": 2363436,
+        "fn": 5490615,
+        "valid": 379969891,
+        "sk_true": 500036,
+        "sk_true_hit": 303612,
+        "sk_pred": 944704,
+        "sk_pred_hit": 840156,
+        "pred_px": 15369871
+      },
+      "iou": 0.6234962598666206,
+      "precision": 0.8462292884566175,
+      "recall": 0.7031626664792494,
+      "cldice": 0.7216579410183808,
+      "fp_rate": 0.006220061262696207,
+      "fp_count_per_tile": 6353.322580645161
+    },
+    "w9/clean/K4/shadow/box/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 12568939,
+      "n_gt_road_px": 1686338,
+      "n_pred_px": 1319838,
+      "counts": {
+        "tp": 1204586,
+        "fp": 115252,
+        "fn": 481752,
+        "valid": 12568939,
+        "sk_true": 43352,
+        "sk_true_hit": 26600,
+        "sk_pred": 81842,
+        "sk_pred_hit": 78375,
+        "pred_px": 1319838
+      },
+      "iou": 0.6686238267308322,
+      "precision": 0.9126771618941113,
+      "recall": 0.7143206166260856,
+      "cldice": 0.7479402247671997,
+      "fp_rate": 0.009169588618418786,
+      "fp_count_per_tile": 817.3900709219859
+    },
+    "w9/clean/K4/shadow/affected/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 18446764,
+      "n_gt_road_px": 2425876,
+      "n_pred_px": 1923563,
+      "counts": {
+        "tp": 1752414,
+        "fp": 171149,
+        "fn": 673462,
+        "valid": 18446764,
+        "sk_true": 62256,
+        "sk_true_hit": 39470,
+        "sk_pred": 119208,
+        "sk_pred_hit": 113775,
+        "pred_px": 1923563
+      },
+      "iou": 0.6747774857769948,
+      "precision": 0.9110250093186446,
+      "recall": 0.7223839965439288,
+      "cldice": 0.7618898558621626,
+      "fp_rate": 0.009277995858785856,
+      "fp_count_per_tile": 1213.822695035461
+    },
+    "w9/clean/K4/shadow/outside/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 123791870,
+      "n_gt_road_px": 9419221,
+      "n_pred_px": 7478428,
+      "counts": {
+        "tp": 6579198,
+        "fp": 899230,
+        "fn": 2840023,
+        "valid": 123791870,
+        "sk_true": 276598,
+        "sk_true_hit": 172479,
+        "sk_pred": 447121,
+        "sk_pred_hit": 411265,
+        "pred_px": 7478428
+      },
+      "iou": 0.6376148900644099,
+      "precision": 0.8797568152023393,
+      "recall": 0.6984864247266308,
+      "cldice": 0.7432605158312331,
+      "fp_rate": 0.007264047307791699,
+      "fp_count_per_tile": 6377.517730496454
+    },
+    "w9/clean/K4/shadow/tile/road_bearing": {
+      "n_tiles": 141,
+      "n_valid_px": 142238634,
+      "n_gt_road_px": 11845097,
+      "n_pred_px": 9401991,
+      "counts": {
+        "tp": 8331612,
+        "fp": 1070379,
+        "fn": 3513485,
+        "valid": 142238634,
+        "sk_true": 338854,
+        "sk_true_hit": 211949,
+        "sk_pred": 566329,
+        "sk_pred_hit": 525040,
+        "pred_px": 9401991
+      },
+      "iou": 0.645087490387501,
+      "precision": 0.8861540071672054,
+      "recall": 0.7033806477059664,
+      "cldice": 0.7469955132368667,
+      "fp_rate": 0.00752523396702474,
+      "fp_count_per_tile": 7591.340425531915
+    },
+    "w9/clean/K4/shadow/box/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 18093605,
+      "n_gt_road_px": 0,
+      "n_pred_px": 97325,
+      "counts": {
+        "tp": 0,
+        "fp": 97325,
+        "fn": 0,
+        "valid": 18093605,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 4613,
+        "sk_pred_hit": 0,
+        "pred_px": 97325
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.005378972294354829,
+      "fp_count_per_tile": 444.4063926940639
+    },
+    "w9/clean/K4/shadow/affected/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 26834667,
+      "n_gt_road_px": 0,
+      "n_pred_px": 147221,
+      "counts": {
+        "tp": 0,
+        "fp": 147221,
+        "fn": 0,
+        "valid": 26834667,
+        "sk_true": 0,
+        "sk_true_hit": 0,
+        "sk_pred": 7766,
+        "sk_pred_hit": 0,
+        "pred_px": 147221
+      },
+      "iou": 0.0,
+      "precision": 0.0,
+      "recall": null,
+      "cldice": 0.0,
+      "fp_rate": 0.005486224218843484,
+      "fp_count_per_tile": 672.2420091324201
+    },
+    "w9/clean/K4/shadow/outside/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 198574122,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5292429,
+      "counts": {
+        "tp": 4232116,
+        "fp": 1060313,
+        "fn": 1794087,
+        "valid": 198574122,
+        "sk_true": 146085,
+        "sk_true_hit": 84280,
+        "sk_pred": 340310,
+        "sk_pred_hit": 288126,
+        "pred_px": 5292429
+      },
+      "iou": 0.5972068644168729,
+      "precision": 0.7996547520996503,
+      "recall": 0.7022856681064346,
+      "cldice": 0.686237100004476,
+      "fp_rate": 0.005339633328455558,
+      "fp_count_per_tile": 4841.611872146119
+    },
+    "w9/clean/K4/shadow/tile/road_free": {
+      "n_tiles": 219,
+      "n_valid_px": 225408789,
+      "n_gt_road_px": 6026203,
+      "n_pred_px": 5439650,
+      "counts": {
+        "tp": 4232116,
+        "fp": 1207534,
+        "fn": 1794087,
+        "valid": 225408789,
+        "sk_true": 146085,
+        "sk_true_hit": 84280,
+        "sk_pred": 348076,
+        "sk_pred_hit": 288126,
+        "pred_px": 5439650
+      },
+      "iou": 0.5850525115856438,
+      "precision": 0.7780125559548868,
+      "recall": 0.7022856681064346,
+      "cldice": 0.6799487699759172,
+      "fp_rate": 0.005357084811808292,
+      "fp_count_per_tile": 5513.853881278539
+    },
+    "w9/clean/K4/blur/tile/all": {
+      "n_tiles": 370,
+      "n_valid_px": 377797624,
+      "n_gt_road_px": 18241591,
+      "n_pred_px": 15669569,
+      "counts": {
+        "tp": 13108462,
+        "fp": 2561107,
+        "fn": 5133129,
+        "valid": 377797624,
+        "sk_true": 443657,
+        "sk_true_hit": 268138,
+        "sk_pred": 994631,
+        "sk_pred_hit": 874024,
+        "pred_px": 15669569
+      },
+      "iou": 0.6301327837379556,
+      "precision": 0.8365553640945709,
+      "recall": 0.7186029990476159,
+      "cldice": 0.716184865291832,
+      "fp_rate": 0.006779044751218446,
+      "fp_count_per_tile": 6921.910810810811
+    }
+  },
+  "gains": [
+    {
+      "id": "rural/2652",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.7144186046511628,
+        "1": 0.5064585575888052,
+        "2": 0.4681592039800995,
+        "4": 0.5577949021932425
+      },
+      "gain_K4_minus_K0": -0.15662370245792034,
+      "gain_K4_minus_K1": 0.051336344604437256
+    },
+    {
+      "id": "rural/2805",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.006134969325153374,
+        "1": 0.05021586003181095,
+        "2": 0.13133378777550556,
+        "4": 0.41922290388548056
+      },
+      "gain_K4_minus_K0": 0.41308793456032716,
+      "gain_K4_minus_K1": 0.3690070438536696
+    },
+    {
+      "id": "rural/2878",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2909",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2970",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0007194244604316547,
+        "2": 0.1502849002849003,
+        "4": 0.4204035874439462
+      },
+      "gain_K4_minus_K0": 0.4204035874439462,
+      "gain_K4_minus_K1": 0.4196841629835145
+    },
+    {
+      "id": "rural/3020",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.1122787610619469,
+        "1": 0.2269979852249832,
+        "2": 0.3284924816861586,
+        "4": 0.7129460201280878
+      },
+      "gain_K4_minus_K0": 0.6006672590661409,
+      "gain_K4_minus_K1": 0.4859480349031046
+    },
+    {
+      "id": "rural/3030",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0785024154589372,
+        "4": 0.7502958579881657
+      },
+      "gain_K4_minus_K0": 0.7502958579881657,
+      "gain_K4_minus_K1": 0.7502958579881657
+    },
+    {
+      "id": "rural/3069",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.021052631578947368,
+        "1": 0.06206896551724138,
+        "2": 0.09473684210526316,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": -0.021052631578947368,
+      "gain_K4_minus_K1": -0.06206896551724138
+    },
+    {
+      "id": "rural/3096",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3217",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.07142857142857142,
+        "4": 0.18019359642591215
+      },
+      "gain_K4_minus_K0": 0.18019359642591215,
+      "gain_K4_minus_K1": 0.18019359642591215
+    },
+    {
+      "id": "rural/3229",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.01936619718309859
+      },
+      "gain_K4_minus_K0": 0.01936619718309859,
+      "gain_K4_minus_K1": 0.01936619718309859
+    },
+    {
+      "id": "rural/3236",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3259",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3262",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.025897035881435257,
+        "4": 0.21031168074570347
+      },
+      "gain_K4_minus_K0": 0.21031168074570347,
+      "gain_K4_minus_K1": 0.21031168074570347
+    },
+    {
+      "id": "rural/3280",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3281",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.032879818594104306,
+        "1": 0.030133928571428572,
+        "2": 0.01596351197263398,
+        "4": 0.22583926754832145
+      },
+      "gain_K4_minus_K0": 0.19295944895421716,
+      "gain_K4_minus_K1": 0.19570533897689288
+    },
+    {
+      "id": "rural/3294",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3297",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.12058999402033088,
+        "1": 0.35479370141518835,
+        "2": 0.5241119269696368,
+        "4": 0.6898864809081527
+      },
+      "gain_K4_minus_K0": 0.5692964868878219,
+      "gain_K4_minus_K1": 0.3350927794929644
+    },
+    {
+      "id": "rural/3331",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.1616337929830686,
+        "1": 0.2925466922674114,
+        "2": 0.4407400942572875,
+        "4": 0.5587362541455752
+      },
+      "gain_K4_minus_K0": 0.3971024611625066,
+      "gain_K4_minus_K1": 0.2661895618781637
+    },
+    {
+      "id": "rural/3357",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3358",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3387",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3401",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.10361842105263158,
+        "2": 0.6068376068376068,
+        "4": 0.6548279689234184
+      },
+      "gain_K4_minus_K0": 0.6548279689234184,
+      "gain_K4_minus_K1": 0.5512095478707868
+    },
+    {
+      "id": "rural/3504",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.6394680086268871,
+        "1": 0.7782805429864253,
+        "2": 0.7755160550458715,
+        "4": 0.6117699709107183
+      },
+      "gain_K4_minus_K0": -0.027698037716168855,
+      "gain_K4_minus_K1": -0.16651057207570708
+    },
+    {
+      "id": "urban/3520",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3583",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.06061151079136691,
+        "1": 0.19831962191493085,
+        "2": 0.3228742307358932,
+        "4": 0.5986077050866229
+      },
+      "gain_K4_minus_K0": 0.5379961942952559,
+      "gain_K4_minus_K1": 0.400288083171692
+    },
+    {
+      "id": "urban/3588",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0032890872782802773,
+        "1": 0.0946787266533537,
+        "2": 0.1901185306888863,
+        "4": 0.4328673793022436
+      },
+      "gain_K4_minus_K0": 0.42957829202396336,
+      "gain_K4_minus_K1": 0.3381886526488899
+    },
+    {
+      "id": "urban/3591",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.031098010316875462,
+        "1": 0.09918938835666913,
+        "2": 0.20595167943429582,
+        "4": 0.47532773604359996
+      },
+      "gain_K4_minus_K0": 0.4442297257267245,
+      "gain_K4_minus_K1": 0.37613834768693083
+    },
+    {
+      "id": "urban/3616",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.01990049751243781,
+        "4": 0.2627118644067797
+      },
+      "gain_K4_minus_K0": 0.2627118644067797,
+      "gain_K4_minus_K1": 0.2627118644067797
+    },
+    {
+      "id": "urban/3633",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.031746031746031744,
+        "2": 0.17719298245614035,
+        "4": 0.5796847635726795
+      },
+      "gain_K4_minus_K0": 0.5796847635726795,
+      "gain_K4_minus_K1": 0.5479387318266478
+    },
+    {
+      "id": "urban/3645",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.009527170077628794,
+        "1": 0.05245824511879558,
+        "2": 0.12679369560103504,
+        "4": 0.23535638673253353
+      },
+      "gain_K4_minus_K0": 0.22582921665490474,
+      "gain_K4_minus_K1": 0.18289814161373796
+    },
+    {
+      "id": "urban/3679",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.10581662832730858,
+        "1": 0.2891566265060241,
+        "2": 0.5249142297010292,
+        "4": 0.9183608131903314
+      },
+      "gain_K4_minus_K0": 0.8125441848630228,
+      "gain_K4_minus_K1": 0.6292041866843072
+    },
+    {
+      "id": "urban/3681",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.05474452554744526,
+        "1": 0.12209001551991723,
+        "2": 0.2247433134744581,
+        "4": 0.47408687068114513
+      },
+      "gain_K4_minus_K0": 0.4193423451336999,
+      "gain_K4_minus_K1": 0.3519968551612279
+    },
+    {
+      "id": "urban/3683",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.01915966386554622,
+        "1": 0.10470588235294118,
+        "2": 0.23512605042016807,
+        "4": 0.5223529411764706
+      },
+      "gain_K4_minus_K0": 0.5031932773109243,
+      "gain_K4_minus_K1": 0.41764705882352937
+    },
+    {
+      "id": "urban/3718",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.43863636363636366,
+        "1": 0.7703438883214164,
+        "2": 0.9342956694873071,
+        "4": 0.9274663117617701
+      },
+      "gain_K4_minus_K0": 0.4888299481254064,
+      "gain_K4_minus_K1": 0.15712242344035365
+    },
+    {
+      "id": "urban/3726",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.08163265306122448,
+        "4": 0.2950108459869848
+      },
+      "gain_K4_minus_K0": 0.2950108459869848,
+      "gain_K4_minus_K1": 0.2950108459869848
+    },
+    {
+      "id": "urban/3736",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3737",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.07103912764592688,
+        "1": 0.17683805862566074,
+        "2": 0.32366142994549535,
+        "4": 0.7205087440381558
+      },
+      "gain_K4_minus_K0": 0.6494696163922289,
+      "gain_K4_minus_K1": 0.5436706854124951
+    },
+    {
+      "id": "urban/3754",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.027963592499177542,
+        "1": 0.07313334793080797,
+        "2": 0.16391304347826086,
+        "4": 0.3433852140077821
+      },
+      "gain_K4_minus_K0": 0.31542162150860453,
+      "gain_K4_minus_K1": 0.27025186607697416
+    },
+    {
+      "id": "urban/3762",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0030698388334612432,
+        "2": 0.031465848042977744,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": -0.0030698388334612432
+    },
+    {
+      "id": "urban/3770",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0889063044235458,
+        "1": 0.1904057113007139,
+        "2": 0.30966007630939996,
+        "4": 0.4849744522386767
+      },
+      "gain_K4_minus_K0": 0.3960681478151309,
+      "gain_K4_minus_K1": 0.2945687409379628
+    },
+    {
+      "id": "urban/3820",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.15866741953698477,
+        "1": 0.2868435911914173,
+        "2": 0.519621682665161,
+        "4": 0.8939864483342744
+      },
+      "gain_K4_minus_K0": 0.7353190287972897,
+      "gain_K4_minus_K1": 0.6071428571428572
+    },
+    {
+      "id": "urban/3862",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.045098653304102725,
+        "1": 0.10585656122768557,
+        "2": 0.19072972126526777,
+        "4": 0.3190573128719073
+      },
+      "gain_K4_minus_K0": 0.2739586595678046,
+      "gain_K4_minus_K1": 0.21320075164422175
+    },
+    {
+      "id": "urban/3910",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.00436334787782626,
+        "2": 0.032526775089250295,
+        "4": 0.22550575168583895
+      },
+      "gain_K4_minus_K0": 0.22550575168583895,
+      "gain_K4_minus_K1": 0.2211424038080127
+    },
+    {
+      "id": "urban/4027",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.01685891748003549,
+        "1": 0.07955988150655946,
+        "2": 0.1414766138384229,
+        "4": 0.27974882260596545
+      },
+      "gain_K4_minus_K0": 0.26288990512592997,
+      "gain_K4_minus_K1": 0.200188941099406
+    },
+    {
+      "id": "urban/4031",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/4067",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.48404255319148937,
+        "1": 0.640034737299175,
+        "2": 0.7913590968302214,
+        "4": 0.9990230134607034
+      },
+      "gain_K4_minus_K0": 0.5149804602692141,
+      "gain_K4_minus_K1": 0.3589882761615284
+    },
+    {
+      "id": "urban/4097",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.02030793735067693,
+        "1": 0.12821874170427397,
+        "2": 0.3039554021767985,
+        "4": 0.5346429519511547
+      },
+      "gain_K4_minus_K0": 0.5143350146004778,
+      "gain_K4_minus_K1": 0.4064242102468808
+    },
+    {
+      "id": "urban/4099",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.04332392827887503,
+        "1": 0.12692583303475458,
+        "2": 0.15683026763141836,
+        "4": 0.2748256393224842
+      },
+      "gain_K4_minus_K0": 0.23150171104360917,
+      "gain_K4_minus_K1": 0.14789980628772964
+    },
+    {
+      "id": "urban/4109",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.11551790527531768,
+        "1": 0.2456813819577735,
+        "2": 0.4029144587433762,
+        "4": 0.5095600519769816
+      },
+      "gain_K4_minus_K0": 0.39404214670166393,
+      "gain_K4_minus_K1": 0.2638786700192081
+    },
+    {
+      "id": "urban/4112",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.18562091503267975,
+        "1": 0.38088235294117645,
+        "2": 0.6112745098039216,
+        "4": 0.903921568627451
+      },
+      "gain_K4_minus_K0": 0.7183006535947712,
+      "gain_K4_minus_K1": 0.5230392156862745
+    },
+    {
+      "id": "urban/4120",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.480002269246043,
+        "1": 0.8740001134623021,
+        "2": 0.8660577523117944,
+        "4": 0.8924377375616951
+      },
+      "gain_K4_minus_K0": 0.4124354683156521,
+      "gain_K4_minus_K1": 0.01843762409939298
+    },
+    {
+      "id": "urban/4148",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.06353377647240686,
+        "1": 0.1427502618584468,
+        "2": 0.20921109981112887,
+        "4": 0.390521978021978
+      },
+      "gain_K4_minus_K0": 0.32698820154957114,
+      "gain_K4_minus_K1": 0.24777171616353122
+    },
+    {
+      "id": "urban/4164",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.27351485148514854,
+        "1": 0.45544554455445546,
+        "2": 0.7512315270935961,
+        "4": 0.8866886688668867
+      },
+      "gain_K4_minus_K0": 0.6131738173817382,
+      "gain_K4_minus_K1": 0.4312431243124312
+    },
+    {
+      "id": "urban/4169",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.38897100625355313,
+        "1": 0.6678696638482161,
+        "2": 0.9132522049793458,
+        "4": 0.9001875390706398
+      },
+      "gain_K4_minus_K0": 0.5112165328170866,
+      "gain_K4_minus_K1": 0.23231787522242364
+    },
+    {
+      "id": "urban/4190",
+      "family": "occlusion",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2522",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.758994641490176,
+        "1": 0.7650871038706225,
+        "2": 0.8167085276880756,
+        "4": 0.8130929791271347
+      },
+      "gain_K4_minus_K0": 0.054098337636958704,
+      "gain_K4_minus_K1": 0.04800587525651223
+    },
+    {
+      "id": "rural/2536",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.5049725651577504,
+        "4": 0.4517330924692334
+      },
+      "gain_K4_minus_K0": 0.4517330924692334,
+      "gain_K4_minus_K1": 0.4517330924692334
+    },
+    {
+      "id": "rural/2539",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2569",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2583",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2586",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.16789490547901315,
+        "1": 0.5622022233986236,
+        "2": 0.676566826076013,
+        "4": 0.7181081081081081
+      },
+      "gain_K4_minus_K0": 0.5502132026290949,
+      "gain_K4_minus_K1": 0.15590588470948452
+    },
+    {
+      "id": "rural/2588",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2599",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.15675057208237986,
+        "1": 0.7525603940270502,
+        "2": 0.769344870210136,
+        "4": 0.7609840310746655
+      },
+      "gain_K4_minus_K0": 0.6042334589922856,
+      "gain_K4_minus_K1": 0.008423637047615284
+    },
+    {
+      "id": "rural/2627",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4570356843196288,
+        "1": 0.6198112746296387,
+        "2": 0.6568594884449296,
+        "4": 0.7996299985769176
+      },
+      "gain_K4_minus_K0": 0.3425943142572888,
+      "gain_K4_minus_K1": 0.17981872394727894
+    },
+    {
+      "id": "rural/2635",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5596979707409155,
+        "1": 0.7549370237910122,
+        "2": 0.7905321782178217,
+        "4": 0.7785266457680251
+      },
+      "gain_K4_minus_K0": 0.21882867502710956,
+      "gain_K4_minus_K1": 0.023589621977012865
+    },
+    {
+      "id": "rural/2641",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.39264990328820115,
+        "1": 0.6793846153846154,
+        "2": 0.7287009063444109,
+        "4": 0.7432266009852216
+      },
+      "gain_K4_minus_K0": 0.3505766976970205,
+      "gain_K4_minus_K1": 0.06384198560060628
+    },
+    {
+      "id": "rural/2646",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2665",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4850863422291994,
+        "1": 0.6503700381251402,
+        "2": 0.7627270688495178,
+        "4": 0.7468042161919713
+      },
+      "gain_K4_minus_K0": 0.26171787396277196,
+      "gain_K4_minus_K1": 0.09643417806683119
+    },
+    {
+      "id": "rural/2690",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8363735453467124,
+        "1": 0.8245860319688607,
+        "2": 0.8197069643536724,
+        "4": 0.8164819062181448
+      },
+      "gain_K4_minus_K0": -0.019891639128567618,
+      "gain_K4_minus_K1": -0.008104125750715951
+    },
+    {
+      "id": "rural/2697",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9270383966131669,
+        "1": 0.949036735350071,
+        "2": 0.9419361753436403,
+        "4": 0.9336030652983575
+      },
+      "gain_K4_minus_K0": 0.006564668685190567,
+      "gain_K4_minus_K1": -0.015433670051713588
+    },
+    {
+      "id": "rural/2730",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.042511605179574884,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": -0.042511605179574884,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2735",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2740",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2753",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2770",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8270162439441436,
+        "1": 0.7721294891249367,
+        "2": 0.7485192497532083,
+        "4": 0.7300024021138602
+      },
+      "gain_K4_minus_K0": -0.09701384183028339,
+      "gain_K4_minus_K1": -0.04212708701107648
+    },
+    {
+      "id": "rural/2830",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2850",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.15720916304836052,
+        "1": 0.28683966635773867,
+        "2": 0.41632970451010887,
+        "4": 0.6247000705716302
+      },
+      "gain_K4_minus_K0": 0.4674909075232697,
+      "gain_K4_minus_K1": 0.3378604042138916
+    },
+    {
+      "id": "rural/2869",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2870",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5682903533906399,
+        "1": 0.8056947007645663,
+        "2": 0.8274111675126904,
+        "4": 0.8191374663072776
+      },
+      "gain_K4_minus_K0": 0.25084711291663764,
+      "gain_K4_minus_K1": 0.013442765542711288
+    },
+    {
+      "id": "rural/2879",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.4825636192271442
+      },
+      "gain_K4_minus_K0": 0.4825636192271442,
+      "gain_K4_minus_K1": 0.4825636192271442
+    },
+    {
+      "id": "rural/2891",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9218050468050468,
+        "1": 0.9303040912273682,
+        "2": 0.9260033861169207,
+        "4": 0.9250099522292994
+      },
+      "gain_K4_minus_K0": 0.0032049054242525576,
+      "gain_K4_minus_K1": -0.005294138998068854
+    },
+    {
+      "id": "rural/2897",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2919",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2922",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2926",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2928",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.10320781032078104,
+        "1": 0.5990066225165563,
+        "2": 0.6559843034663179,
+        "4": 0.7271548930654569
+      },
+      "gain_K4_minus_K0": 0.6239470827446758,
+      "gain_K4_minus_K1": 0.12814827054890054
+    },
+    {
+      "id": "rural/2959",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2966",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/2967",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8850223101338608,
+        "1": 0.8811872146118721,
+        "2": 0.8798056277545485,
+        "4": 0.8684878137174957
+      },
+      "gain_K4_minus_K0": -0.016534496416365063,
+      "gain_K4_minus_K1": -0.012699400894376378
+    },
+    {
+      "id": "rural/2968",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.12014274385408406,
+        "1": 0.6454601605929586,
+        "2": 0.685078079814922,
+        "4": 0.7009576768612913
+      },
+      "gain_K4_minus_K0": 0.5808149330072072,
+      "gain_K4_minus_K1": 0.05549751626833266
+    },
+    {
+      "id": "rural/2984",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9155158407798538,
+        "1": 0.7908163265306123,
+        "2": 0.8487518355359766,
+        "4": 0.8869365928189458
+      },
+      "gain_K4_minus_K0": -0.02857924796090805,
+      "gain_K4_minus_K1": 0.09612026628833348
+    },
+    {
+      "id": "rural/2988",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7679536409969978,
+        "1": 0.7945402499476367,
+        "2": 0.790504782517629,
+        "4": 0.788005306150946
+      },
+      "gain_K4_minus_K0": 0.020051665153948184,
+      "gain_K4_minus_K1": -0.006534943796690729
+    },
+    {
+      "id": "rural/2995",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3033",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3036",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7340223839520519,
+        "1": 0.6975913263106018,
+        "2": 0.7140386634550059,
+        "4": 0.7018107657128732
+      },
+      "gain_K4_minus_K0": -0.03221161823917873,
+      "gain_K4_minus_K1": 0.004219439402271319
+    },
+    {
+      "id": "rural/3040",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3057",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.3952195664257921,
+        "2": 0.8099399235390496,
+        "4": 0.8330241187384044
+      },
+      "gain_K4_minus_K0": 0.8330241187384044,
+      "gain_K4_minus_K1": 0.43780455231261234
+    },
+    {
+      "id": "rural/3058",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3073",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9061577608142494,
+        "1": 0.9784333672431332,
+        "2": 0.969821882951654,
+        "4": 0.9673791348600509
+      },
+      "gain_K4_minus_K0": 0.061221374045801524,
+      "gain_K4_minus_K1": -0.01105423238308234
+    },
+    {
+      "id": "rural/3116",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8185549061062057,
+        "1": 0.8279129003199454,
+        "2": 0.8286353606613419,
+        "4": 0.8193304838860637
+      },
+      "gain_K4_minus_K0": 0.0007755777798579278,
+      "gain_K4_minus_K1": -0.00858241643388169
+    },
+    {
+      "id": "rural/3122",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3132",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3137",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6584590223514447,
+        "1": 0.9072955180809812,
+        "2": 0.952749527495275,
+        "4": 0.944550149497146
+      },
+      "gain_K4_minus_K0": 0.2860911271457013,
+      "gain_K4_minus_K1": 0.03725463141616481
+    },
+    {
+      "id": "rural/3148",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3149",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7967944464294829,
+        "1": 0.7848279326802311,
+        "2": 0.7796204990288361,
+        "4": 0.7694745703956817
+      },
+      "gain_K4_minus_K0": -0.02731987603380126,
+      "gain_K4_minus_K1": -0.015353362284549421
+    },
+    {
+      "id": "rural/3161",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.45700280112044817,
+        "1": 0.6335247164262708,
+        "2": 0.7929327650213117,
+        "4": 0.7860969913449649
+      },
+      "gain_K4_minus_K0": 0.32909419022451675,
+      "gain_K4_minus_K1": 0.15257227491869407
+    },
+    {
+      "id": "rural/3168",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7711716430941156,
+        "1": 0.8657237646237123,
+        "2": 0.8409289331237996,
+        "4": 0.8478260869565217
+      },
+      "gain_K4_minus_K0": 0.07665444386240616,
+      "gain_K4_minus_K1": -0.017897677667190526
+    },
+    {
+      "id": "rural/3186",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8423280875812521,
+        "1": 0.8667094840505245,
+        "2": 0.8511239563262685,
+        "4": 0.8519803040034254
+      },
+      "gain_K4_minus_K0": 0.009652216422173288,
+      "gain_K4_minus_K1": -0.01472918004709911
+    },
+    {
+      "id": "rural/3192",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7317871954149832,
+        "1": 0.7783227248958691,
+        "2": 0.7967363865849261,
+        "4": 0.8006021055667725
+      },
+      "gain_K4_minus_K0": 0.06881491015178931,
+      "gain_K4_minus_K1": 0.022279380670903404
+    },
+    {
+      "id": "rural/3199",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5751121076233184,
+        "1": 0.4991692818903452,
+        "2": 0.3623798076923077,
+        "4": 0.5155803316180675
+      },
+      "gain_K4_minus_K0": -0.05953177600525095,
+      "gain_K4_minus_K1": 0.016411049727722282
+    },
+    {
+      "id": "rural/3274",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6336529242569511,
+        "1": 0.6055230431602048,
+        "2": 0.6041970802919708,
+        "4": 0.6017811704834606
+      },
+      "gain_K4_minus_K0": -0.0318717537734905,
+      "gain_K4_minus_K1": -0.0037418726767441957
+    },
+    {
+      "id": "rural/3276",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.00878459687123947,
+        "1": 0.05210589651022864,
+        "2": 0.190734055354994,
+        "4": 0.8988961953968999
+      },
+      "gain_K4_minus_K0": 0.8901115985256605,
+      "gain_K4_minus_K1": 0.8467902988866712
+    },
+    {
+      "id": "rural/3296",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3361",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6866990720282811,
+        "1": 0.835589519650655,
+        "2": 0.8216304347826087,
+        "4": 0.8058294981371904
+      },
+      "gain_K4_minus_K0": 0.11913042610890934,
+      "gain_K4_minus_K1": -0.029760021513464574
+    },
+    {
+      "id": "rural/3381",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3396",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8418275030156815,
+        "1": 0.9325729620932574,
+        "2": 0.8777672359266288,
+        "4": 0.9188191881918819
+      },
+      "gain_K4_minus_K0": 0.07699168517620036,
+      "gain_K4_minus_K1": -0.013753773901375443
+    },
+    {
+      "id": "rural/3400",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3405",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3409",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3423",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.2905894519131334,
+        "4": 0.8098214285714286
+      },
+      "gain_K4_minus_K0": 0.8098214285714286,
+      "gain_K4_minus_K1": 0.8098214285714286
+    },
+    {
+      "id": "rural/3477",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3479",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "rural/3493",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6682876510462717,
+        "1": 0.6884839650145773,
+        "2": 0.8105364247496227,
+        "4": 0.8430300663803202
+      },
+      "gain_K4_minus_K0": 0.17474241533404844,
+      "gain_K4_minus_K1": 0.15454610136574287
+    },
+    {
+      "id": "rural/3496",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3524",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7909700898441943,
+        "1": 0.80897583429229,
+        "2": 0.8026831785345717,
+        "4": 0.8057710207880856
+      },
+      "gain_K4_minus_K0": 0.014800930943891344,
+      "gain_K4_minus_K1": -0.003204813504204429
+    },
+    {
+      "id": "urban/3532",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9066599010528986,
+        "1": 0.9289627370923562,
+        "2": 0.9126050420168067,
+        "4": 0.9048276221226955
+      },
+      "gain_K4_minus_K0": -0.0018322789302031017,
+      "gain_K4_minus_K1": -0.024135114969660698
+    },
+    {
+      "id": "urban/3534",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6443828697695626,
+        "1": 0.611713391700117,
+        "2": 0.5660599288381803,
+        "4": 0.5700303844805422
+      },
+      "gain_K4_minus_K0": -0.07435248528902039,
+      "gain_K4_minus_K1": -0.04168300721957474
+    },
+    {
+      "id": "urban/3536",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.013102282333051564,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": -0.013102282333051564,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3553",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.14526484751203853,
+        "1": 0.7976470588235294,
+        "2": 0.8213333333333334,
+        "4": 0.8689355539464156
+      },
+      "gain_K4_minus_K0": 0.7236707064343771,
+      "gain_K4_minus_K1": 0.07128849512288626
+    },
+    {
+      "id": "urban/3571",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6175893207695328,
+        "1": 0.6703580864579234,
+        "2": 0.6712452659544401,
+        "4": 0.6723896089322785
+      },
+      "gain_K4_minus_K0": 0.054800288162745736,
+      "gain_K4_minus_K1": 0.0020315224743551186
+    },
+    {
+      "id": "urban/3574",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4724619289340102,
+        "1": 0.7037757645771265,
+        "2": 0.7030401737242128,
+        "4": 0.6926317074659667
+      },
+      "gain_K4_minus_K0": 0.22016977853195652,
+      "gain_K4_minus_K1": -0.011144057111159844
+    },
+    {
+      "id": "urban/3581",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8312750043485824,
+        "1": 0.8093077956989247,
+        "2": 0.7902455661664393,
+        "4": 0.7993821863737772
+      },
+      "gain_K4_minus_K0": -0.03189281797480514,
+      "gain_K4_minus_K1": -0.009925609325147522
+    },
+    {
+      "id": "urban/3622",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5992141453831041,
+        "1": 0.5388564525870747,
+        "2": 0.4889269176565331,
+        "4": 0.5690296631473102
+      },
+      "gain_K4_minus_K0": -0.030184482235793952,
+      "gain_K4_minus_K1": 0.030173210560235475
+    },
+    {
+      "id": "urban/3650",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.034225966601474346,
+        "1": 0.09796162174270141,
+        "2": 0.1597980248013663,
+        "4": 0.17586658898922225
+      },
+      "gain_K4_minus_K0": 0.1416406223877479,
+      "gain_K4_minus_K1": 0.07790496724652084
+    },
+    {
+      "id": "urban/3669",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.874817872753764,
+        "1": 0.8778994359484813,
+        "2": 0.8802561623972934,
+        "4": 0.8795369588809839
+      },
+      "gain_K4_minus_K0": 0.00471908612721994,
+      "gain_K4_minus_K1": 0.001637522932502633
+    },
+    {
+      "id": "urban/3676",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7915439010017679,
+        "1": 0.7460710128055879,
+        "2": 0.7505733944954128,
+        "4": 0.7428087986463621
+      },
+      "gain_K4_minus_K0": -0.04873510235540579,
+      "gain_K4_minus_K1": -0.0032622141592257847
+    },
+    {
+      "id": "urban/3703",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3705",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6830018939393939,
+        "1": 0.7852225791647545,
+        "2": 0.823051948051948,
+        "4": 0.8096541283335275
+      },
+      "gain_K4_minus_K0": 0.12665223439413353,
+      "gain_K4_minus_K1": 0.024431549168772992
+    },
+    {
+      "id": "urban/3720",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.2601688411358404,
+        "1": 0.3160847880299252,
+        "2": 0.35514860402281595,
+        "4": 0.3553162853297443
+      },
+      "gain_K4_minus_K0": 0.09514744419390392,
+      "gain_K4_minus_K1": 0.03923149729981912
+    },
+    {
+      "id": "urban/3732",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9432891370086066,
+        "1": 0.9606629029320707,
+        "2": 0.9674229471835867,
+        "4": 0.9650398221892943
+      },
+      "gain_K4_minus_K0": 0.02175068518068768,
+      "gain_K4_minus_K1": 0.00437691925722361
+    },
+    {
+      "id": "urban/3746",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.18548118548118547,
+        "1": 0.3988400994200497,
+        "2": 0.4921364626179531,
+        "4": 0.6096961041021979
+      },
+      "gain_K4_minus_K0": 0.4242149186210124,
+      "gain_K4_minus_K1": 0.21085600468214816
+    },
+    {
+      "id": "urban/3749",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.17037966739880767,
+        "4": 0.6526115342763874
+      },
+      "gain_K4_minus_K0": 0.6526115342763874,
+      "gain_K4_minus_K1": 0.6526115342763874
+    },
+    {
+      "id": "urban/3766",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3768",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3777",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7532680126212902,
+        "1": 0.8016147356716382,
+        "2": 0.7866241268460107,
+        "4": 0.772902047486302
+      },
+      "gain_K4_minus_K0": 0.019634034865011807,
+      "gain_K4_minus_K1": -0.028712688185336233
+    },
+    {
+      "id": "urban/3784",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6678720445062587,
+        "1": 0.5991289921194525,
+        "2": 0.548617641527177,
+        "4": 0.584114947116344
+      },
+      "gain_K4_minus_K0": -0.08375709738991466,
+      "gain_K4_minus_K1": -0.015014045003108434
+    },
+    {
+      "id": "urban/3805",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7088518431556703,
+        "1": 0.7241841752346894,
+        "2": 0.7548267038846244,
+        "4": 0.7574609189957366
+      },
+      "gain_K4_minus_K0": 0.04860907584006635,
+      "gain_K4_minus_K1": 0.03327674376104728
+    },
+    {
+      "id": "urban/3823",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.006321544507090381,
+        "1": 0.506375787371332,
+        "2": 0.7044167610419027,
+        "4": 0.7154213036565977
+      },
+      "gain_K4_minus_K0": 0.7090997591495074,
+      "gain_K4_minus_K1": 0.2090455162852657
+    },
+    {
+      "id": "urban/3827",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4992978936810431,
+        "1": 0.5448577680525164,
+        "2": 0.5688054882970137,
+        "4": 0.5603677221654749
+      },
+      "gain_K4_minus_K0": 0.06106982848443182,
+      "gain_K4_minus_K1": 0.015509954112958524
+    },
+    {
+      "id": "urban/3838",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.62486602357985,
+        "1": 0.8643162393162394,
+        "2": 0.9209401709401709,
+        "4": 0.8720430107526882
+      },
+      "gain_K4_minus_K0": 0.2471769871728382,
+      "gain_K4_minus_K1": 0.007726771436448843
+    },
+    {
+      "id": "urban/3839",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.17699115044247787,
+        "1": 0.3008849557522124,
+        "2": 0.46017699115044247,
+        "4": 0.46017699115044247
+      },
+      "gain_K4_minus_K0": 0.2831858407079646,
+      "gain_K4_minus_K1": 0.15929203539823006
+    },
+    {
+      "id": "urban/3840",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.06449870354364737,
+        "1": 0.14518582916757228,
+        "2": 0.1405129319713106,
+        "4": 0.14485981308411214
+      },
+      "gain_K4_minus_K0": 0.08036110954046477,
+      "gain_K4_minus_K1": -0.00032601608346014
+    },
+    {
+      "id": "urban/3841",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7117848569039462,
+        "1": 0.7999352628597631,
+        "2": 0.8173603431068432,
+        "4": 0.8193564049308122
+      },
+      "gain_K4_minus_K0": 0.10757154802686597,
+      "gain_K4_minus_K1": 0.019421142071049058
+    },
+    {
+      "id": "urban/3855",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4552327992000195,
+        "1": 0.6321922796795338,
+        "2": 0.7034766318760188,
+        "4": 0.7586332419249157
+      },
+      "gain_K4_minus_K0": 0.30340044272489614,
+      "gain_K4_minus_K1": 0.12644096224538182
+    },
+    {
+      "id": "urban/3856",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4158015243233071,
+        "1": 0.5592518255967887,
+        "2": 0.5915242332006556,
+        "4": 0.6123444976076555
+      },
+      "gain_K4_minus_K0": 0.19654297328434844,
+      "gain_K4_minus_K1": 0.05309267201086687
+    },
+    {
+      "id": "urban/3860",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3873",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5972498343273691,
+        "1": 0.7917338414187307,
+        "2": 0.7947695035460993,
+        "4": 0.8001221560543594
+      },
+      "gain_K4_minus_K0": 0.20287232172699032,
+      "gain_K4_minus_K1": 0.008388314635628724
+    },
+    {
+      "id": "urban/3886",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.665948275862069,
+        "1": 0.7389973210868733,
+        "2": 0.7273179314565483,
+        "4": 0.7052437761325713
+      },
+      "gain_K4_minus_K0": 0.039295500270502326,
+      "gain_K4_minus_K1": -0.03375354495430205
+    },
+    {
+      "id": "urban/3887",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.76300498063088,
+        "1": 0.7796344647519582,
+        "2": 0.8047337278106509,
+        "4": 0.795463536858763
+      },
+      "gain_K4_minus_K0": 0.03245855622788307,
+      "gain_K4_minus_K1": 0.015829072106804842
+    },
+    {
+      "id": "urban/3903",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.061553030303030304,
+        "2": 0.15904572564612326,
+        "4": 0.27089337175792505
+      },
+      "gain_K4_minus_K0": 0.27089337175792505,
+      "gain_K4_minus_K1": 0.20934034145489475
+    },
+    {
+      "id": "urban/3907",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8054022082018928,
+        "1": 0.7673501577287066,
+        "2": 0.8022064617809299,
+        "4": 0.8357649842271293
+      },
+      "gain_K4_minus_K0": 0.030362776025236515,
+      "gain_K4_minus_K1": 0.06841482649842268
+    },
+    {
+      "id": "urban/3909",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0634441087613293,
+        "1": 0.017747858017135864,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": -0.0634441087613293,
+      "gain_K4_minus_K1": -0.017747858017135864
+    },
+    {
+      "id": "urban/3915",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9295873645910857,
+        "1": 0.9467961967755271,
+        "2": 0.9405688990900893,
+        "4": 0.9464962901896126
+      },
+      "gain_K4_minus_K0": 0.01690892559852686,
+      "gain_K4_minus_K1": -0.00029990658591450003
+    },
+    {
+      "id": "urban/3921",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.21666666666666667,
+        "1": 0.28336205246027185,
+        "2": 0.297504064263173,
+        "4": 0.3046768872501455
+      },
+      "gain_K4_minus_K0": 0.08801022058347885,
+      "gain_K4_minus_K1": 0.02131483478987367
+    },
+    {
+      "id": "urban/3931",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.00421455938697318,
+        "1": 0.15412563342575772,
+        "2": 0.26864971380313407,
+        "4": 0.3187935034802784
+      },
+      "gain_K4_minus_K0": 0.3145789440933052,
+      "gain_K4_minus_K1": 0.1646678700545207
+    },
+    {
+      "id": "urban/3934",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3945",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7583361980061877,
+        "1": 0.7398512221041446,
+        "2": 0.7585384365174022,
+        "4": 0.7705613397234616
+      },
+      "gain_K4_minus_K0": 0.012225141717273957,
+      "gain_K4_minus_K1": 0.03071011761931708
+    },
+    {
+      "id": "urban/3946",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5805890664058254,
+        "1": 0.6184392632811668,
+        "2": 0.6394131093509117,
+        "4": 0.6516847941991896
+      },
+      "gain_K4_minus_K0": 0.07109572779336415,
+      "gain_K4_minus_K1": 0.033245530918022737
+    },
+    {
+      "id": "urban/3950",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7627895752895753,
+        "1": 0.776624003863801,
+        "2": 0.7580993520518359,
+        "4": 0.7810167910447762
+      },
+      "gain_K4_minus_K0": 0.01822721575520092,
+      "gain_K4_minus_K1": 0.004392787180975133
+    },
+    {
+      "id": "urban/3959",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8320867614061331,
+        "1": 0.8410177870922672,
+        "2": 0.8633212899772514,
+        "4": 0.8776441533340492
+      },
+      "gain_K4_minus_K0": 0.04555739192791608,
+      "gain_K4_minus_K1": 0.03662636624178206
+    },
+    {
+      "id": "urban/3966",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.07534246575342465,
+        "1": 0.24366638200967833,
+        "2": 0.3285979819437069,
+        "4": 0.3812613547884765
+      },
+      "gain_K4_minus_K0": 0.3059188890350518,
+      "gain_K4_minus_K1": 0.13759497277879817
+    },
+    {
+      "id": "urban/3968",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8664351120934638,
+        "1": 0.8478190630048466,
+        "2": 0.8419344368711458,
+        "4": 0.8480689435046281
+      },
+      "gain_K4_minus_K0": -0.018366168588835663,
+      "gain_K4_minus_K1": 0.0002498804997815851
+    },
+    {
+      "id": "urban/3973",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8103969754253308,
+        "1": 0.7707205198445563,
+        "2": 0.7654754307594129,
+        "4": 0.7469049138481174
+      },
+      "gain_K4_minus_K0": -0.06349206157721343,
+      "gain_K4_minus_K1": -0.023815605996438838
+    },
+    {
+      "id": "urban/3974",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.016639184530055463,
+        "1": 0.022214908672042125,
+        "2": 0.025894771565231733,
+        "4": 0.031157562610924866
+      },
+      "gain_K4_minus_K0": 0.014518378080869403,
+      "gain_K4_minus_K1": 0.00894265393888274
+    },
+    {
+      "id": "urban/3983",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.014670285337049806,
+        "4": 0.05853443849482873
+      },
+      "gain_K4_minus_K0": 0.05853443849482873,
+      "gain_K4_minus_K1": 0.05853443849482873
+    },
+    {
+      "id": "urban/3984",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.4271838042329846,
+        "1": 0.5240405041778785,
+        "2": 0.5852023446000492,
+        "4": 0.5830549756437021
+      },
+      "gain_K4_minus_K0": 0.15587117141071755,
+      "gain_K4_minus_K1": 0.059014471465823615
+    },
+    {
+      "id": "urban/3987",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/3998",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5122428473213814,
+        "1": 0.5421074904782057,
+        "2": 0.5225349132458739,
+        "4": 0.5523698688108337
+      },
+      "gain_K4_minus_K0": 0.04012702148945235,
+      "gain_K4_minus_K1": 0.010262378332627997
+    },
+    {
+      "id": "urban/4011",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/4020",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/4025",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8797761012411779,
+        "1": 0.891748178297118,
+        "2": 0.8471914636601571,
+        "4": 0.8828650573802929
+      },
+      "gain_K4_minus_K0": 0.0030889561391149734,
+      "gain_K4_minus_K1": -0.008883120916825193
+    },
+    {
+      "id": "urban/4026",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.1600661772308965,
+        "1": 0.025525854513584575,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": -0.1600661772308965,
+      "gain_K4_minus_K1": -0.025525854513584575
+    },
+    {
+      "id": "urban/4035",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7336889618383258,
+        "1": 0.7692307692307693,
+        "2": 0.7717875962707742,
+        "4": 0.7661812297734628
+      },
+      "gain_K4_minus_K0": 0.03249226793513704,
+      "gain_K4_minus_K1": -0.0030495394573064605
+    },
+    {
+      "id": "urban/4040",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.2477467199087279,
+        "1": 0.03722084367245657,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": -0.2477467199087279,
+      "gain_K4_minus_K1": -0.03722084367245657
+    },
+    {
+      "id": "urban/4064",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.3203952011291461,
+        "1": 0.5563139931740614,
+        "2": 0.31443298969072164,
+        "4": 0.09952369014790674
+      },
+      "gain_K4_minus_K0": -0.22087151098123936,
+      "gain_K4_minus_K1": -0.45679030302615464
+    },
+    {
+      "id": "urban/4065",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.38222763237979307,
+        "1": 0.6038461538461538,
+        "2": 0.8124191461836999,
+        "4": 0.95260663507109
+      },
+      "gain_K4_minus_K0": 0.5703790026912969,
+      "gain_K4_minus_K1": 0.3487604812249362
+    },
+    {
+      "id": "urban/4070",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7719425204176574,
+        "1": 0.7247422156753187,
+        "2": 0.6951934349355217,
+        "4": 0.6327860441251925
+      },
+      "gain_K4_minus_K0": -0.13915647629246497,
+      "gain_K4_minus_K1": -0.09195617155012625
+    },
+    {
+      "id": "urban/4073",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.7105178955066965,
+        "1": 0.7873267116375419,
+        "2": 0.8044409377817854,
+        "4": 0.824491650573668
+      },
+      "gain_K4_minus_K0": 0.1139737550669715,
+      "gain_K4_minus_K1": 0.03716493893612616
+    },
+    {
+      "id": "urban/4104",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6124852767962309,
+        "1": 0.535646038512421,
+        "2": 0.574592627748774,
+        "4": 0.6011273209549072
+      },
+      "gain_K4_minus_K0": -0.011357955841323708,
+      "gain_K4_minus_K1": 0.06548128244248619
+    },
+    {
+      "id": "urban/4117",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.6368593238822247,
+        "1": 0.8003848290089661,
+        "2": 0.8146780979598317,
+        "4": 0.8147447642689678
+      },
+      "gain_K4_minus_K0": 0.17788544038674314,
+      "gain_K4_minus_K1": 0.014359935260001677
+    },
+    {
+      "id": "urban/4131",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.859104425397936,
+        "1": 0.7469797515739323,
+        "2": 0.7083978661159869,
+        "4": 0.6425612702795996
+      },
+      "gain_K4_minus_K0": -0.21654315511833633,
+      "gain_K4_minus_K1": -0.10441848129433262
+    },
+    {
+      "id": "urban/4133",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "4": 0.0
+      },
+      "gain_K4_minus_K0": 0.0,
+      "gain_K4_minus_K1": 0.0
+    },
+    {
+      "id": "urban/4153",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.8043765327296737,
+        "1": 0.8409398794786752,
+        "2": 0.8448059486085402,
+        "4": 0.8452506825319173
+      },
+      "gain_K4_minus_K0": 0.040874149802243576,
+      "gain_K4_minus_K1": 0.004310803053242052
+    },
+    {
+      "id": "urban/4159",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.9539188497886433,
+        "1": 0.9027075886437405,
+        "2": 0.9702153323190372,
+        "4": 0.9659190732403645
+      },
+      "gain_K4_minus_K0": 0.012000223451721248,
+      "gain_K4_minus_K1": 0.06321148459662407
+    },
+    {
+      "id": "urban/4177",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.04938271604938271,
+        "1": 0.3534201954397394,
+        "2": 0.468455042225534,
+        "4": 0.5096993210475267
+      },
+      "gain_K4_minus_K0": 0.460316604998144,
+      "gain_K4_minus_K1": 0.15627912560778728
+    },
+    {
+      "id": "urban/4181",
+      "family": "shadow",
+      "box_iou": {
+        "0": 0.5275366943203573,
+        "1": 0.616048696262913,
+        "2": 0.6306291436274105,
+        "4": 0.6457793460881072
+      },
+      "gain_K4_minus_K0": 0.11824265176774984,
+      "gain_K4_minus_K1": 0.029730649825194133
+    }
+  ],
+  "contrasts": {
+    "w9/occlusion/box_iou_gain_K4_minus_K0": {
+      "point": 0.3978999688839542,
+      "mean": 0.3975585875049798,
+      "lo": 0.33796644877802656,
+      "hi": 0.45976639107923445,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 727371
+    },
+    "w9/occlusion/box_iou_gain_K4_minus_K1": {
+      "point": 0.27724656944823683,
+      "mean": 0.27718538344854665,
+      "lo": 0.21110124651833434,
+      "hi": 0.33966718622265946,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 727371
+    },
+    "w9/occlusion/locality_did_K4_minus_K0": {
+      "point": 0.3608035492576115,
+      "mean": 0.3597613796240543,
+      "lo": 0.29561112581292043,
+      "hi": 0.4303588416704672,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 727371
+    },
+    "w9/occlusion/clean_referenced_did_K4_minus_K0": {
+      "point": 0.3275862664110646,
+      "mean": 0.32645993917537,
+      "lo": 0.2458542901993864,
+      "hi": 0.404860087535474,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 727371
+    },
+    "w9/occlusion/locality_did_K4_minus_K1": {
+      "point": 0.2772028452591528,
+      "mean": 0.2768574585152553,
+      "lo": 0.20982927664927356,
+      "hi": 0.3413528678299889,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 727371
+    },
+    "w9/occlusion/clean_referenced_did_K4_minus_K1": {
+      "point": 0.26760500491352374,
+      "mean": 0.2675103107713344,
+      "lo": 0.20150207652207602,
+      "hi": 0.3312758149091397,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 727371
+    },
+    "w9/occlusion/road_free_fp_rate_change_K4_minus_K1": {
+      "point": 0.0013582939760598241,
+      "mean": 0.0014111521204595472,
+      "lo": 0.00017459500731585996,
+      "hi": 0.0030007780070229833,
+      "n_tiles": 281,
+      "n_undefined": 0,
+      "n_valid_px": 3578754
+    },
+    "w9/occlusion/road_free_fp_rate_change_K4_minus_K0": {
+      "point": 0.0014982868339092322,
+      "mean": 0.0015577650090136943,
+      "lo": 0.0001611366937095031,
+      "hi": 0.0034077473541007297,
+      "n_tiles": 281,
+      "n_undefined": 0,
+      "n_valid_px": 3578754
+    },
+    "w9/occlusion/outside_iou_gain_K4_minus_K0": {
+      "point": 0.03709641962634269,
+      "mean": 0.0377972078809255,
+      "lo": 0.014409675366999528,
+      "hi": 0.0606896799272878,
+      "n_tiles": 56,
+      "n_undefined": 0,
+      "n_valid_px": 55867989
+    },
+    "w9/shadow/box_iou_gain_K4_minus_K0": {
+      "point": 0.06776325429332952,
+      "mean": 0.06849342798118087,
+      "lo": 0.04324346643539621,
+      "hi": 0.09787369498077111,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 12568939
+    },
+    "w9/shadow/box_iou_gain_K4_minus_K1": {
+      "point": 0.021874622212928796,
+      "mean": 0.022303238291746255,
+      "lo": 0.00849883394504743,
+      "hi": 0.0378670370626725,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 12568939
+    },
+    "w9/shadow/locality_did_K4_minus_K0": {
+      "point": -0.00014989298344791901,
+      "mean": 0.00021666969079963994,
+      "lo": -0.02272942513164705,
+      "hi": 0.025732998719164794,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 12568939
+    },
+    "w9/shadow/clean_referenced_did_K4_minus_K0": {
+      "point": 0.015859773072757766,
+      "mean": 0.01615749482296395,
+      "lo": 0.004811513761162384,
+      "hi": 0.028986983479479974,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 12568939
+    },
+    "w9/shadow/locality_did_K4_minus_K1": {
+      "point": 0.003082491332833781,
+      "mean": 0.0034157018226027144,
+      "lo": -0.009662168891510878,
+      "hi": 0.016817755440624887,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 12568939
+    },
+    "w9/shadow/clean_referenced_did_K4_minus_K1": {
+      "point": 0.003787026487112155,
+      "mean": 0.004087748386473958,
+      "lo": -0.004523817652488082,
+      "hi": 0.013530009697249096,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 12568939
+    },
+    "w9/shadow/road_free_fp_rate_change_K4_minus_K1": {
+      "point": 0.0013808193557889648,
+      "mean": 0.001378972547937235,
+      "lo": 0.0002656389648381675,
+      "hi": 0.00277942309779853,
+      "n_tiles": 219,
+      "n_undefined": 0,
+      "n_valid_px": 18093605
+    },
+    "w9/shadow/road_free_fp_rate_change_K4_minus_K0": {
+      "point": 0.0018193720930682411,
+      "mean": 0.001813360914375608,
+      "lo": -0.00013887441919633022,
+      "hi": 0.004084378179010845,
+      "n_tiles": 219,
+      "n_undefined": 0,
+      "n_valid_px": 18093605
+    },
+    "w9/shadow/outside_iou_gain_K4_minus_K0": {
+      "point": 0.06791314727677744,
+      "mean": 0.06827675829038124,
+      "lo": 0.05241102455591071,
+      "hi": 0.08524144322298247,
+      "n_tiles": 141,
+      "n_undefined": 0,
+      "n_valid_px": 123791870
+    }
+  }
+}

@@ -1,0 +1,668 @@
+{
+  "official": false,
+  "note": "dev number from our own split; not a leaderboard score",
+  "checkpoint": "/projectnb/ec523kb/students/phitro/team_shared/runs/v2s_w9_tversky_lr5e4_hole2_v3l_s11/refiner_ema.safetensors",
+  "checkpoint_sha256": "4d8e08d644071ff47009451c84014cda5a591b257a89f461d3db159751794ba7",
+  "baseline": "/projectnb/ec523kb/students/phitro/team_shared/weights/dinov3_l16_1024/baseline_h0_v1.safetensors",
+  "baseline_sha256": "843e2828aa65c53d58fa8933d27b31c12c18b2a46ec4327c53b5a56068fbfeaf",
+  "encoder_code_sha256": "ffaaa68f3ad522267a5c861aef2fb919672dbae37d67521d6812306559d2f807",
+  "git_head": "e3638fd854e61532b0c6cfa98db3f11e40bc9b30",
+  "git_dirty": false,
+  "train_run": "/projectnb/ec523kb/students/phitro/team_shared/runs/v2s_w9_tversky_lr5e4_hole2_v3l_s11/run.json",
+  "manifest": "splits/manifests/dev.json",
+  "stress_seed": 1002,
+  "ablation": "no-mask-feedback",
+  "variant": "v2",
+  "rgb_features": true,
+  "ordinary": {
+    "0": {
+      "overall": {
+        "road_iou": 0.5785837510005892,
+        "cldice": 0.6087615483998384,
+        "boundary_iou": 0.08193584526743197,
+        "skeleton_precision": 0.7866037019964943,
+        "skeleton_recall": 0.4965069680453215,
+        "quality": 0.48830750907373255,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 34273189,
+          "union": 59236349,
+          "predicted_skeleton": 956727,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 752565,
+          "skeleton_recall_hits": 675104,
+          "boundary_intersection": 1195912,
+          "boundary_union": 14595712
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.6395118482565091,
+          "cldice": 0.6807180465076457,
+          "boundary_iou": 0.08392762748472918,
+          "skeleton_precision": 0.7490874018200062,
+          "skeleton_recall": 0.6237850606546934,
+          "quality": 0.540756863577494,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 25971726,
+            "union": 40611798,
+            "predicted_skeleton": 693624,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 519585,
+            "skeleton_recall_hits": 456310,
+            "boundary_intersection": 725424,
+            "boundary_union": 8643447
+          }
+        },
+        "rural": {
+          "road_iou": 0.44572687953658585,
+          "cldice": 0.49994525688746394,
+          "boundary_iou": 0.079043523767843,
+          "skeleton_precision": 0.8855087171183909,
+          "skeleton_recall": 0.34829326842717717,
+          "quality": 0.38865572158810074,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 8301463,
+            "union": 18624551,
+            "predicted_skeleton": 263103,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 232980,
+            "skeleton_recall_hits": 218794,
+            "boundary_intersection": 470488,
+            "boundary_union": 5952265
+          }
+        }
+      }
+    },
+    "1": {
+      "overall": {
+        "road_iou": 0.6136015332400597,
+        "cldice": 0.6679294817248523,
+        "boundary_iou": 0.10821118059613016,
+        "skeleton_precision": 0.7914216503967161,
+        "skeleton_recall": 0.5777744764129331,
+        "quality": 0.5288218472567116,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 37377330,
+          "union": 60914662,
+          "predicted_skeleton": 1378820,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 1091228,
+          "skeleton_recall_hits": 785604,
+          "boundary_intersection": 1677782,
+          "boundary_union": 15504701
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.6708811170490682,
+          "cldice": 0.7276859235077735,
+          "boundary_iou": 0.10869201544489328,
+          "skeleton_precision": 0.759587453737826,
+          "skeleton_recall": 0.6983560213145814,
+          "quality": 0.5754847386658448,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 28004675,
+            "union": 41743126,
+            "predicted_skeleton": 1014868,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 770881,
+            "skeleton_recall_hits": 510860,
+            "boundary_intersection": 1009671,
+            "boundary_union": 9289284
+          }
+        },
+        "rural": {
+          "road_iou": 0.48888388494276097,
+          "cldice": 0.5843561766987772,
+          "boundary_iou": 0.10749254635690574,
+          "skeleton_precision": 0.880190244867455,
+          "skeleton_recall": 0.43735882035502055,
+          "quality": 0.44124730475239476,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 9372655,
+            "union": 19171536,
+            "predicted_skeleton": 363952,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 320347,
+            "skeleton_recall_hits": 274744,
+            "boundary_intersection": 668111,
+            "boundary_union": 6215417
+          }
+        }
+      }
+    },
+    "2": {
+      "overall": {
+        "road_iou": 0.6133851328857762,
+        "cldice": 0.660536669285344,
+        "boundary_iou": 0.10782397863684141,
+        "skeleton_precision": 0.7938683817614064,
+        "skeleton_recall": 0.5655512547923928,
+        "quality": 0.5264183629558595,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 36955471,
+          "union": 60248397,
+          "predicted_skeleton": 1164717,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 924632,
+          "skeleton_recall_hits": 768984,
+          "boundary_intersection": 1612356,
+          "boundary_union": 14953594
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.6727682921485064,
+          "cldice": 0.7197372836472958,
+          "boundary_iou": 0.11000515505972162,
+          "skeleton_precision": 0.7555636412063791,
+          "skeleton_recall": 0.6871546564814537,
+          "quality": 0.5743063621803862,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 27710596,
+            "union": 41188915,
+            "predicted_skeleton": 840996,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 635426,
+            "skeleton_recall_hits": 502666,
+            "boundary_intersection": 973497,
+            "boundary_union": 8849558
+          }
+        },
+        "rural": {
+          "road_iou": 0.4850538435409735,
+          "cldice": 0.5750204996251322,
+          "boundary_iou": 0.10466173528465428,
+          "skeleton_precision": 0.8933804109093942,
+          "skeleton_recall": 0.4239456596661196,
+          "quality": 0.43596541871495725,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 9244875,
+            "union": 19059482,
+            "predicted_skeleton": 323721,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 289206,
+            "skeleton_recall_hits": 266318,
+            "boundary_intersection": 638859,
+            "boundary_union": 6104036
+          }
+        }
+      }
+    },
+    "4": {
+      "overall": {
+        "road_iou": 0.6137485653544543,
+        "cldice": 0.6582926429130502,
+        "boundary_iou": 0.10436834245987861,
+        "skeleton_precision": 0.7974663257554703,
+        "skeleton_recall": 0.5604781030030734,
+        "quality": 0.5252357440431179,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 36862889,
+          "union": 60061874,
+          "predicted_skeleton": 1079460,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 860833,
+          "skeleton_recall_hits": 762086,
+          "boundary_intersection": 1541207,
+          "boundary_union": 14766997
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.674681782599262,
+          "cldice": 0.7183332171986164,
+          "boundary_iou": 0.10792475132545777,
+          "skeleton_precision": 0.7589117442921425,
+          "skeleton_recall": 0.6818738568292236,
+          "quality": 0.5744258067243075,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 27621906,
+            "union": 40940643,
+            "predicted_skeleton": 769378,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 583890,
+            "skeleton_recall_hits": 498803,
+            "boundary_intersection": 936789,
+            "boundary_union": 8680020
+          }
+        },
+        "rural": {
+          "road_iou": 0.48328389526804,
+          "cldice": 0.5705086009640818,
+          "boundary_iou": 0.09929690879397113,
+          "skeleton_precision": 0.8931282692965087,
+          "skeleton_recall": 0.4191143111388452,
+          "quality": 0.43265390968203876,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 9240983,
+            "union": 19121231,
+            "predicted_skeleton": 310082,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 276943,
+            "skeleton_recall_hits": 263283,
+            "boundary_intersection": 604418,
+            "boundary_union": 6086977
+          }
+        }
+      }
+    },
+    "6": {
+      "overall": {
+        "road_iou": 0.6140520848232532,
+        "cldice": 0.6569546660242378,
+        "boundary_iou": 0.10318299125937375,
+        "skeleton_precision": 0.8013957773628436,
+        "skeleton_recall": 0.5566294797335014,
+        "quality": 0.5247490404707726,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 36796163,
+          "union": 59923521,
+          "predicted_skeleton": 1059338,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 848949,
+          "skeleton_recall_hits": 756853,
+          "boundary_intersection": 1516457,
+          "boundary_union": 14696773
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.6753843080348069,
+          "cldice": 0.7183293718407666,
+          "boundary_iou": 0.10689319327198318,
+          "skeleton_precision": 0.7644519462460958,
+          "skeleton_recall": 0.6774556470244067,
+          "quality": 0.57456960422403,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 27562722,
+            "union": 40810427,
+            "predicted_skeleton": 756559,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 578353,
+            "skeleton_recall_hits": 495571,
+            "boundary_intersection": 922247,
+            "boundary_union": 8627743
+          }
+        },
+        "rural": {
+          "road_iou": 0.48309504468507297,
+          "cldice": 0.5676672947837818,
+          "boundary_iou": 0.09790856199425609,
+          "skeleton_precision": 0.8937079520045974,
+          "skeleton_recall": 0.41592896405381186,
+          "quality": 0.4314294231765222,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 9233441,
+            "union": 19113094,
+            "predicted_skeleton": 302779,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 270596,
+            "skeleton_recall_hits": 261282,
+            "boundary_intersection": 594210,
+            "boundary_union": 6069030
+          }
+        }
+      }
+    },
+    "8": {
+      "overall": {
+        "road_iou": 0.6142786638572761,
+        "cldice": 0.6563356838492196,
+        "boundary_iou": 0.10273044008584015,
+        "skeleton_precision": 0.802758319362851,
+        "skeleton_recall": 0.5550879711584923,
+        "quality": 0.524586125100572,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 36781045,
+          "union": 59876807,
+          "predicted_skeleton": 1052815,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 845156,
+          "skeleton_recall_hits": 754757,
+          "boundary_intersection": 1506918,
+          "boundary_union": 14668661
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.6758198859614991,
+          "cldice": 0.7183059989910535,
+          "boundary_iou": 0.10667474569305105,
+          "skeleton_precision": 0.7660749700656034,
+          "skeleton_recall": 0.676144674498782,
+          "quality": 0.5747366918166759,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 27553712,
+            "union": 40770792,
+            "predicted_skeleton": 753314,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 577095,
+            "skeleton_recall_hits": 494612,
+            "boundary_intersection": 918288,
+            "boundary_union": 8608298
+          }
+        },
+        "rural": {
+          "road_iou": 0.4829543470995914,
+          "cldice": 0.5662431464813693,
+          "boundary_iou": 0.09712784531223624,
+          "skeleton_precision": 0.8950253922357522,
+          "skeleton_recall": 0.4141189992183881,
+          "quality": 0.4307756865566537,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 9227333,
+            "union": 19106015,
+            "predicted_skeleton": 299501,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 268061,
+            "skeleton_recall_hits": 260145,
+            "boundary_intersection": 588630,
+            "boundary_union": 6060363
+          }
+        }
+      }
+    }
+  },
+  "stress_by_k": {
+    "4": {
+      "overall": {
+        "road_iou": 0.609201307657052,
+        "cldice": 0.6546889645230439,
+        "boundary_iou": 0.10232800532302111,
+        "skeleton_precision": 0.8048312513973902,
+        "skeleton_recall": 0.5517578419468312,
+        "quality": 0.5214729442500434,
+        "counts": {
+          "valid": 1135305520,
+          "intersection": 36402709,
+          "union": 59754811,
+          "predicted_skeleton": 1068957,
+          "true_skeleton": 1359707,
+          "skeleton_precision_hits": 860330,
+          "skeleton_recall_hits": 750229,
+          "boundary_intersection": 1504060,
+          "boundary_union": 14698420
+        }
+      },
+      "by_domain": {
+        "urban": {
+          "road_iou": 0.6692582680002055,
+          "cldice": 0.7148200069819405,
+          "boundary_iou": 0.10554239451576221,
+          "skeleton_precision": 0.7682657670085052,
+          "skeleton_recall": 0.6683266850576473,
+          "quality": 0.5701836149978373,
+          "counts": {
+            "valid": 454318352,
+            "intersection": 27233946,
+            "union": 40692730,
+            "predicted_skeleton": 761178,
+            "true_skeleton": 731518,
+            "skeleton_precision_hits": 584787,
+            "skeleton_recall_hits": 488893,
+            "boundary_intersection": 909211,
+            "boundary_union": 8614652
+          }
+        },
+        "rural": {
+          "road_iou": 0.4809948609493371,
+          "cldice": 0.5680606655091304,
+          "boundary_iou": 0.09777641093480224,
+          "skeleton_precision": 0.8952625097878673,
+          "skeleton_recall": 0.41601492544441243,
+          "quality": 0.43047091231436807,
+          "counts": {
+            "valid": 680987168,
+            "intersection": 9168763,
+            "union": 19062081,
+            "predicted_skeleton": 307779,
+            "true_skeleton": 628189,
+            "skeleton_precision_hits": 275543,
+            "skeleton_recall_hits": 261336,
+            "boundary_intersection": 594849,
+            "boundary_union": 6083768
+          }
+        }
+      },
+      "by_corruption": {
+        "shadow": {
+          "road_iou": 0.6065356967829735,
+          "cldice": 0.6499380287837182,
+          "boundary_iou": 0.10037839332091746,
+          "skeleton_precision": 0.8184815389071578,
+          "skeleton_recall": 0.5389551952259437,
+          "quality": 0.5183249356907856,
+          "counts": {
+            "valid": 379969891,
+            "intersection": 12370153,
+            "union": 20394765,
+            "predicted_skeleton": 352146,
+            "true_skeleton": 500036,
+            "skeleton_precision_hits": 288225,
+            "skeleton_recall_hits": 269497,
+            "boundary_intersection": 527606,
+            "boundary_union": 5256171
+          }
+        },
+        "occlusion": {
+          "road_iou": 0.5982670507000829,
+          "cldice": 0.6560435305941374,
+          "boundary_iou": 0.10476683283739188,
+          "skeleton_precision": 0.7770405294828191,
+          "skeleton_recall": 0.5676515694183368,
+          "quality": 0.516899951095761,
+          "counts": {
+            "valid": 377538005,
+            "intersection": 11369616,
+            "union": 19004249,
+            "predicted_skeleton": 359294,
+            "true_skeleton": 416014,
+            "skeleton_precision_hits": 279186,
+            "skeleton_recall_hits": 236151,
+            "boundary_intersection": 486329,
+            "boundary_union": 4642013
+          }
+        },
+        "blur": {
+          "road_iou": 0.6220802850411605,
+          "cldice": 0.6590917094675192,
+          "boundary_iou": 0.10210435486921893,
+          "skeleton_precision": 0.8193148857257138,
+          "skeleton_recall": 0.5512839874046842,
+          "quality": 0.5291885263346798,
+          "counts": {
+            "valid": 377797624,
+            "intersection": 12662940,
+            "union": 20355797,
+            "predicted_skeleton": 357517,
+            "true_skeleton": 443657,
+            "skeleton_precision_hits": 292919,
+            "skeleton_recall_hits": 244581,
+            "boundary_intersection": 490125,
+            "boundary_union": 4800236
+          }
+        }
+      }
+    }
+  },
+  "runs": {
+    "ordinary_k0": {
+      "seconds": 124.99278354644775,
+      "peak_cuda_bytes": 1421202944
+    },
+    "ordinary_k1": {
+      "seconds": 108.0695629119873,
+      "peak_cuda_bytes": 1516057600
+    },
+    "ordinary_k2": {
+      "seconds": 115.6046793460846,
+      "peak_cuda_bytes": 1516057600
+    },
+    "ordinary_k4": {
+      "seconds": 125.50871253013611,
+      "peak_cuda_bytes": 1516057600
+    },
+    "ordinary_k6": {
+      "seconds": 138.6691586971283,
+      "peak_cuda_bytes": 1516057600
+    },
+    "ordinary_k8": {
+      "seconds": 154.13532185554504,
+      "peak_cuda_bytes": 1516057600
+    },
+    "stress_k4": {
+      "seconds": 124.77294063568115,
+      "peak_cuda_bytes": 1516057600
+    }
+  },
+  "variant_note": "v2 arm, not a submission: options from the training run.json config (roadseg/v2.py), run through the staff runner with predict.build_refiner replaced; submission_source_sha256 in run.json does not cover roadseg/v2.py",
+  "v2_options": {
+    "ffn": "mixffn",
+    "local": "dw7",
+    "rgb_readout": true,
+    "smooth": true
+  },
+  "variant_code_sha256": "6f2a48c350ce0c272f0ae47cd75118cf3800dfc6abd7fa7ea90b4f6f607a29b9",
+  "stress": {
+    "overall": {
+      "road_iou": 0.609201307657052,
+      "cldice": 0.6546889645230439,
+      "boundary_iou": 0.10232800532302111,
+      "skeleton_precision": 0.8048312513973902,
+      "skeleton_recall": 0.5517578419468312,
+      "quality": 0.5214729442500434,
+      "counts": {
+        "valid": 1135305520,
+        "intersection": 36402709,
+        "union": 59754811,
+        "predicted_skeleton": 1068957,
+        "true_skeleton": 1359707,
+        "skeleton_precision_hits": 860330,
+        "skeleton_recall_hits": 750229,
+        "boundary_intersection": 1504060,
+        "boundary_union": 14698420
+      }
+    },
+    "by_domain": {
+      "urban": {
+        "road_iou": 0.6692582680002055,
+        "cldice": 0.7148200069819405,
+        "boundary_iou": 0.10554239451576221,
+        "skeleton_precision": 0.7682657670085052,
+        "skeleton_recall": 0.6683266850576473,
+        "quality": 0.5701836149978373,
+        "counts": {
+          "valid": 454318352,
+          "intersection": 27233946,
+          "union": 40692730,
+          "predicted_skeleton": 761178,
+          "true_skeleton": 731518,
+          "skeleton_precision_hits": 584787,
+          "skeleton_recall_hits": 488893,
+          "boundary_intersection": 909211,
+          "boundary_union": 8614652
+        }
+      },
+      "rural": {
+        "road_iou": 0.4809948609493371,
+        "cldice": 0.5680606655091304,
+        "boundary_iou": 0.09777641093480224,
+        "skeleton_precision": 0.8952625097878673,
+        "skeleton_recall": 0.41601492544441243,
+        "quality": 0.43047091231436807,
+        "counts": {
+          "valid": 680987168,
+          "intersection": 9168763,
+          "union": 19062081,
+          "predicted_skeleton": 307779,
+          "true_skeleton": 628189,
+          "skeleton_precision_hits": 275543,
+          "skeleton_recall_hits": 261336,
+          "boundary_intersection": 594849,
+          "boundary_union": 6083768
+        }
+      }
+    },
+    "by_corruption": {
+      "shadow": {
+        "road_iou": 0.6065356967829735,
+        "cldice": 0.6499380287837182,
+        "boundary_iou": 0.10037839332091746,
+        "skeleton_precision": 0.8184815389071578,
+        "skeleton_recall": 0.5389551952259437,
+        "quality": 0.5183249356907856,
+        "counts": {
+          "valid": 379969891,
+          "intersection": 12370153,
+          "union": 20394765,
+          "predicted_skeleton": 352146,
+          "true_skeleton": 500036,
+          "skeleton_precision_hits": 288225,
+          "skeleton_recall_hits": 269497,
+          "boundary_intersection": 527606,
+          "boundary_union": 5256171
+        }
+      },
+      "occlusion": {
+        "road_iou": 0.5982670507000829,
+        "cldice": 0.6560435305941374,
+        "boundary_iou": 0.10476683283739188,
+        "skeleton_precision": 0.7770405294828191,
+        "skeleton_recall": 0.5676515694183368,
+        "quality": 0.516899951095761,
+        "counts": {
+          "valid": 377538005,
+          "intersection": 11369616,
+          "union": 19004249,
+          "predicted_skeleton": 359294,
+          "true_skeleton": 416014,
+          "skeleton_precision_hits": 279186,
+          "skeleton_recall_hits": 236151,
+          "boundary_intersection": 486329,
+          "boundary_union": 4642013
+        }
+      },
+      "blur": {
+        "road_iou": 0.6220802850411605,
+        "cldice": 0.6590917094675192,
+        "boundary_iou": 0.10210435486921893,
+        "skeleton_precision": 0.8193148857257138,
+        "skeleton_recall": 0.5512839874046842,
+        "quality": 0.5291885263346798,
+        "counts": {
+          "valid": 377797624,
+          "intersection": 12662940,
+          "union": 20355797,
+          "predicted_skeleton": 357517,
+          "true_skeleton": 443657,
+          "skeleton_precision_hits": 292919,
+          "skeleton_recall_hits": 244581,
+          "boundary_intersection": 490125,
+          "boundary_union": 4800236
+        }
+      }
+    }
+  },
+  "score": null,
+  "score_note": "no leaderboard score: staff score.combine refuses ablation='no-mask-feedback'; compare the per-K and stress results instead",
+  "gpu_hours": 0.24770921097861395
+}
