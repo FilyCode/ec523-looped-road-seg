@@ -245,6 +245,15 @@ qsub scripts/qsub/test_suite.qsub                 # staff unittest suite + pytes
 | [handout/project_a.pdf](handout/project_a.pdf) | Course handout (contract, metrics, grading) |
 | [handin/final/README.md](handin/final/README.md) · [handin/midway/](handin/midway/) | Final package instructions; midway hand-in (2 Nov) |
 
+Figures:
+
+| Figures | What they show | Made by |
+|---|---|---|
+| [docs/figures/method_diagram_final.png](docs/figures/method_diagram_final.png) | The final model (encoder, our H0, shared core, update rule, loss), labels derived from `docs/results/final_model/run.json` | `scripts/method_diagram.py --model final` |
+| [docs/figures/final/](docs/figures/final/) | Final recipe on dev: A by K for the model and its controls, occlusion/shadow box IoU by K, strata by GT road, feedback gap by component (raw and with pinholes filled) and skeleton ratio, CV held-out A_K4 by epoch, time per tile | `scripts/final_recipe_figures.py` (reads only `docs/results/final_recipe_w9/`) |
+| [docs/figures/report/](docs/figures/report/) | Every refiner arm by chapter: paired deltas and recipe K-curves (dev, selection-time; appendix material) | `scripts/report_overview.py` |
+| other `docs/figures/*.png` | October/midway figures (v1 refiner and midway model, DINOv2); historical | `scripts/k_curve.py`, `scripts/midway_figures.py`, `scripts/method_diagram.py` |
+
 Historical documents (kept for the record; they describe the project before the recipe freeze and are not
 current): [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) (Oct setup guide, still valid for the environment),
 [docs/HANDBOOK.html](docs/HANDBOOK.html) (10 Nov), [docs/TASK_OVERVIEW.md](docs/TASK_OVERVIEW.md) (11 Nov),
