@@ -4,6 +4,9 @@
 Usage: report_overview.py [--runs $TEAM/runs] [--out-md docs/REPORT_OVERVIEW.md]
                           [--fig-dir docs/figures/report] [--no-figures]
 
+Writes <fig-dir>/overview.csv on every run, also with --out-md pointing elsewhere or --no-figures; to
+render into scratch without touching the tracked CSV, pass --fig-dir <scratch dir> as well.
+
 Reads (read-only) every <runs>/<run>/run.json whose name is <arm>_s<seed> with arm v2s_*, refiner_v1* or
 tblst800_*; the dev report is <run>/eval_dev/report.json, else any <runs>/eval_*/report.json whose
 "train_run" names that run (separate eval folders). Long-K curves: eval_dev_longk32/ or eval_dev_longk/
@@ -114,12 +117,14 @@ FINAL_CANDIDATES = (
     "v2s_w9_tversky_lr5e4_hole2_v3l",
 )
 MIDWAY_SEED = 13  # D020: strip s13 was the midway model
-# Runs with epoch_log.json shown for the schedule story (Ch5); label is factual.
-EPOCH_RUNS = (
-    ("v2s_w4_rgb_enrich_color_e60_s11", "v1 recipe, 60 ep, no stop (s11)"),
-    ("v2s_w4_rgb_e60_s11", "RGB readout, 60 ep, no stop (s11)"),
-)
-CV_EPOCH_ARM = "cv5_w4_rgb_enrich_color_e60s45"  # rounds _r0.._r4: fold validation, not dev
+# Arms trained for K=1 only (one-step controls, cap-B): their dev score is measured at K>1, outside the
+# trained K, so the (a) "tests" panels do not plot them (REPORT_FACTS 0.4).
+K1_ONLY_ARM = re.compile(r"_k1(?!\d)|capb")
+K1_ONLY_NOTE = "K=1-trained controls not shown:\nscored outside trained K; see REPORT_FACTS 0.4"
+# The frozen final recipe: where HIGHEST resolves to it, the figures call it by this label.
+FROZEN_ARM = "v2s_w9_tversky_lr5e4_hole2_v3l"
+FROZEN_LABEL = "final (frozen) recipe, DINOv3-L"
+FOOTER = "dev 1112 tiles, seeds 11-13, selection-time (KL-147)"
 WIDTH_RESULT = "e1_width_recall/result.json"
 # Chapters: tests = regex over arm names (first chapter that matches owns the arm); delta_vs = fixed
 # reference for panel (a) (None = the row's matched control); second = second panel metric of (a);
@@ -209,6 +214,8 @@ STAGES = (
     (r"^v2s_w6_", "wave 6"),
     (r"^v2s_w7_", "wave 7"),
     (r"^v2s_w9_", "wave 9 (freeze)"),
+    (r"^v2s_w10_", "wave 10 (final model)"),
+    (r"^v2s_w11_", "wave 11 (controls on final recipe)"),
     (r"^tblst800_", "core dropout (Tony)"),
     (r"^v2s_", "wave 2"),
 )
@@ -796,6 +803,7 @@ PALETTE = (
     OI["sky"],
     OI["grey"],
 )
+VERDICT_ORDER = ("adopted", "change adopted", "removal adopted", "not adopted", "control", "pending")
 VERDICT_COLOUR = {
     "adopted": OI["green"],
     "change adopted": OI["green"],
@@ -806,8 +814,42 @@ VERDICT_COLOUR = {
 }
 
 
-def save(fig, fig_dir, stem, written):
-    fig.tight_layout()
+def verdict_face(verdict):
+    """Marker face colour: "change adopted" is hollow green, every other verdict is filled."""
+    return "none" if verdict == "change adopted" else VERDICT_COLOUR[verdict]
+
+
+def verdict_handles(verdicts):
+    """Legend handles for every verdict in `verdicts`, in VERDICT_ORDER."""
+    present = set(verdicts)
+    return [
+        plt.Line2D(
+            [], [], marker="D", ls="", mfc=verdict_face(v), mec=VERDICT_COLOUR[v], mew=1.4, label=v
+        )
+        for v in VERDICT_ORDER
+        if v in present
+    ]
+
+
+def split_k1_only(rows):
+    """(kept, dropped): rows of arms outside / inside K1_ONLY_ARM."""
+    return (
+        [r for r in rows if not K1_ONLY_ARM.search(r["arm"])],
+        [r for r in rows if K1_ONLY_ARM.search(r["arm"])],
+    )
+
+
+def stage_label(lab, arm):
+    """HIGHEST names no recipe; where it resolves to the frozen final recipe, say so."""
+    return FROZEN_LABEL if lab == HIGHEST and arm == FROZEN_ARM else lab
+
+
+def save(fig, fig_dir, stem, written, footer=None):
+    if footer:
+        fig.text(0.99, 0.005, footer, ha="right", va="bottom", fontsize=9, color=OI["grey"])
+        fig.tight_layout(rect=(0, 0.04, 1, 1))
+    else:
+        fig.tight_layout()
     for ext in ("png", "pdf"):
         p = fig_dir / f"{stem}.{ext}"
         fig.savefig(p, dpi=150)
@@ -826,6 +868,7 @@ def plot_tests(chapter, rows, fig_dir, written):
     ref = chapter["delta_vs"]
     if ref:
         sel = [r for r in sel if r["arm"] != ref]
+    sel, k1_only = split_k1_only(sel)
     if not sel:
         return None
     sel.sort(key=lambda r: (r["theme"], r["arm"]), reverse=True)
@@ -841,11 +884,14 @@ def plot_tests(chapter, rows, fig_dir, written):
     fig, axes = plt.subplots(1, 2, figsize=(14, h), sharey=True)
     ys = range(len(sel))
     for y, r in zip(ys, sel, strict=True):
-        col = VERDICT_COLOUR[r["verdict"]]
+        col, face = VERDICT_COLOUR[r["verdict"]], verdict_face(r["verdict"])
         d, paired = dvals(r)
         axes[0].scatter(list(paired.values()), [y] * len(paired), s=14, color=col, alpha=0.6)
         if d is not None:
-            axes[0].scatter([d], [y], marker="D", s=36, color=col, edgecolor="black", linewidth=0.5)
+            axes[0].scatter(
+                [d], [y], marker="D", s=36, facecolor=face, edgecolor=col if face == "none" else "black",
+                linewidth=1.2 if face == "none" else 0.5,
+            )
         if r["delta_ref"] is not None:
             axes[0].scatter(
                 [r["delta_ref"]], [y], marker="s", s=44, facecolor="none", edgecolor=OI["verm"], linewidth=1.6
@@ -854,7 +900,8 @@ def plot_tests(chapter, rows, fig_dir, written):
         axes[1].scatter(list(sv.values()), [y] * len(sv), s=14, color=col, alpha=0.6)
         if sv:
             axes[1].scatter(
-                [_mean(list(sv.values()))], [y], marker="D", s=36, color=col, edgecolor="black", linewidth=0.5
+                [_mean(list(sv.values()))], [y], marker="D", s=36, facecolor=face,
+                edgecolor=col if face == "none" else "black", linewidth=1.2 if face == "none" else 0.5,
             )
     axes[0].set_yticks(
         list(ys),
@@ -865,17 +912,21 @@ def plot_tests(chapter, rows, fig_dir, written):
         ax.axvline(0, color=OI["black"], linewidth=0.8)
     axes[0].set_xlabel(f"Δ score vs {ref.removeprefix('v2s_') if ref else 'matched control'} (dev)")
     axes[1].set_xlabel("G = A4 − A1 (×100)" if second == "G" else "A8 − A4 (×100)")
-    handles = [
-        plt.Line2D([], [], marker="D", ls="", color=VERDICT_COLOUR[v], label=v)
-        for v in ("adopted", "removal adopted", "not adopted", "control")
-    ]
+    handles = verdict_handles(r["verdict"] for r in sel)
     handles.append(
         plt.Line2D(
             [], [], marker="s", ls="", mfc="none", mec=OI["verm"], mew=1.6, label="Δ vs adopted recipe then"
         )
     )
     handles.append(plt.Line2D([], [], ls="", label="* more steps than a reference"))
-    axes[1].legend(handles=handles, loc="lower right", fontsize=9, frameon=False)
+    axes[1].legend(
+        handles=handles, loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=9, frameon=False
+    )
+    if k1_only:
+        axes[0].text(
+            0.01, 0.995, K1_ONLY_NOTE, transform=axes[0].transAxes, ha="left", va="top", fontsize=9,
+            color=OI["grey"],
+        )
     stem = f"{chapter['key']}_a_tests"
     save(fig, fig_dir, stem, written)
     return stem, sel
@@ -888,10 +939,13 @@ def plot_arch(rows, fig_dir, written):
         return None
     fig, ax = plt.subplots(figsize=(11, max(4.0, 0.3 * len(sel) + 1.5)))
     for y, r in enumerate(sel):
-        col = VERDICT_COLOUR[r["verdict"]]
+        col, face = VERDICT_COLOUR[r["verdict"]], verdict_face(r["verdict"])
         ax.scatter(list(r["paired"].values()), [y] * len(r["paired"]), s=14, color=col, alpha=0.6)
         if r["delta"] is not None:
-            ax.scatter([r["delta"]], [y], marker="D", s=40, color=col, edgecolor="black", linewidth=0.5)
+            ax.scatter(
+                [r["delta"]], [y], marker="D", s=40, facecolor=face,
+                edgecolor=col if face == "none" else "black", linewidth=1.2 if face == "none" else 0.5,
+            )
         if r["peak_gib"] is not None:
             ax.annotate(
                 f"{r['peak_gib']:.1f} GiB",
@@ -908,10 +962,7 @@ def plot_arch(rows, fig_dir, written):
     )
     ax.axvline(0, color=OI["black"], linewidth=0.8)
     ax.set_xlabel("Δ dev score vs matched control (per-seed paired dots, diamond = mean difference)")
-    handles = [
-        plt.Line2D([], [], marker="D", ls="", color=VERDICT_COLOUR[v], label=v)
-        for v in ("adopted", "not adopted")
-    ]
+    handles = verdict_handles(r["verdict"] for r in sel)
     ax.legend(handles=handles, loc="lower right", fontsize=9, frameon=False)
     save(fig, fig_dir, "ch1_c_architecture", written)
     return "ch1_c_architecture", sel
@@ -938,6 +989,8 @@ def plot_compare(names, rows, arms, fig_dir, stem, written, longk=False):
     idx = by_arm(rows)
     present = [(lab, a) for lab, a in names if a in idx]
     fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(13, 5), gridspec_kw={"width_ratios": [1, 1.4]})
+    present = [(stage_label(lab, a), a) for lab, a in present]
+    kmax = 0
     for i, (lab, a) in enumerate(present):
         r, col = idx[a], PALETTE[i % len(PALETTE)]
         ax0.scatter([i] * r["n"], list(r["per_seed"].values()), color=col, s=30, alpha=0.7)
@@ -951,15 +1004,10 @@ def plot_compare(names, rows, arms, fig_dir, stem, written, longk=False):
         ks = range(0, 33) if longk else KS
         xs, ms, ns = _a_curve(arms[a], ks, longk) if a in arms else ([], [], [])
         if xs:
-            ax1.plot(xs, ms, marker="o", ms=3 if longk else 5, color=col)
-            ax1.annotate(
-                f"{lab} (n={min(ns)}–{max(ns)})" if min(ns) != max(ns) else f"{lab} (n={ns[0]})",
-                (xs[-1], ms[-1]),
-                xytext=(4, 0),
-                textcoords="offset points",
-                va="center",
-                fontsize=9,
-                color=col,
+            kmax = max(kmax, xs[-1])
+            ax1.plot(
+                xs, ms, marker="o", ms=3 if longk else 5, color=col,
+                label=f"{lab} (n={min(ns)}–{max(ns)})" if min(ns) != max(ns) else f"{lab} (n={ns[0]})",
             )
     ax0.set_xticks(
         range(len(present)), [_tick_label(lab, a) for lab, a in present], fontsize=9
@@ -968,8 +1016,10 @@ def plot_compare(names, rows, arms, fig_dir, stem, written, longk=False):
     ax0.set_ylabel("dev score")
     ax1.set_xlabel("K (refinement steps)")
     ax1.set_ylabel("dev quality A_K (×100)")
-    ax1.margins(x=0.25)
-    save(fig, fig_dir, stem, written)
+    ax1.set_xlim(-0.3, kmax + 0.3)
+    if ax1.get_legend_handles_labels()[0]:
+        ax1.legend(fontsize=9, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16))
+    save(fig, fig_dir, stem, written, footer=FOOTER)
 
 
 def plot_thin_roads(runs_dir, fig_dir, written):
@@ -1026,7 +1076,9 @@ def epoch_loss(arm, runs_dir):
 
 def plot_summary(rows, arms, rec, runs_dir, fig_dir, written):
     idx = by_arm(rows)
-    present = [(lab, rec[lab]) for lab in SUMMARY_RECIPES if lab in rec and rec[lab] in idx]
+    present = [
+        (stage_label(lab, rec[lab]), rec[lab]) for lab in SUMMARY_RECIPES if lab in rec and rec[lab] in idx
+    ]
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
     for ax, key, ylab in (
         (axes[0], "per_seed", "dev score"),
@@ -1046,9 +1098,9 @@ def plot_summary(rows, arms, rec, runs_dir, fig_dir, written):
         ax.set_ylabel(ylab)
         if key != "per_seed":
             ax.axhline(0, color=OI["black"], linewidth=0.8)
-    save(fig, fig_dir, "ch5_a_recipes", written)
+    save(fig, fig_dir, "ch5_a_recipes", written, footer=FOOTER)
 
-    fig, axes = plt.subplots(1, len(present) + 1, figsize=(4.2 * (len(present) + 1), 4.5))
+    fig, axes = plt.subplots(1, len(present), figsize=(4.2 * len(present), 4.5))
     loss_n = {}
     for i, (lab, a) in enumerate(present):
         ax = axes[i]
@@ -1058,44 +1110,11 @@ def plot_summary(rows, arms, rec, runs_dir, fig_dir, written):
             ax.plot(eps, m, color=PALETTE[i])
             ax.fill_between(eps, lo, hi, color=PALETTE[i], alpha=0.25, linewidth=0)
             loss_n[lab] = n
-        ax.set_title(f"{lab}: {a.removeprefix('v2s_')}", fontsize=9)
+        ax.set_title(f"{lab}\n{a.removeprefix('v2s_')}", fontsize=9)
         ax.set_xlabel("epoch")
         ax.set_ylabel("train loss (own loss definition)")
-    ax = axes[-1]
-    cv = []
-    for i, (name, lab) in enumerate(EPOCH_RUNS):
-        state, log = read(Path(runs_dir) / name / "epoch_log.json")
-        if state == "ok" and log:
-            ax.plot(
-                [e["epoch"] for e in log], [100 * e["a_k4"] for e in log], color=PALETTE[i + 1], label=lab
-            )
-    for rnd in range(5):
-        state, log = read(Path(runs_dir) / f"{CV_EPOCH_ARM}_r{rnd}" / "epoch_log.json")
-        if state == "ok" and log:
-            cv.append({e["epoch"]: e["a_k4"] for e in log})
-    if cv:
-        eps = sorted(set.intersection(*(set(c) for c in cv)))
-        ax.plot(
-            eps,
-            [100 * _mean([c[e] for c in cv]) for e in eps],
-            color=PALETTE[5],
-            label=f"{CV_EPOCH_ARM} fold val, mean of {len(cv)}",
-        )
-    stop = arms[rec["v1"]].config.get("stop_epoch") if rec.get("v1") in arms else None
-    if stop:
-        ax.axvline(stop, color=OI["grey"], ls="--", linewidth=1)
-        ax.annotate(
-            f"stop_epoch {stop}",
-            (stop, ax.get_ylim()[0]),
-            xytext=(3, 3),
-            textcoords="offset points",
-            fontsize=9,
-        )
-    ax.set_xlabel("epoch")
-    ax.set_ylabel("A_K4 per epoch, epoch_log.json (×100)")
-    ax.legend(fontsize=7, frameon=False, loc="upper left", bbox_to_anchor=(0, -0.18))
     save(fig, fig_dir, "ch5_b_curves", written)
-    return present, loss_n, len(cv)
+    return present, loss_n
 
 
 # ---- document ----------------------------------------------------------------------------------------
@@ -1214,8 +1233,9 @@ def make_figures(rows, arms, runs_dir, fig_dir):
                     (
                         res[0],
                         f"Δ dev score vs each row's matched control for {len(res[1])} architecture "
-                        "variants (rows of the md section 'Architecture search'); green = adopted or change "
-                        "adopted; right margin = mean peak_cuda_gib of the arm's runs (run.json). Parameter "
+                        "variants (rows of the md section 'Architecture search'); filled green = adopted, "
+                        "hollow green = change adopted; right margin = mean peak_cuda_gib of the arm's "
+                        "runs (run.json). Parameter "
                         "counts are not recorded in run.json and are not shown.",
                     )
                 )
@@ -1236,7 +1256,7 @@ def make_figures(rows, arms, runs_dir, fig_dir):
             )
         )
         figs.append((f"{ch['key']}: {ch['title']}", items))
-    present, loss_n, n_cv = plot_summary(rows, arms, rec, runs_dir, fig_dir, written)
+    present, loss_n = plot_summary(rows, arms, rec, runs_dir, fig_dir, written)
     figs.append(
         (
             "ch5: Summary",
@@ -1252,11 +1272,9 @@ def make_figures(rows, arms, runs_dir, fig_dir):
                     "steps) in each epoch, seed mean with min–max band (n per recipe: "
                     + ", ".join(f"{k} {v}" for k, v in loss_n.items())
                     + "); each recipe's loss has its own "
-                    "terms and weights, so panels are not on a common scale. Last panel: dev A_K4 per epoch "
-                    "from epoch_log.json of "
-                    + ", ".join(n for n, _ in EPOCH_RUNS)
-                    + f" and fold-validation A_K4 mean of {n_cv} rounds of {CV_EPOCH_ARM}; none of the four "
-                    "recipes has epoch_log.json.",
+                    "terms and weights, so panels are not on a common scale. The CV fold-validation "
+                    "panel was dropped (CV and dev A are not comparable); the frozen recipe's CV curve is "
+                    "docs/figures/final/cv_epoch.",
                 ),
             ],
         )

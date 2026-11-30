@@ -1,5 +1,7 @@
 # Task overview (11 Nov 2026)
 
+> HISTORICAL snapshot (11 Nov 2026): written before the recipe freeze. For the final model read PROJECT_STATE.md and docs/REPORT_FACTS.md section 0.
+
 One page on everything we planned: what each task is, whether we know how to do it, who did it or owns it, and
 where it stands. Split at the midway report (submitted 2 Nov 2026). Details live in the linked files;
 this page only points to them.

@@ -124,6 +124,12 @@ def test_w7_arms_get_wave_7_stage_and_chapter_4():
     assert ro.stage_of("v2s_w6b_vl_prog16") == "wave 6b"
 
 
+def test_final_wave_controls_get_their_own_stage_not_wave_2():
+    assert ro.stage_of("v2s_w11_nofb_tversky_lr5e4_hole2_v3l") == "wave 11 (controls on final recipe)"
+    assert ro.stage_of("v2s_w11_untied_tversky_lr5e4_hole2_v3l") == "wave 11 (controls on final recipe)"
+    assert ro.stage_of("v2s_w10_final_tversky_e60s33") == "wave 10 (final model)"
+
+
 def test_recipe_ranking_is_labelled_highest_dev_mean_not_final(tmp_path, monkeypatch):
     monkeypatch.setattr(ro, "FINAL_CANDIDATES", ("v2s_c1", "v2s_c2", "v2s_c3"))
     for arm, vals in (("v2s_c1", (50.0, 50.2)), ("v2s_c2", (50.1, 50.3)), ("v2s_c3", (60.0,))):
@@ -269,3 +275,42 @@ def test_steps_taken_from_loss_log(tmp_path):
     (d / "loss_log.json").write_text(json.dumps([{"step": 50}, {"step": 9400}]))
     rows, _ = rows_by_arm(tmp_path)
     assert rows["v2s_m0"]["steps"] == 9400
+
+
+@pytest.mark.parametrize(
+    ("arm", "expected"),
+    [
+        ("v2s_w9_tversky_lr5e4_hole2_k1_v3l", True),
+        ("refiner_v1_k1", True),
+        ("refiner_v1_capb", True),
+        ("v2s_w9_tversky_lr5e4_hole2_v3l", False),
+        ("v2s_w5g_prog16_k16", False),
+        ("v2s_w5k_k8", False),
+    ],
+)
+def test_k1_only_rule_matches_k1_trained_controls_only(arm, expected):
+    assert bool(ro.K1_ONLY_ARM.search(arm)) is expected
+
+
+def test_split_k1_only_removes_them_from_tests_panel_rows():
+    rows = [{"arm": "refiner_v1_k1"}, {"arm": "v2s_a"}, {"arm": "refiner_v1_capb"}]
+    kept, dropped = ro.split_k1_only(rows)
+    assert [r["arm"] for r in kept] == ["v2s_a"]
+    assert [r["arm"] for r in dropped] == ["refiner_v1_k1", "refiner_v1_capb"]
+
+
+def test_change_adopted_is_hollow_and_distinct_from_adopted_and_legend_lists_pending():
+    assert ro.verdict_face("adopted") == ro.VERDICT_COLOUR["adopted"]
+    assert ro.verdict_face("change adopted") == "none"
+    handles = ro.verdict_handles(v for v in ["adopted", "change adopted", "pending", "not adopted"])
+    labels = [h.get_label() for h in handles]
+    assert labels == ["adopted", "change adopted", "not adopted", "pending"]
+    by = dict(zip(labels, handles, strict=True))
+    assert by["change adopted"].get_markerfacecolor() == "none"
+    assert by["adopted"].get_markerfacecolor() != "none"
+
+
+def test_final_label_replaces_highest_only_for_the_frozen_arm():
+    assert ro.stage_label(ro.HIGHEST, ro.FROZEN_ARM) == ro.FROZEN_LABEL
+    assert ro.stage_label(ro.HIGHEST, "v2s_other") == ro.HIGHEST
+    assert ro.stage_label("v1", ro.FROZEN_ARM) == "v1"
