@@ -18,6 +18,7 @@ Every number is a dev number (1112 Val tiles); dev was used to select the recipe
 | `stress_regions_w9_s1X.json` | `analysis_2026-11-28_phitro_w9/` | occlusion/shadow box vs outside, paired tile bootstrap (`scripts/stress_regions.py`, job 9009872) |
 | `timing.json` | `analysis_2026-11-28_phitro_w9/` | time per tile by K, staff runner |
 | `results_interventions.md` | `analysis_2026-11-28_phitro_w9/` | tables written from the files above (29 Nov) |
+| `holefill_pinholes_w9_nofb_untied.json` | (job 9022346 output; job script `holefill.qsub.txt`) | `scripts/pinholes.py` at c471e9f: interior holes <= 16/64/256 px filled in the dev masks of frozen, retrained no-feedback and untied (seeds 11-13, K 0/1/2/4/8), rescored with the staff metrics; raw counts checked equal to report.json; hole-pixel histogram over (row mod 16, col mod 16) |
 | `cv_epoch_w9_cv_prog16_lr5e4_hole2_tversky.json` | `screen/` | held-out A_K4 per epoch, 5 CV folds (D062 stop-epoch analysis, job 8993290) |
 
 Absolute paths inside the JSON files (checkpoints, manifests) point at the team data root and are provenance only.
@@ -46,6 +47,8 @@ d2c71878564174be6339d6a36c43a66be37a9435a3a2427c60220dd6193e6446  ./eval_reports
 211f3456697c5bf6bfc598ce4d8b8ad9f67ee98789428c27f29d11c7a74f7394  ./eval_reports/untied_s11.json
 7eb174b8cc4e7d0c2c77442c7e54235276ede714efb62b395281c31ff1021122  ./eval_reports/untied_s12.json
 9eb7f012cfea20342a00f3f98582d355721ba86e5511c3e060d4426712b5b112  ./eval_reports/untied_s13.json
+a42ecf2d42d8e3bdb010aa7136deb2a772317068afc63448142b4473cc9b4b6e  ./holefill.qsub.txt
+f06f1bebf40e8d265108d9d0d5bd1ccfde6d16a7f869837af508d790473815b9  ./holefill_pinholes_w9_nofb_untied.json
 31b1e43365d6a98a888e8d873f10db124669733175b5d6ce004e25c691f62bf9  ./results_interventions.md
 cf4f7a2a72d02e2064042b18dd52268cb33b3265935dce620c2d8e7a9e9b9b12  ./strata_w9_s11.json
 63fd631cd2a133df3cfd1df8ddba6a5bcf71da054376ffd038529b728ffafb4c  ./strata_w9_s12.json

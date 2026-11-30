@@ -1,0 +1,23 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N w15_holefill
+#$ -pe omp 4
+#$ -l h_rt=08:00:00
+#$ -l mem_per_core=4G
+#$ -j y
+#$ -o /projectnb/liu-scc/philipp/architect-setup-overlapping-claude-copilot-useage/.superpowers/findings/2026-11-29/wave15/probes/holefill/
+# cores: pinholes.py --workers 4 (multiprocessing pool, one tile per worker)
+# Anomaly F7 test: is the frozen recipe's clDice lead over its controls a pinhole artefact? Fill interior holes
+# <= 16/64/256 px in pred masks and rescore with staff metrics (raw counts checked against report.json).
+export PATH=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin:$PATH
+cd /projectnb/ec523kb/students/phitro/DL_group-project_image-road-segementation || exit 2
+echo "commit $(git rev-parse --short HEAD) dirty_tracked=$(git status --porcelain --untracked-files=no | wc -l) host $(hostname)"
+R=/projectnb/ec523kb/students/phitro/team_shared/runs; args=()
+for s in 11 12 13; do
+  args+=(--eval-dir "w9_s$s=$R/v2s_w9_tversky_lr5e4_hole2_v3l_s$s/eval_dev@0,1,2,4,8")
+  args+=(--eval-dir "nofb_s$s=$R/v2s_w11_nofb_tversky_lr5e4_hole2_v3l_s$s/eval_dev@0,1,2,4,8")
+  args+=(--eval-dir "untied_s$s=$R/v2s_w11_untied_tversky_lr5e4_hole2_v3l_s$s/eval_dev@0,1,2,4")
+done
+python scripts/pinholes.py "${args[@]}" --manifest splits/manifests/dev.json --fill-max 16,64,256 --workers 4 \
+  --out /projectnb/liu-scc/philipp/architect-setup-overlapping-claude-copilot-useage/.superpowers/findings/2026-11-29/wave15/probes/holefill/pinholes_w15.json
+echo PINHOLES_EXIT=$?
