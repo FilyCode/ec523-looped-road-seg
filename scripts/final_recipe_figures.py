@@ -131,10 +131,10 @@ def mean(xs):
     return statistics.fmean(xs)
 
 
-def save(fig, out_dir, stem):
+def save(fig, out_dir, stem, rect=None):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
+    fig.tight_layout(rect=rect) if rect else fig.tight_layout()
     fig.savefig(out_dir / f"{stem}.png", dpi=200)
     fig.savefig(out_dir / f"{stem}.pdf")
     plt.close(fig)
@@ -149,18 +149,26 @@ def line_with_seeds(ax, ks, per_seed_vals, color, label, ls="-", marker="o"):
 
 
 def fig_a_by_k(data, out_dir):
-    fig, ax = plt.subplots(figsize=(6.5, 4.2))
-    for model, (label, color, _) in MODELS.items():
-        ks = sorted(data[model])
-        line_with_seeds(ax, ks, [data[model][k] for k in ks], color, label)
-    h0 = mean(data["frozen"][0])
-    ax.scatter([0], [h0], color="black", s=40, zorder=4, label="H0 (K=0, first guess)")
-    ax.set_xlabel("loop steps K")
+    fig, (ax, axz) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    for panel, zoom in ((ax, False), (axz, True)):
+        for model, (label, color, _) in MODELS.items():
+            ks = sorted(data[model])
+            if zoom and model == "onestep":
+                panel.scatter([1], [mean(data[model][1])], color=color, marker="D", s=40, zorder=4,
+                              label="one-step control (K=1)")
+                continue
+            line_with_seeds(panel, ks, [data[model][k] for k in ks], color, label)
+        panel.scatter([0], [mean(data["frozen"][0])], color="black", s=40, zorder=5,
+                      label="H0 (K=0, first guess)")
+        panel.set_xlabel("loop steps K")
+        panel.set_xticks(sorted(data["frozen"]))
     ax.set_ylabel(A_LABEL)
-    ax.set_title("A vs K on dev (n = 3 seeds; faint = per seed, line = mean)")
-    ax.set_xticks(sorted(data["frozen"]))
-    ax.legend(loc="lower right")
-    save(fig, out_dir, "a_by_k")
+    ax.set_title("a) full range (n = 3 seeds)")
+    axz.set_ylim(0.52, 0.555)
+    axz.set_title("b) zoom (faint = per seed, line = mean)")
+    handles, labels = axz.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=4)
+    save(fig, out_dir, "a_by_k", rect=(0, 0.14, 1, 1))
 
 
 def fig_occlusion(sr, out_dir):
@@ -224,7 +232,7 @@ def fig_feedback(gap_rows, ratios, out_dir):
     ax1.set_xticklabels([f"seed {r['seed']}" for r in gap_rows])
     ax1.set_ylabel("weighted contribution to A gap (K=4)")
     ax1.set_title("a) frozen minus retrained no-feedback (n = 3 seeds)")
-    ax1.legend()
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3)
     for model in ("frozen", "nofb"):
         ks = sorted(ratios[model])
         line_with_seeds(ax2, ks, [ratios[model][k] for k in ks], MODELS[model][1], MODELS[model][0])
@@ -267,7 +275,7 @@ def fig_time(timing, out_dir):
                     "frozen: mean of per-seed medians")
     ax.set_xlabel("loop steps K")
     ax.set_ylabel("median seconds per tile")
-    ax.set_title("Inference time per tile (n = 3 seeds)")
+    ax.set_title("Inference time per tile (n = 3 seeds; staff runner; GPU type not recorded)", fontsize=9)
     ax.legend()
     save(fig, out_dir, "time_per_tile")
 
