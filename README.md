@@ -8,9 +8,10 @@ All training and evaluation scripts are written for the
 [Boston University Shared Computing Cluster (BU SCC)](https://www.bu.edu/tech/support/research/computing-resources/scc/)
 and run as SGE batch jobs on one NVIDIA L40S GPU.
 
-> **Status (28 Nov 2026):** the final model is trained and its hand-in package passes the offline check
-> (D061-D063). The midway model was submitted on 2 Nov; the presentation is on 10 Dec. Live status:
-> [PROJECT_STATE.md](PROJECT_STATE.md) and [docs/TEAM_TODO.md](docs/TEAM_TODO.md).
+> **Status (29 Nov 2026):** the recipe is frozen, the final model is trained, and its slim hand-in package
+> (encoder downloaded, not bundled) passes the offline check (D061-D064). The midway model was submitted on
+> 2 Nov; the presentation and report are due 10 Dec. Live status: [PROJECT_STATE.md](PROJECT_STATE.md).
+> Facts for the report, with a claim ledger: [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.
 > Every design decision with its evidence: [DECISIONS.md](DECISIONS.md).
 
 ---
@@ -86,22 +87,45 @@ decline beyond that comes from pinholes inside predicted roads, not from the loo
 [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (KL-094) and
 [docs/RESEARCH_WAVE_2026-11-20.md](docs/RESEARCH_WAVE_2026-11-20.md).
 
-**Held-out estimate (5-fold cross-validation, frozen recipe):** neighbourhood folds over all 4191 labelled
-tiles, each round trained on about 80% of them. Mean staff score of the epoch-60 models is 57.926 (sd 0.866
-over 5 folds). Mean A_K4 at the shipped stop epoch 33 is 0.5882. Against the v1 recipe's CV (DINOv2, D040),
-the per-fold gain is +1.625 score points (SE 0.379, 5/5 folds positive). CV and dev scores come from
-different tiles and are not directly comparable. Tables:
+**Cross-validation estimate (5 folds, frozen recipe):** neighbourhood folds over all 4191 labelled tiles,
+each round trained on about 80% of them. Mean staff score of the epoch-60 models is 57.926 (sd 0.866 over
+5 folds). Mean A_K4 at the shipped stop epoch 33 is 0.5882; it does not differ from epoch 60 (paired +0.006,
+SE 0.007). This is a post-selection estimate: the loss and the stop epoch were chosen on these fold curves,
+and the folds contain the dev tiles used for every other choice (KL-147). Against the v1 recipe's CV
+(DINOv2, D040), the per-fold gain is +1.625 score points (SE 0.379, 5/5 folds positive). CV and dev scores
+come from different tiles and are not directly comparable. Tables:
 [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.2.
 
-**Controls:** on the final recipe, a matched one-step control (trained for K = 1 only) reaches A(1) 0.531.
-The looped model's A(4) is higher by +0.017 on 3/3 seeds. The control collapses past K = 1, while the
-looped model holds to K16 (D057, D060). The October controls on the v1 refiner (untied cores, no feedback,
-state reset, cap 16) are in [docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md).
+**Controls** (frozen recipe, dev, 3 seeds; [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.4, numbers
+copied in [docs/results/final_recipe_w9/](docs/results/final_recipe_w9/)):
+- a matched one-step control (trained for K = 1 only) reaches A(1) 0.531; the looped model's A(4) is higher
+  by +0.017 on 3/3 seeds, and the control collapses past K = 1 (D057, D060). 69% of the looped model's gain
+  over the first guess arrives at step 1;
+- a model retrained without mask feedback (same compute, state carried) scores A(4) 0.0125 lower (3/3
+  seeds). About 92% of that gap is the clDice term;
+- a model with four untied cores scores 0.284 lower, but it also lacks the 16-step progress loss and the
+  K = 6 schedule term, so the direction of the weight-sharing effect is not determined (KL-158);
+- under occlusion the loop fills the hidden road locally (box IoU 0.13 -> 0.52-0.53 at K4).
 
-**What was tested:** 203 refiner arms on dev. 13 are steps of the adopted path, and 22 tried a change that was
-later adopted. 148 were not adopted, 19 are references or placebos, and 1 (the v1 no-feedback control) has no score. Every arm, with its control, paired
+The October controls on the v1 refiner (untied cores, no feedback, state reset, cap 16) are in
+[docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md).
+
+**What was tested:** 205 refiner arms on dev. 13 are steps of the adopted path, and 22 tried a change that was
+later adopted. 149 were not adopted (the untied control among them), 19 are references or placebos, and 2 (the
+v1 and the final-recipe no-feedback controls) have no staff score because an ablation is set. Every arm, with its control, paired
 delta and verdict, is in [docs/REPORT_OVERVIEW.md](docs/REPORT_OVERVIEW.md). The main post-midway tests, the
 caveats to state, and where each number lives are in [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.
+
+## The final model and how to run it
+
+| Item | Value |
+|---|---|
+| Recipe | D053 + Tversky (D061), 60-epoch cosine stopped at epoch 33 (D062), all labelled tiles, seed 11 (D063) |
+| Package | `package.zip`, the file the team uploads to Gradescope (11.1 MiB, sha256 `95db15a9cacea7460e1804526ac40964d1996af2be3a0aacb344cb42178c5c57`), built from [handin/final/](handin/final/) by `scripts/build_final_package.py`; contents: `infer.py`, `encoder.py`, `submission/`, `weights/{h0,refiner}.safetensors`, `weights/package.json`, `LICENSE_encoder.txt`, `SHA256SUMS`, `README.md` |
+| Encoder | not bundled (course rule for unchanged pretrained weights, D064): `infer.py` downloads `timm/vit_large_patch16_dinov3.lvd1689m` at revision `30c1109559f65dea34316b0d4842d35c5771fe11` (public, about 1.2 GB, needs network) or uses `--encoder-weights model.safetensors`; every tensor is hash-checked against `weights/package.json` (KL-157) |
+| Run it | `python infer.py --input <tile or folder> --output out` (K = 4 by default; masks in `out/masks_K4/`); options in [handin/final/README.md](handin/final/README.md) |
+| Checks | PACKAGE_OK: 0 differing pixels against the staff evaluator at K 0/1/2/4/8 on 10 dev tiles (job 9020277); download path equals the offline masks on 2 tiles at K4 (job 9020386) |
+| Score claim | no out-of-sample score for the final model itself (KL-124); quote the recipe's CV estimate ([docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.2) |
 
 ## Repository structure
 
@@ -113,12 +137,14 @@ scripts/             entry points: training, evaluation, screens, diagnostics, p
   qsub/              SGE job scripts for the BU SCC (one per task)
 configs/             training configs (JSON); screen arms are generated by scripts/screen.py
 splits/              split manifests (train / dev / holdout) and the tile-abutment graph
-handin/              hand-in packages: midway/ (submitted 2 Nov) and final/ (offline, encoder bundled)
+handin/              hand-in packages: midway/ (submitted 2 Nov) and final/ (source of the final package; encoder downloaded, D064)
 experiments/         pre-registered predictions, written before each evaluation
-docs/                handbook, getting started, results tables, known limitations, task overview
+docs/                report facts, results overview and figures, known limitations, results tables; older guides
+  results/           small result files behind the final-recipe facts (copies of team-folder artifacts, with sha256)
+  history/           superseded plans and notes
 handout/             course handout, team outline, and the staff's original README
 env/                 environment build and freeze jobs, pinned lock file
-tests/               pytest suite (about 1500 tests)
+tests/               pytest suite (about 1700 tests)
 ```
 
 Data (`/projectnb/ec523kb/projects/RoadSeg/`), feature caches, runs and weights are kept outside git in
@@ -195,6 +221,8 @@ qsub scripts/qsub/test_suite.qsub                 # staff unittest suite + pytes
   fetched or reconstructed.
 - **Seeds:** seed 523 is the staff stress seed and is never used for training.
 - **Pre-registration:** every control gets a written prediction before it is evaluated (`experiments/`).
+  Exception: the retrained no-feedback and untied controls on the final recipe were run after the freeze
+  without one (D065, KL-159).
 - **Traceability:** every reported number comes from a committed script and an output artifact that
   records seed, git hash, GPU-hours and peak memory.
 - **Known limitations** each get a row in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
@@ -203,17 +231,26 @@ qsub scripts/qsub/test_suite.qsub                 # staff unittest suite + pytes
 
 | Document | Purpose |
 |---|---|
-| [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | Concepts, setup and the first day on the SCC |
-| [docs/HANDBOOK.html](docs/HANDBOOK.html) | Team handbook |
-| [docs/TASK_OVERVIEW.md](docs/TASK_OVERVIEW.md) · [docs/TEAM_TODO.md](docs/TEAM_TODO.md) | Who does what, what is open |
+| [PROJECT_STATE.md](PROJECT_STATE.md) | Current status, final model and package (header); the rest is the 2 Nov snapshot |
 | [DECISIONS.md](DECISIONS.md) | Every decision with evidence and alternatives |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Open and closed limitations (KL rows) |
-| [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) | Facts for the report: final model, CV estimate, controls, what was tested, caveats (section 0) |
+| [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) | Facts for the report: final model, CV estimate, controls, what was tested, caveats, claim ledger (section 0); sections 1-10 are the midway snapshot |
+| [docs/results/final_recipe_w9/](docs/results/final_recipe_w9/) | Eval reports, strata, stress-region and timing files behind section 0.4 (copies, with sha256) |
 | [docs/REPORT_OVERVIEW.md](docs/REPORT_OVERVIEW.md) | Every refiner arm on dev with control, delta and verdict (generated; figures in `docs/figures/report/`) |
 | [docs/SCREEN_RESULTS.md](docs/SCREEN_RESULTS.md) · [docs/RESULTS_TABLES.md](docs/RESULTS_TABLES.md) | v2 screen waves 1-3 (Oct-Nov 2) and v1 refiner tables (Oct); generated snapshots of those phases |
 | [docs/STAFF_ANSWERS.md](docs/STAFF_ANSWERS.md) | Staff rulings and hand-in facts |
 | [docs/RESEARCH_WAVE_2026-11-20.md](docs/RESEARCH_WAVE_2026-11-20.md) | Audit and test plans (20 Nov) |
 | [handout/project_a.pdf](handout/project_a.pdf) | Course handout (contract, metrics, grading) |
+| [handin/final/README.md](handin/final/README.md) · [handin/midway/](handin/midway/) | Final package instructions; midway hand-in (2 Nov) |
+
+Historical documents (kept for the record; they describe the project before the recipe freeze and are not
+current): [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) (Oct setup guide, still valid for the environment),
+[docs/HANDBOOK.html](docs/HANDBOOK.html) (10 Nov), [docs/TASK_OVERVIEW.md](docs/TASK_OVERVIEW.md) (11 Nov),
+[docs/TEAM_TODO.md](docs/TEAM_TODO.md) (26 Nov), [docs/MEETING_NOTES_2026-11-03.md](docs/MEETING_NOTES_2026-11-03.md),
+[docs/MIDWAY_HANDIN.md](docs/MIDWAY_HANDIN.md), [docs/IMPROVEMENT_IDEAS.md](docs/IMPROVEMENT_IDEAS.md),
+[docs/H0_ENCODER_TASKS.md](docs/H0_ENCODER_TASKS.md), [docs/MEMORY_TABLE.md](docs/MEMORY_TABLE.md),
+[docs/TESTING_REDISTRIBUTION.md](docs/TESTING_REDISTRIBUTION.md), `docs/history/`, and `docs/superpowers/` (plans and
+reviews of the build).
 
 ## Team
 

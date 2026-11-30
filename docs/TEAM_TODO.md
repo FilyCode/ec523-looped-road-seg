@@ -1,5 +1,7 @@
 # Team to-do (updated 26 Nov 2026)
 
+> Status 29 Nov 2026: the recipe is frozen and the final model is trained and packaged (D061-D064); items below marked open that concern the final model, the offline package run and the stop epoch are done. Open: report, slides, leaderboard nomination, upload by the owner. Current state: PROJECT_STATE.md.
+
 Tick a box and add your name when you finish something. Wave 4 is closed (plan
 `docs/superpowers/plans/2026-11-02-wave4.md`, sections "Results" and "Wave close"); ideas with status per item:
 `docs/IMPROVEMENT_IDEAS.md`; open limitations: `docs/KNOWN_LIMITATIONS.md`. Facts for the report:
@@ -326,3 +328,9 @@ and its runs into its own plan section.
   `team_shared/messages/2026-11-21_rocio_cleanup_list.txt` line 32) -- this dirty-checkpoint eval was
   superseded by the clean `refiner_v1_capb_s11/eval_dev` run, nothing still reads it.
 - [ ] Remove finished worktrees under `/projectnb/ec523kb/students/phitro/worktrees/`.
+
+## Backlog after the hand-in (wave-15 review, 29 Nov; optional)
+
+- [ ] Add a test that `--encoder-weights` beats a bundled `encoder.safetensors` in `handin/final/encoder.py` (critic F3). Both sources are hash-checked and give identical output; do it at the next edit of `encoder.py`.
+- [ ] Optional: stress regions at K 0/4/8 (inference only, about 1 h on one L40S) to see whether the occlusion fill converges (anomaly F5b). Only if the report wants a K8 claim.
+- [ ] Optional: hand-tag the road-free dev tiles where the K4 prediction has road, as unlabelled road vs false positive (about 15 min, by a person; anomaly F6). Only if the report wants to say the loop completes roads the labels missed.

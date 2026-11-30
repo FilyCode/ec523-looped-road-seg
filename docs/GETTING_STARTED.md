@@ -1,5 +1,7 @@
 # Getting started — EC523 Project A
 
+> HISTORICAL snapshot (October 2026; setup and environment steps still apply): written before the recipe freeze. For the final model read PROJECT_STATE.md and docs/REPORT_FACTS.md section 0.
+
 What this project is, what we already have, how the pieces fit, and what to do next.
 Written for someone new to the topic. Deeper detail: `handout/project_a.pdf` (the rules) and
 `handout/EC523_ProjectA_Outline.pdf` (our plan). Snapshot of 2026-10-06; whole file re-checked
