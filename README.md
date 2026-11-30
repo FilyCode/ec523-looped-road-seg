@@ -102,7 +102,9 @@ copied in [docs/results/final_recipe_w9/](docs/results/final_recipe_w9/)):
   by +0.017 on 3/3 seeds, and the control collapses past K = 1 (D057, D060). 69% of the looped model's gain
   over the first guess arrives at step 1;
 - a model retrained without mask feedback (same compute, state carried) scores A(4) 0.0125 lower (3/3
-  seeds). About 92% of that gap is the clDice term;
+  seeds). About 39% of that gap is the metric rewarding a lattice of tiny holes the feedback model leaves
+  (KL-094, KL-152); with holes of up to 16 px filled the gap is 0.008 (3/3 seeds), spread over IoU, clDice and
+  boundary IoU;
 - a model with four untied cores scores 0.284 lower, but it also lacks the 16-step progress loss and the
   K = 6 schedule term, so the direction of the weight-sharing effect is not determined (KL-158);
 - under occlusion the loop fills the hidden road locally (box IoU 0.13 -> 0.52-0.53 at K4).
