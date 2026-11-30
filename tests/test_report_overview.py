@@ -124,6 +124,12 @@ def test_w7_arms_get_wave_7_stage_and_chapter_4():
     assert ro.stage_of("v2s_w6b_vl_prog16") == "wave 6b"
 
 
+def test_final_wave_controls_get_their_own_stage_not_wave_2():
+    assert ro.stage_of("v2s_w11_nofb_tversky_lr5e4_hole2_v3l") == "wave 11 (controls on final recipe)"
+    assert ro.stage_of("v2s_w11_untied_tversky_lr5e4_hole2_v3l") == "wave 11 (controls on final recipe)"
+    assert ro.stage_of("v2s_w10_final_tversky_e60s33") == "wave 10 (final model)"
+
+
 def test_recipe_ranking_is_labelled_highest_dev_mean_not_final(tmp_path, monkeypatch):
     monkeypatch.setattr(ro, "FINAL_CANDIDATES", ("v2s_c1", "v2s_c2", "v2s_c3"))
     for arm, vals in (("v2s_c1", (50.0, 50.2)), ("v2s_c2", (50.1, 50.3)), ("v2s_c3", (60.0,))):

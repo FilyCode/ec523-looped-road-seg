@@ -4,6 +4,9 @@
 Usage: report_overview.py [--runs $TEAM/runs] [--out-md docs/REPORT_OVERVIEW.md]
                           [--fig-dir docs/figures/report] [--no-figures]
 
+Writes <fig-dir>/overview.csv on every run, also with --out-md pointing elsewhere or --no-figures; to
+render into scratch without touching the tracked CSV, pass --fig-dir <scratch dir> as well.
+
 Reads (read-only) every <runs>/<run>/run.json whose name is <arm>_s<seed> with arm v2s_*, refiner_v1* or
 tblst800_*; the dev report is <run>/eval_dev/report.json, else any <runs>/eval_*/report.json whose
 "train_run" names that run (separate eval folders). Long-K curves: eval_dev_longk32/ or eval_dev_longk/
@@ -209,6 +212,8 @@ STAGES = (
     (r"^v2s_w6_", "wave 6"),
     (r"^v2s_w7_", "wave 7"),
     (r"^v2s_w9_", "wave 9 (freeze)"),
+    (r"^v2s_w10_", "wave 10 (final model)"),
+    (r"^v2s_w11_", "wave 11 (controls on final recipe)"),
     (r"^tblst800_", "core dropout (Tony)"),
     (r"^v2s_", "wave 2"),
 )
