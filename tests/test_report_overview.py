@@ -275,3 +275,42 @@ def test_steps_taken_from_loss_log(tmp_path):
     (d / "loss_log.json").write_text(json.dumps([{"step": 50}, {"step": 9400}]))
     rows, _ = rows_by_arm(tmp_path)
     assert rows["v2s_m0"]["steps"] == 9400
+
+
+@pytest.mark.parametrize(
+    ("arm", "expected"),
+    [
+        ("v2s_w9_tversky_lr5e4_hole2_k1_v3l", True),
+        ("refiner_v1_k1", True),
+        ("refiner_v1_capb", True),
+        ("v2s_w9_tversky_lr5e4_hole2_v3l", False),
+        ("v2s_w5g_prog16_k16", False),
+        ("v2s_w5k_k8", False),
+    ],
+)
+def test_k1_only_rule_matches_k1_trained_controls_only(arm, expected):
+    assert bool(ro.K1_ONLY_ARM.search(arm)) is expected
+
+
+def test_split_k1_only_removes_them_from_tests_panel_rows():
+    rows = [{"arm": "refiner_v1_k1"}, {"arm": "v2s_a"}, {"arm": "refiner_v1_capb"}]
+    kept, dropped = ro.split_k1_only(rows)
+    assert [r["arm"] for r in kept] == ["v2s_a"]
+    assert [r["arm"] for r in dropped] == ["refiner_v1_k1", "refiner_v1_capb"]
+
+
+def test_change_adopted_is_hollow_and_distinct_from_adopted_and_legend_lists_pending():
+    assert ro.verdict_face("adopted") == ro.VERDICT_COLOUR["adopted"]
+    assert ro.verdict_face("change adopted") == "none"
+    handles = ro.verdict_handles(v for v in ["adopted", "change adopted", "pending", "not adopted"])
+    labels = [h.get_label() for h in handles]
+    assert labels == ["adopted", "change adopted", "not adopted", "pending"]
+    by = dict(zip(labels, handles, strict=True))
+    assert by["change adopted"].get_markerfacecolor() == "none"
+    assert by["adopted"].get_markerfacecolor() != "none"
+
+
+def test_final_label_replaces_highest_only_for_the_frozen_arm():
+    assert ro.stage_label(ro.HIGHEST, ro.FROZEN_ARM) == ro.FROZEN_LABEL
+    assert ro.stage_label(ro.HIGHEST, "v2s_other") == ro.HIGHEST
+    assert ro.stage_label("v1", ro.FROZEN_ARM) == "v1"
