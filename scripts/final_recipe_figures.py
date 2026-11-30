@@ -8,8 +8,9 @@ Reads (read-only) only the committed copies in --data-dir: eval_reports/*.json (
 stress_regions_w9_s1*.json, strata_w9_s1*.json, timing.json, cv_epoch_w9_cv_prog16_lr5e4_hole2_tversky.json.
 Writes <out-dir>/<stem>.png (dpi 200) and <stem>.pdf for stems: a_by_k, occlusion_by_k, strata_gt_road,
 feedback_components, cv_epoch, time_per_tile. Prints one RESULT line per headline number (unrounded, with n).
-A = 0.5 road IoU + 0.3 clDice + 0.2 boundary IoU (dev). --holefill is accepted for a later panel; the
-figures do not use it yet, and without it nothing is added.
+A = 0.5 road IoU + 0.3 clDice + 0.2 boundary IoU (dev). feedback_components gets panel c (frozen minus
+no-feedback K4 gap, raw vs holes <= 16 px filled) from <data-dir>/holefill_pinholes_w9_nofb_untied.json
+when that file exists, or from --holefill PATH; if neither exists the panel is omitted.
 """
 
 import argparse
@@ -44,6 +45,7 @@ MODELS = {
 A_LABEL = "A = 0.5 IoU + 0.3 clDice + 0.2 BIoU (dev)"
 STEM_ORDER = ("a_by_k", "occlusion_by_k", "strata_gt_road", "feedback_components", "cv_epoch",
               "time_per_tile")
+HOLEFILL_FILE = "holefill_pinholes_w9_nofb_untied.json"
 CV_FILE = "cv_epoch_w9_cv_prog16_lr5e4_hole2_tversky.json"
 plt.rcParams.update({"font.size": 10, "axes.titlesize": 10, "axes.labelsize": 10, "legend.fontsize": 9,
                      "xtick.labelsize": 9, "ytick.labelsize": 9, "axes.spines.top": False,
@@ -84,6 +86,24 @@ def feedback_gap(data_dir, k=4):
              "BIoU": 0.2 * (fz["boundary_iou"] - nf["boundary_iou"])}
         gap = quality(fz) - quality(nf)
         rows.append({"seed": s, "gap": gap, "contrib": w, "share": {c: v / gap for c, v in w.items()}})
+    return rows
+
+
+def holefill_gap(path, k=4):
+    """Per seed: frozen (w9) minus no-feedback at K for 'raw' and 'fill16' (holes <= 16 px filled): gap in
+    A and weighted component contributions (0.5 dIoU, 0.3 dclDice, 0.2 dBIoU)."""
+    runs = load(path)["runs"]
+    rows = []
+    for s in SEEDS:
+        row = {"seed": s}
+        for variant in ("raw", "fill16"):
+            fz = runs[f"w9_s{s}"]["K"][str(k)]["overall"][variant]
+            nf = runs[f"nofb_s{s}"]["K"][str(k)]["overall"][variant]
+            row[variant] = {"gap": quality(fz) - quality(nf),
+                            "contrib": {"IoU": 0.5 * (fz["road_iou"] - nf["road_iou"]),
+                                        "clDice": 0.3 * (fz["cldice"] - nf["cldice"]),
+                                        "BIoU": 0.2 * (fz["boundary_iou"] - nf["boundary_iou"])}}
+        rows.append(row)
     return rows
 
 
@@ -220,8 +240,10 @@ def fig_strata(per_seed, out_dir):
     save(fig, out_dir, "strata_gt_road")
 
 
-def fig_feedback(gap_rows, ratios, out_dir):
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4.2))
+def fig_feedback(gap_rows, ratios, out_dir, hole_rows=None):
+    ncols = 3 if hole_rows else 2
+    fig, axes = plt.subplots(1, ncols, figsize=(5 * ncols, 4.2))
+    ax1, ax2 = axes[0], axes[1]
     comps = (("clDice", OI["green"]), ("IoU", OI["blue"]), ("BIoU", OI["orange"]))
     width = 0.25
     for i, (c, color) in enumerate(comps):
@@ -241,6 +263,27 @@ def fig_feedback(gap_rows, ratios, out_dir):
     ax2.set_ylabel("predicted / true skeleton length")
     ax2.set_title("b) skeleton length ratio on dev (n = 3 seeds)")
     ax2.legend()
+    if hole_rows:
+        ax3 = axes[2]
+        for j, row in enumerate(hole_rows):
+            for i, variant in enumerate(("raw", "fill16")):
+                x = j + (i - 0.5) * 0.4
+                pos = neg = 0.0
+                for c, color in comps:
+                    v = row[variant]["contrib"][c]
+                    bottom = pos if v >= 0 else neg
+                    ax3.bar(x, v, 0.36, bottom=bottom, color=color,
+                            hatch="//" if variant == "fill16" else None,
+                            edgecolor="white", label=c if (j, i) == (0, 0) else None)
+                    pos, neg = (pos + v, neg) if v >= 0 else (pos, neg + v)
+                ax3.scatter([x], [row[variant]["gap"]], color="black", marker="_", s=300, zorder=4,
+                            label="gap in A" if (j, i) == (0, 0) else None)
+        ax3.axhline(0, color="black", lw=0.8)
+        ax3.set_xticks([j + (i - 0.5) * 0.4 for j in range(len(hole_rows)) for i in (0, 1)])
+        ax3.set_xticklabels([f"s{r['seed']}\n{v}" for r in hole_rows for v in ("raw", "filled")], fontsize=8)
+        ax3.set_ylabel("weighted contribution to A gap (K=4)")
+        ax3.set_title("c) raw vs holes <= 16 px filled (hatched), n = 3 seeds", fontsize=9)
+        ax3.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=4)
     save(fig, out_dir, "feedback_components")
 
 
@@ -280,7 +323,7 @@ def fig_time(timing, out_dir):
     save(fig, out_dir, "time_per_tile")
 
 
-def results(data, gap_rows, ratios, sr, ps):
+def results(data, gap_rows, ratios, sr, ps, hole_rows=None):
     """Print the headline numbers (unrounded) with n."""
     def r(name, val, n):
         print(f"RESULT {name} = {val!r} (n={n} seeds)")
@@ -295,6 +338,12 @@ def results(data, gap_rows, ratios, sr, ps):
         print(f"RESULT feedback gap K4 seed {row['seed']}: gap_A = {row['gap']!r}, "
               f"share clDice = {sh['clDice']!r}, "
               f"IoU = {sh['IoU']!r}, BIoU = {sh['BIoU']!r} (n=1 seed)")
+    for row in hole_rows or []:
+        for variant in ("raw", "fill16"):
+            v = row[variant]
+            print(f"RESULT hole-fill {variant} K4 seed {row['seed']}: gap_A = {v['gap']!r}, weighted IoU = "
+                  f"{v['contrib']['IoU']!r}, clDice = {v['contrib']['clDice']!r}, BIoU = "
+                  f"{v['contrib']['BIoU']!r} (n=1 seed)")
     for model in ("frozen", "nofb"):
         r(f"skeleton length ratio K4 {model} per seed", ratios[model][4], 3)
     occ = sr[("occlusion", "stress", 0, "box")]
@@ -311,7 +360,7 @@ def main(argv=None):
     ap.add_argument("--data-dir", default=str(REPO / "docs/results/final_recipe_w9"))
     ap.add_argument("--out-dir", default=str(REPO / "docs/figures/final"))
     ap.add_argument("--only", default="", help="comma-separated stems; default all")
-    ap.add_argument("--holefill", default=None, help="optional hole-fill json; reserved, no panel yet")
+    ap.add_argument("--holefill", default=None, help="hole-fill json; default <data-dir>/" + HOLEFILL_FILE)
     args = ap.parse_args(argv)
     only = [s for s in args.only.split(",") if s] or list(STEM_ORDER)
     bad = sorted(set(only) - set(STEM_ORDER))
@@ -323,7 +372,11 @@ def main(argv=None):
     ratios = {m: len_ratio_by_k(d, m) for m in ("frozen", "nofb")}
     sr = stress_regions(d)
     ps = strata(d)
-    results(data, gap_rows, ratios, sr, ps)
+    hf = Path(args.holefill) if args.holefill else Path(d) / HOLEFILL_FILE
+    hole_rows = holefill_gap(hf) if hf.is_file() else None
+    if args.holefill and hole_rows is None:
+        ap.error(f"--holefill {hf} does not exist")
+    results(data, gap_rows, ratios, sr, ps, hole_rows)
     if "a_by_k" in only:
         fig_a_by_k(data, out)
     if "occlusion_by_k" in only:
@@ -331,7 +384,7 @@ def main(argv=None):
     if "strata_gt_road" in only:
         fig_strata(ps, out)
     if "feedback_components" in only:
-        fig_feedback(gap_rows, ratios, out)
+        fig_feedback(gap_rows, ratios, out, hole_rows)
     if "cv_epoch" in only:
         fig_cv(load(Path(d) / CV_FILE), out)
     if "time_per_tile" in only:

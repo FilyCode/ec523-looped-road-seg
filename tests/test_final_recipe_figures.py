@@ -40,3 +40,20 @@ def test_only_selects_stems_and_rejects_unknown(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["time_per_tile.pdf", "time_per_tile.png"]
     with pytest.raises(SystemExit):
         ffig.main(["--data-dir", str(DATA), "--out-dir", str(tmp_path), "--only", "nope"])
+
+
+def test_holefill_gap_matches_raw_json_fields_and_panel_is_optional(tmp_path):
+    hf = DATA / ffig.HOLEFILL_FILE
+    runs = json.loads(hf.read_text())["runs"]
+    rows = ffig.holefill_gap(hf)
+    for row in rows:
+        s = row["seed"]
+        fz = runs[f"w9_s{s}"]["K"]["4"]["overall"]["fill16"]["quality"]
+        nf = runs[f"nofb_s{s}"]["K"]["4"]["overall"]["fill16"]["quality"]
+        assert row["fill16"]["gap"] == pytest.approx(fz - nf, abs=1e-12), \
+            "filled gap differs from the raw quality fields"
+        assert sum(row["fill16"]["contrib"].values()) == pytest.approx(fz - nf, abs=1e-9), \
+            "weighted components do not sum to the filled gap"
+    missing = tmp_path / "nope.json"
+    with pytest.raises(SystemExit):
+        ffig.main(["--data-dir", str(DATA), "--out-dir", str(tmp_path), "--holefill", str(missing)])
