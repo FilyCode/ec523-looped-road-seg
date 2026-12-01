@@ -1,0 +1,45 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_cdrop_train
+#$ -l h_rt=10:00:00
+#$ -pe omp 3
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# Arm cdrop, one seed (experiments/cdrop_core_dropout_tblst800.md): train with scripts/train_refiner_dropout.py,
+# evaluate on dev exactly as scripts/qsub/screen_run.qsub evaluates the reference (K 0,1,2,4,8, stress K4, no
+# kept probabilities), then scripts/cdrop.py verdict over every seed evaluated so far.
+# Refuses to start unless CHECK (scripts/cdrop.py check result.json) passed and SUITE_LOG (a test_suite.qsub log)
+# says SUITE_OK: queue it with -hold_jid on both jobs. Evaluation is allowed only because the prediction is
+# committed (D009).
+# usage: qsub -hold_jid <check>,<suite> -v CFG=configs/w4_rgb_enrich_color_cdrop10.json,SEED=11,CHECK=<result.json>,SUITE_LOG=<log> scripts/qsub/cdrop_train.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+: "${CFG:?set CFG}" "${SEED:?set SEED}" "${CHECK:?set CHECK}" "${SUITE_LOG:?set SUITE_LOG}"
+ARM=$(basename "$CFG" .json)
+RUN=tblst800_${ARM}_s$SEED
+RUN_DIR=$TEAM/runs/$RUN
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l) run $RUN"
+$PY -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["pass"] else 1)' "$CHECK" \
+  || { echo "CDROP_FAIL pre-check $CHECK did not pass"; exit 1; }
+grep -q '^SUITE_OK' "$SUITE_LOG" || { echo "CDROP_FAIL test suite $SUITE_LOG is not SUITE_OK"; exit 1; }
+[ -e "$RUN_DIR" ] && { echo "CDROP_FAIL $RUN_DIR exists (a dropout run cannot resume: KL-149)"; exit 1; }
+
+$PY scripts/train_refiner_dropout.py --config "$CFG" --name "$RUN" --seed "$SEED"
+[ -s "$RUN_DIR/refiner_ema.safetensors" ] || { echo "CDROP_FAIL no refiner_ema.safetensors"; exit 3; }
+
+$PY scripts/run_eval.py --checkpoint "$RUN_DIR/refiner_ema.safetensors" \
+  --manifest splits/manifests/dev.json --out "$RUN_DIR/eval_dev" --device cuda \
+  --ks 0,1,2,4,8 --stress-ks 4 --variant v2 --train-run "$RUN_DIR/run.json" --keep-probs ""
+[ -s "$RUN_DIR/eval_dev/report.json" ] || { echo "CDROP_FAIL no eval_dev/report.json"; exit 4; }
+
+$PY scripts/cdrop.py verdict --runs "$TEAM/runs" --arm "tblst800_${ARM}_s{seed}" \
+  --ref "v2s_w4_rgb_enrich_color_s{seed}" --curve-ref v2s_w4_rgb_enrich_color_e30s22_s11 \
+  --out "$TEAM/runs/analysis_tblst800_cdrop/verdict_${ARM}_after_s${SEED}_$JOB_ID.json"
+echo "CDROP_DONE $RUN"
