@@ -1,0 +1,45 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_cache_v3l2048p
+#$ -l h_rt=04:00:00
+#$ -pe omp 4
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# W10 (owner 25 Nov): feature cache of DINOv3-L/16 at 2048 px area-pooled to 64x64
+# (roadseg/encoders/side_v3l_2048.py) -> $TEAM/features/dinov3_l16_2048p-<weights sha12>/.
+# MODE=clean (default): --variant clean, every split (train 2522 + dev 1112 + holdout 557 tiles, ~33.5 GB).
+#   H0 (scripts/train_h0.py, id64) reads clean train + dev; the refiner arm w6_lr5e4_hole2 has `enrich`, so it
+#   encodes RGB on the fly and reads no feature file; holdout clean is only for the later CV.
+# MODE=stress: stress1001 for train, then dev+holdout (~33.5 GB). Not read by this test (enrich reads the stress
+#   PNGs); train_refiner.py's CV guard (missing_stress) requires the files for the later CV rounds.
+# usage: qsub scripts/qsub/build_cache_v3l_2048p.qsub   |   qsub -v MODE=stress scripts/qsub/build_cache_v3l_2048p.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+export ROADSEG_ENCODER_MODULE=roadseg.encoders.side_v3l_2048
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+trap 'echo CACHE_2048P_FAIL >&2' ERR
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l) mode=${MODE:-clean}"
+$PY -c "import sys; sys.path[:0] = ['.', 'cli']; from roadseg.encoder_select import active_encoder as a; assert a.NAME == 'dinov3_l16_2048p', a.NAME; print('ENCODER', a.__name__, a.NAME, a.IMG_SIZE, a.GRID, a.ENCODER_FILE)"
+# The shared 1024 px weights must already exist: save_encoder must say ENCODER_EXISTS, never write a copy.
+SAVE_OUT=$($PY scripts/save_encoder.py); echo "$SAVE_OUT"
+[[ "$SAVE_OUT" == ENCODER_EXISTS* ]] || { echo "save_encoder did not find the shared weights" >&2; false; }
+case "${MODE:-clean}" in
+    clean)  $PY scripts/build_cache.py --variant clean ;;
+    stress) $PY scripts/build_cache.py --variant stress1001
+            $PY scripts/build_cache.py --variant stress1001 --splits dev,holdout ;;
+    *) echo "unknown MODE=$MODE" >&2; false ;;
+esac
+D=$($PY -c "import sys; sys.path[:0] = ['.', 'cli']; from roadseg import paths; from roadseg.encoder_select import active_encoder as a; k = a.cache_key(); print(paths.TEAM / 'features' / f'{k.encoder}-{k.weights_sha256[:12]}')")
+V=$([ "${MODE:-clean}" = clean ] && echo clean || echo stress1001)
+for s in train dev holdout; do
+    n=$(find "$D/$V/$s" -name '*.safetensors' | wc -l)
+    want=$($PY -c "import sys; sys.path[:0] = ['.', 'cli']; from roadseg import data; print(sum(t.split == '$s' for t in data.read_split('splits/roadseg_v1.csv')))")
+    echo "TILES $V/$s $n of $want"
+    [ "$n" -eq "$want" ] || { echo "cache $V/$s has $n files, split has $want tiles" >&2; false; }
+done
+du -sh "$D"
+echo CACHE_2048P_DONE
