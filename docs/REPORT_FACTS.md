@@ -102,7 +102,7 @@ From `docs/REPORT_OVERVIEW.md` section A. Δ = paired mean over shared seeds vs 
 
 Dev was used to choose every step (KL-147), so these are selection-time numbers; the paired deltas are the
 informative part. Seed-to-seed sd is 0.06-0.27, and same-seed GPU reruns move a score by up to 0.63
-(Tony's KL-150, on branch `tony`, not yet merged to main).
+(Tony's KL-150).
 
 ### 0.4 Controls and loop behaviour on the final recipe
 
@@ -180,7 +180,7 @@ Main post-midway tests on the final schedule (60 epochs, stop 33), Δ paired vs 
 | optimisation (lr 2e-4, cooldown 5, EMA 0.9995, wd x2 / x5, clip 3 / 10) | `v2s_w6_*`, `v2s_w7_clip*` | DINOv2 | 2 each | -0.490 to +0.044 | prog16 | none adopted | REPORT_OVERVIEW |
 | architecture (gate, window 4) | `v2s_w7_arch_*` | DINOv2 | 2 | +0.037 / +0.106 | prog16 | not adopted (inside noise) | REPORT_OVERVIEW |
 | stress fraction 50% | `v2s_w7_stress50` | DINOv2 | 2 | +0.050 | prog16 | not adopted | REPORT_OVERVIEW |
-| core dropout 10/30/50% (Tony) | `tblst800_w4_rgb_enrich_color_cdrop*` | DINOv2 | 1-3 | -0.520 to +0.181 (30% rerun +0.057) | v1 recipe 30 ep | not adopted | Tony's KL-149/150 (branch `tony`, not merged) |
+| core dropout 10/30/50% (Tony) | `tblst800_w4_rgb_enrich_color_cdrop*` | DINOv2 | 1-3 | -0.520 to +0.181 (30% rerun +0.057) | v1 recipe 30 ep | not adopted | Tony's KL-149/150 |
 
 Banned by the handout, so not tested: test-time augmentation, ensembles, threshold tuning (staff answers,
 `docs/STAFF_ANSWERS.md`). Already-tried list before 20 Nov: `docs/RESEARCH_WAVE_2026-11-20.md` section 8.
@@ -193,7 +193,7 @@ Banned by the handout, so not tested: test-time augmentation, ensembles, thresho
 - The CV full score is at epoch 60; the shipped stop is 33. At 33 only A_K4 exists (0.5882 vs 0.5824 at 60);
   the paired difference is +0.0058 (SE 0.0071), so the two do not differ. The CV folds selected the loss and the
   stop epoch, and contain the dev tiles: a post-selection estimate, not a held-out one.
-- Same-seed GPU nondeterminism reaches 0.63 score points (Tony's KL-150, on branch `tony`, not yet merged to main); 2-seed screens cannot resolve gains
+- Same-seed GPU nondeterminism reaches 0.63 score points (Tony's KL-150); 2-seed screens cannot resolve gains
   below that.
 - Tversky's gain is small: +0.130 on dev, A_K4 +0.0028 in CV (about 2 SE); the full CV score difference is
   inside noise.

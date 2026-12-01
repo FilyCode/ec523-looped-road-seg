@@ -1,0 +1,33 @@
+#!/bin/bash -l
+#$ -P ec523kb
+#$ -N rs_cdrop_check
+#$ -l h_rt=01:30:00
+#$ -pe omp 3
+#$ -l mem_per_core=4G
+#$ -l gpus=1
+#$ -l gpu_type=L40S
+#$ -j y
+#$ -o /projectnb/ec523kb/students/phitro/team_shared/runs/logs/$JOB_NAME.$JOB_ID.log
+#$ -cwd
+# GPU pre-check of arm cdrop (scripts/cdrop.py check; experiments/cdrop_core_dropout_tblst800.md): one epoch at
+# p = 0 and one at p = P, both from CONTROL's recorded config, then the four check conditions against CONTROL.
+# Writes $TEAM/runs/tblst800_cdrop_check_<job>/result.json; exits 1 unless the check passes.
+# usage: qsub [-v CONTROL=v2s_w4_rgb_enrich_color_s11,P=0.1] scripts/qsub/cdrop_check.qsub
+set -euo pipefail
+export HF_HOME=/projectnb/ec523kb/students/phitro/hf_cache
+export OMP_NUM_THREADS=${NSLOTS:-1} MKL_NUM_THREADS=${NSLOTS:-1} OPENBLAS_NUM_THREADS=${NSLOTS:-1}  # torch/BLAS threads = granted slots (SCC kills over-use)
+PY=/projectnb/ec523kb/students/phitro/envs/ec523-roadseg/bin/python
+TEAM=/projectnb/ec523kb/students/phitro/team_shared
+CONTROL=${CONTROL:-v2s_w4_rgb_enrich_color_s11}
+P=${P:-0.1}
+OUT=$TEAM/runs/tblst800_cdrop_check_$JOB_ID
+mkdir -p "$OUT"
+echo "commit $(git rev-parse --short HEAD) dirty=$(git status --porcelain --untracked-files=no | wc -l) control $CONTROL p $P"
+for TAG in p0 pdrop; do
+  PV=$([ "$TAG" = p0 ] && echo 0 || echo "$P")
+  $PY scripts/cdrop.py config --from-run "$TEAM/runs/$CONTROL" --p "$PV" --name "cdrop_check_$TAG" --stop-epoch 1 \
+    --out "$OUT/$TAG.json"
+  $PY scripts/train_refiner_dropout.py --config "$OUT/$TAG.json" --name "tblst800_cdrop_check_${TAG}_$JOB_ID"
+done
+$PY scripts/cdrop.py check --control "$TEAM/runs/$CONTROL" --p0 "$TEAM/runs/tblst800_cdrop_check_p0_$JOB_ID" \
+  --pdrop "$TEAM/runs/tblst800_cdrop_check_pdrop_$JOB_ID" --out "$OUT/result.json"

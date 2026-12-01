@@ -603,7 +603,7 @@ sweeps: D047-D051, D053, D054, D057, D059); the matched one-step control (D060);
 K, clDice from step 2, with its references and placebos); several fixes of a recurring encoder-switch bug.
 
 **Tony (Tzu-tong).** The core-dropout series (p 0.1, 0.3, 0.5 and a rerun), each with its prediction and rule committed
-before evaluation, a reproduction pre-check and a 346-line test file (branch `tony`, not merged); the discovery and
+before evaluation, a reproduction pre-check and a 346-line test file (merged to main on 1 Dec); the discovery and
 measurement of GPU training nondeterminism (KL-150: same seed, same settings, up to 0.63 score apart), which set the
 noise bar for every claim in this guide; the wrapper limitations (KL-149).
 
@@ -635,8 +635,9 @@ exploratory; and control B's registration was committed after its first evaluati
 - **What it is:** the looped refiner of 3.4 without the later extras: plain window attention and MLP in 3 blocks, the
   answer tokeniser, the memory z, the linear readout and the bounded update. Loss BCE + Lovász + clDice, 4 unrolled
   steps, lr 3e-4, 30 epochs, no augmentation.
-- **What changed:** nothing; this is the reference. `v2s_base` is the same configuration, used as the control of the
-  v2 screen.
+- **What changed:** nothing; this is the reference. `v2s_base` is the same configuration, retrained from a clean commit
+  (893cffe, 25 Oct) as the control of the v2 screen. Its weights came out bit-identical to `refiner_v1`'s, so the two
+  rows have the same scores: in October, training on the GPU was exactly reproducible (contrast card G7).
 - **Why we tried it:** the simplest model that follows the staff contract; everything else is measured against it.
 - **How we tested it:** 3 seeds; K = 0 (y0), 1, 2, 4, 6, 8 and stress K4; paired tile bootstrap for confidence
   intervals (2000 resamples of the 1112 dev tiles).
@@ -699,8 +700,9 @@ exploratory; and control B's registration was committed after its first evaluati
 - **Why we tried it:** Rocio's E3: does multi-step help less when each step can already move far?
 - **How we tested it:** interaction contrast [A4(cap16, 4 steps) - A1(B)] - [A4(main) - A1(A)] with shared bootstrap
   draws (`scripts/contrast_bootstrap.py`, D015).
-- **Result:** (the two arms in the table have different checkpoints but identical scores to every digit, which
-  suggests one evaluation was registered under both names; not resolved) interaction -0.0079 / -0.0041 / -0.0018 (CI excludes 0 on seed 11 only). As a recipe change, cap 16 scores
+- **Result:** (the two arms in the table are two separate trainings of the same model, on 24 Oct and 26 Oct from
+  different commits; their weights are bit-identical, so their scores agree to every digit: October training on the
+  GPU was exactly reproducible) interaction -0.0079 / -0.0041 / -0.0018 (CI excludes 0 on seed 11 only). As a recipe change, cap 16 scores
   -0.120 vs base (3 seeds).
 <!-- arms: refiner_v1_cap16k4 v2s_cap16 -->
 | arm | what changed vs its control (config) | control | encoder | epochs/stop | seeds | score mean (sd) | Δ vs control | verdict | ran by |
@@ -1860,7 +1862,7 @@ the `w5s` screen was Rocio's).
 
 #### G7. Core dropout (Tony)
 
-- **Who:** Tony (branch `tony`, `experiments/cdrop*_tblst800.md`; not merged to main).
+- **Who:** Tony (`experiments/cdrop*_tblst800.md`, `roadseg/core_dropout.py`, `scripts/cdrop.py`; merged to main 1 Dec).
 - **What it is:** dropout (randomly zeroing a fraction p of values) on the outputs of the local mixer, attention and
   MixFFN in all 3 core blocks, during training only; each step draws new masks. No change at inference.
 - **What changed:** `core_dropout.p` 0.1, 0.3, 0.5 on the colour recipe (30 epochs).
@@ -1883,7 +1885,9 @@ the `w5s` screen was Rocio's).
 - **Conclusion:** dropout adds nothing measurable. Tony's rerun produced one of the project's most important method
   findings (KL-150): training with the same seed, settings and data order is not reproducible on GPU (the Lovász
   backward has no deterministic kernel), and the drift reaches 0.63 score points, more than many effects we judged.
-  So any single-seed difference below about 0.6 cannot be attributed to the change.
+  So any single-seed difference below about 0.6 cannot be attributed to the change. (In October, retraining the same
+  config gave bit-identical weights, cards A1 and A4; the later recipe (with colour enrichment)
+  did not reproduce exactly. Why it changed is not determined.)
 - **What to try next:** dropout on the attention weights (not covered by the hooks, KL-149); deterministic training
   (a deterministic Lovász implementation) to shrink the rerun noise.
 
