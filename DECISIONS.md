@@ -2405,7 +2405,7 @@ retraining with one change and report the matched comparison next to the interve
 **Revisit if:** the report wants a weight-sharing claim (then train the loss-matched pair), or a control delta
 below 0.3 score / 0.003 A4 is to be stated as an effect (KL-159).
 
-## D066 — Final hand-in package re-verified against the midway package: no regression (2026-12-05)
+## D066 — Final hand-in package re-verified against the midway package (2026-12-05, corrected 5 Dec: the class leaderboard shows the opposite result)
 
 **What:** ran both shipped packages' own unmodified `infer.py`, end to end, offline, over all 1112 dev tiles at
 `--steps 4`: `$TEAM/handin/midway_2026-11-02` (model `v2s_strip_s13`) and `$TEAM/handin/final_check_9020277`
@@ -2426,8 +2426,25 @@ final 0.7018 (road IoU 0.790, clDice 0.906, boundary IoU 0.174) — final ahead 
 among the 829 dev tiles with road: final scores higher on 802/829 (97%), lower on 18. By domain: rural 0.741
 vs 0.481, urban 0.700 vs 0.514 (final vs midway). The final package's pooled 0.7018 is close to the previously
 recorded in-sample dev number for this run (0.69514, job 8996652) — the shipped checkpoint is not a stray or
-mismatched one. No regression found; the final package is substantially better than the midway package on
-every measured axis.
+mismatched one. On our own dev tiles, the final package is substantially better than the midway package on
+every measured axis. **This conclusion does not hold on the class leaderboard — see the correction below.**
+
+**Correction (5 Dec):** the class leaderboard (team 443787862) scores our midway submission (rank 3) at 45.32
+and our final submission (rank 6) at 43.57 — final is *lower*, driven mostly by IoU (K4 ordinary IoU 46.60 vs
+midway's 49.39), the opposite of the dev-set result above. The encoding (KL-157/mask-value) and network
+hypotheses raised earlier in this entry are ruled out by the owner; the leaderboard uses data we have no
+access to and are not permitted to reconstruct (handout rule; no fetching or guessing evaluation labels), so
+this cannot be re-verified directly the way the dev comparison above was. The leading candidate explanation is
+not a packaging bug but a genuine generalization gap: the final recipe was chosen via dev-based screening of
+about 200 arms (KL-159, "winner's-curse bias of unknown size"), then trained on every labelled tile we have,
+including the former holdout (D030) — leaving no data on our side that is simultaneously (a) unseen by the
+final model's training and (b) unseen by the recipe-selection process, so a case where the heavily-tuned final
+recipe generalizes worse than the far-less-tuned midway model (`v2s_strip`, picked early, before most of the
+dev-based search) would not have been caught by anything we could measure ourselves. On the leaderboard, K1->K4
+for final *loses* 0.63 IoU while clDice/boundary tick up slightly -- the loop's behavior on whatever
+distribution the leaderboard draws from differs from its behavior on our own dev/CV tiles, where more steps
+consistently help. Read the "no regression found" conclusion above as true only for same-distribution dev
+tiles, not as a statement about the leaderboard.
 
 **A caveat surfaced while checking this:** the first pass of this comparison returned quality 0.0 for *both*
 packages, which would have read as "both broken" or, naively, as "the final one regressed" if only the final
@@ -2444,6 +2461,6 @@ rule out a packaging-time mistake); a held-out comparison (not possible for the 
 all labelled data, D030/D042 — the CV estimate, section 0.2 of `docs/REPORT_FACTS.md`, is the closest
 apples-to-apples number, 57-59 score per fold, still well above midway's ~50).
 
-**Revisit if:** a different, reproducible "final performs worse" observation turns up that is not explained by
-a 0-255-vs-0-1 mask reading, or the Gradescope-side submission (KL-157) is confirmed to differ from
-`final_check_9020277/package.zip`.
+**Revisit if:** the leaderboard regression is investigated further (e.g. a team discussion of whether other
+groups see the same dev-vs-leaderboard reversal, or the report's generalization-gap framing is drafted); or the
+Gradescope-side submission (KL-157) is confirmed to differ from `final_check_9020277/package.zip`.
