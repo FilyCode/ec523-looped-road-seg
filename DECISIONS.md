@@ -2404,3 +2404,46 @@ retraining with one change and report the matched comparison next to the interve
 
 **Revisit if:** the report wants a weight-sharing claim (then train the loss-matched pair), or a control delta
 below 0.3 score / 0.003 A4 is to be stated as an effect (KL-159).
+
+## D066 — Final hand-in package re-verified against the midway package: no regression (2026-12-05)
+
+**What:** ran both shipped packages' own unmodified `infer.py`, end to end, offline, over all 1112 dev tiles at
+`--steps 4`: `$TEAM/handin/midway_2026-11-02` (model `v2s_strip_s13`) and `$TEAM/handin/final_check_9020277`
+(model `cv5_w10_final_tversky_e60s33_final`). The final package's encoder was supplied with `--encoder-weights`
+(local copy, tensor hash `403748a6...` matching `package.json`, no network); the midway package's encoder file
+was a symlinked local copy of the same DINOv2 weights it ships with (hash `f0b5fdfe...` matching
+`weights/encoder_tensors.sha256`). Per-tile quality A computed with `cli/metrics.py` (`image_counts` +
+`summarize`), pooled over the dev split, the same way the staff score is built. Scripts and output:
+`$TEAM/runs/analysis_2026-12-05_rrquiroz_midway_vs_final/` (`run_both_packages.qsub`, jobs 9118069/9118566,
+`midway_vs_final_A.json`).
+
+**Why:** raised after a report that "the best recipe is performing badly, worse than the midway hand-in." The
+packages themselves, not run.json numbers, were re-run to rule out a packaging mistake (wrong checkpoint,
+wrong config, a silent encoder substitution) rather than trusting recorded scores.
+
+**Evidence:** pooled dev quality A (K4): midway 0.5031 (road IoU 0.575, clDice 0.667, boundary IoU 0.078),
+final 0.7018 (road IoU 0.790, clDice 0.906, boundary IoU 0.174) — final ahead on every component. Per-tile,
+among the 829 dev tiles with road: final scores higher on 802/829 (97%), lower on 18. By domain: rural 0.741
+vs 0.481, urban 0.700 vs 0.514 (final vs midway). The final package's pooled 0.7018 is close to the previously
+recorded in-sample dev number for this run (0.69514, job 8996652) — the shipped checkpoint is not a stray or
+mismatched one. No regression found; the final package is substantially better than the midway package on
+every measured axis.
+
+**A caveat surfaced while checking this:** the first pass of this comparison returned quality 0.0 for *both*
+packages, which would have read as "both broken" or, naively, as "the final one regressed" if only the final
+side had been inspected. The cause was a normalization bug in the comparison script, not the models:
+`infer.py` saves masks as `{0,1}` uint8 (already hard-thresholded at 0.5), not `{0,255}` like the staff
+evaluator's internal `pred_k4` folders used elsewhere in this project's analyses; dividing by 255 turns every
+road pixel into ~0.4% probability, under the 0.5 threshold, so every tile reads as "no road predicted" for
+both models equally. Anyone comparing the shipped masks by eye in a viewer that assumes 0-255 intensity (or by
+any script that assumes that scale) would see the same illusion of total failure. This is recorded in case the
+original "performing badly" report came from the same mix-up rather than a real defect.
+
+**Alternatives:** trust the recorded run.json numbers without re-running the packages (faster, but does not
+rule out a packaging-time mistake); a held-out comparison (not possible for the final model, which trained on
+all labelled data, D030/D042 — the CV estimate, section 0.2 of `docs/REPORT_FACTS.md`, is the closest
+apples-to-apples number, 57-59 score per fold, still well above midway's ~50).
+
+**Revisit if:** a different, reproducible "final performs worse" observation turns up that is not explained by
+a 0-255-vs-0-1 mask reading, or the Gradescope-side submission (KL-157) is confirmed to differ from
+`final_check_9020277/package.zip`.
