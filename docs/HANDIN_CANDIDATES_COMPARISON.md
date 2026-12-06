@@ -1,0 +1,126 @@
+# Hand-in candidates: midway, shipped final, and three post-leaderboard alternatives
+
+Compiled 2026-12-06. This is engineering/research documentation (raw data for the team's own
+report-writing), not report text itself — per the course AI policy, the report and slides are
+written by the team in their own words.
+
+Context: the class leaderboard scored our midway submission at 45.32 and our current final
+submission at 43.57 — final is *lower*, on every ordinary-condition metric component, despite
+being far ahead on our own dev set (D066). Candidates 1 and 3 below were built afterward to find
+an alternative with an honest, non-contaminated generalization estimate behind it, since the
+shipped final has none (it trained on every labelled tile we have). Candidate 2 was explored and
+discarded; kept here for the record.
+
+All models share the same base architecture (window-attention `V2Refiner`, `d=192, depth=3,
+heads=6, n_global=4, window=8`) and the same staff contract (`build_refiner`/`initialize`/`step`,
+fixed 0.5 threshold, one core reused every step). What differs between rows is called out
+explicitly.
+
+## Summary table
+
+| | Approach | Data trained on | Stop epoch | Score | Score type | Package |
+|---|---|---|---|---|---|---|
+| **Midway** (submitted) | `refiner_v1` + `v2.local=strip` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 encoder | plain `train` split | 30 (not early-stopped) | **50.31** (dev, rerun of the shipped package) / **45.32** (leaderboard) | genuine held-out (dev) / real external test | `midway_2026-11-02.zip`, 9.8 MiB |
+| **Final** (currently submitted) | full adopted recipe: dw7, mixffn, RGB readout, prog16 (m=16, window=4), Tversky loss, hole-loss, DINOv3-L/16 encoder, all-data H0 head | **all labelled data** (train+dev+holdout, `cv5_v1` CV scheme, `cv_round: final`, D030) | 33 (owner override, D062) | **69.514** (dev) / **≈57–59** (5-fold CV, post-selection) / **43.57** (leaderboard) | in-sample (KL-124) / post-selection estimate / real external test | `final_check_9020277/package.zip`, 11.1 MiB |
+| **Candidate 1** | identical recipe to Final | plain `train` split only (no CV, no all-data) | 33 | **53.647** | genuine held-out (dev never trained on) | `analysis_2026-12-05_rrquiroz_resubmit_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` |
+| ~~Candidate 2~~ (discarded) | identical recipe to Final, only `stop_epoch` changed | all labelled data (same as Final) | 21 (hedge) | 66.941 | in-sample — same contamination as Final | `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` — `PACKAGE_OK`, not pursued |
+| **Candidate 3** | identical recipe to Final | CV folds 1–4 only (~80% of data); fold 0 (829 tiles) reserved, never trained on | 21 | **56.517** (fold 0) / 60.864 (dev, partly in-sample) | **genuine held-out (fold 0)** / in-sample-contaminated (dev) | `analysis_2026-12-06_rrquiroz_reserved_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` |
+
+## Midway (submitted 2026-11-02)
+
+- **Model**: `v2s_strip_s13` — the October screen arm with `v2.local: strip` adopted (D018), no
+  mixffn/prog16/Tversky/RGB-readout/DINOv3-L. Frozen DINOv2-B/14 encoder, `baseline_h0_v1` head
+  (trained on the plain `train` split).
+- **Trained on**: plain `train` split only — dev is genuinely unseen by this model.
+- **Score**: historical screen-time dev number for this exact arm/seed was 50.118
+  (`docs/REPORT_OVERVIEW.md`). Re-running the actual shipped package end to end against the full
+  1112-tile dev set this session (D066) gave pooled quality 0.5031 (score-scale 50.31) — consistent,
+  small difference is measurement noise, not a packaging issue.
+- **Leaderboard**: 45.32 (class leaderboard, rank 3 of the visible rows).
+- **Package**: `$TEAM/handin/midway_2026-11-02.zip`, 9.8 MiB, sha256 `37d8f6d3...`. Verified
+  `PACKAGE_OK` at submission time (job 8392064) and re-verified this session (D066).
+
+## Final (currently submitted)
+
+- **Model**: `cv5_w10_final_tversky_e60s33_final` — the full adopted path: `v2.local: dw7`,
+  `v2.ffn: mixffn`, `v2.rgb_readout: true`, `v2.smooth: true`, progress loss (`m=16, window=4`),
+  Tversky loss (D061), hole-loss-with-lr, DINOv3-L/16 encoder (D046).
+- **Trained on**: every labelled tile available (train+dev+holdout combined, D030), under the
+  `cv5_v1` 5-fold CV scheme with `cv_round: "final"`. First-guess head: `baseline_h0_cv5_v1_all`,
+  also trained on all data (KL-135).
+- **Stop epoch**: 33 of a 60-epoch cosine schedule — an owner override (D062) of the strict
+  paired-one-SE rule's output of 21, justified by matching prior dev measurements and a smaller
+  gap-to-argmax.
+- **Scores**:
+  - Dev 69.514 (job 8996652) — **in-sample, not a valid generalization estimate** (KL-124): dev
+    tiles were part of this model's own training set.
+  - 5-fold CV of the frozen recipe (same recipe, trained before the all-data retrain, scored on
+    each fold's own held-out tiles): per-fold scores 59.343 / 57.036 / 57.482 / 57.909 / 57.862
+    (`docs/REPORT_FACTS.md` §0.2) — a post-selection estimate (the recipe itself, incl. Tversky and
+    the stop epoch, was chosen using these same fold curves), not a fully independent number.
+  - **Leaderboard: 43.57** (rank 6) — lower than midway's 45.32 on every ordinary-condition
+    component (D066 correction).
+- **Package**: `$TEAM/handin/final_check_9020277/package.zip`, 11.1 MiB, sha256 `95db15a9ca...`.
+  `PACKAGE_OK` (job 9020277), encoder downloaded from a pinned Hugging Face revision rather than
+  bundled (D064).
+
+## Candidate 1 — recipe unchanged, trained on `train` split only
+
+- **Model**: `v2s_w9_tversky_lr5e4_hole2_v3l_s11` — the exact same recipe as Final (same loss,
+  same schedule shape, same architecture options, same DINOv3-L encoder, same seed 11), but
+  trained the "old" way: on the plain `train` split, with `baseline_h0_v1` (train-only head), not
+  the CV/all-data scheme.
+- **Why built**: Final has no genuine held-out number (it trained on everything). This run already
+  existed (built for D061–D063's own validation work) and gives an honest, if data-starved,
+  estimate of this recipe's generalization.
+- **Score**: 53.647 on dev — **dev was never trained on by this model**, so this is a clean number,
+  not contaminated by the winner's-curse the recipe-search itself carries (KL-159) but at least not
+  further corrupted by training-set leakage.
+- **Package**: built fresh this session (`scripts/build_final_package.py`), `PACKAGE_OK` (job
+  9119258, 0 differing pixels at every K against both the staff evaluator and a live
+  `run_predict` rerun, prefix-consistency confirmed).
+- **Not submitted to the leaderboard** — status unknown there.
+
+## Candidate 2 (discarded) — Final's recipe, earlier stop epoch, same all-data training
+
+- **Model**: `cv5_w12_final_tversky_e60s21_hedge_s11` — identical config to Final, only
+  `stop_epoch` changed from 33 to 21.
+- **Why discarded**: still trained on 100% of our labelled data, so it carries the exact same
+  "nothing left to validate against" problem as Final. Worse, the earlier stop epoch isn't
+  supported by our own CV curves — the worst-held-out-fold A4 metric keeps improving past epoch 33
+  and only peaks around epoch 45, so stopping at 21 trades a measurable in-sample cost (66.941 vs
+  Final's 69.514) for a hoped-for, unverified generalization benefit.
+- **Package**: built and verified `PACKAGE_OK` (job 9121208) before the decision to drop it.
+
+## Candidate 3 — recipe unchanged, trained on CV folds 1–4, fold 0 genuinely reserved
+
+- **Model**: `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` — same recipe as Final, but trained
+  only on `cv5_v1` folds 1–4 (≈3360 of 4191 tiles); fold 0 (829 tiles, one of the well-balanced
+  folds, `urban_share 0.420`) is **never seen during training**, and its first-guess head during
+  training/validation is `h0_cv5_v1_x0` (trained excluding fold 0 specifically — no H0-side leakage
+  either).
+- **Stop epoch**: 21, same reasoning as candidate 2 (a hedge, not something the CV curves
+  specifically mandate for *this* fold) — but here the held-out number is real, not assumed.
+- **Scores**:
+  - **56.517 on fold 0 — genuinely held-out**, scored with the staff evaluator on the fold's own
+    manifest (`splits/manifests/cv5_v1_fold0.json`). This is the most trustworthy generalization
+    number produced this session: higher than candidate 1 (53.647), consistent with training on
+    more data (~80% vs. the plain `train` split) outweighing the shorter schedule.
+  - 60.864 on the standard dev split — **not clean**: folds 1–4 include part of the tiles
+    originally labelled `dev`, so this number is partly in-sample. Included only for the package
+    verification step, not as a generalization claim.
+- **Package**: built this session (production head `baseline_h0_v1`, since the fold-0-excluding
+  head is a validation-only artifact, not meant for deployment), `PACKAGE_OK` (job 9127452).
+- **Not submitted to the leaderboard** — status unknown there.
+
+## Open questions for the team
+
+- Neither candidate's internal number is directly comparable to the leaderboard's 43.57/45.32 —
+  different data entirely, and we have no way to check that comparability ourselves (no access to
+  the grading data, by rule).
+- The CV fold imbalance (`splits/cv5_v1.json`, one fold always ~50% urban vs. ~42% elsewhere) is
+  structural — seed-invariant across 20 tested seeds, caused by an indivisible 331-tile component —
+  not something a reshuffled split fixes.
+- Candidate 3 is the only option with a real, uncontaminated generalization number behind it, but
+  it's still a bet: that recipe and generalization risk mostly track "how much data, how long
+  trained," rather than something specific to the all-data training regime itself.
