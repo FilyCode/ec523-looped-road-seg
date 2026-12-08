@@ -1,6 +1,7 @@
 # Experiment guide: what we built, what we tested, what we learned
 
-A study and review guide for the team (status 1 Dec 2026, after the final hand-in). It explains every part of the
+A study and review guide for the team (status 6 Dec 2026, after the class leaderboard scored the shipped final
+below the midway submission; Part 8 covers what was checked afterward). It explains every part of the
 model and every test in plain words, for readers who know basic ML but not this project. For each step it answers
 the same questions: **what it is, what changed, why we tried it, how we tested it, what came out, what we
 conclude, and what to try next.**
@@ -41,12 +42,12 @@ roads the first guess missed.
 
 **Who did what** (4.4): Philipp: the core model, the screens and waves, the final recipe and model, most controls
 (chapters A-E, G-J). Rocio: the encoder and first-guess track and the tests E0b, E3, E4 (cards A3, A4, F1-F8, the
-DINOv3-L runs in G2 and H1-H2, J1). Tony: core dropout (G7) and the measurement of GPU training noise that sets the
-noise bar for every claim.
+DINOv3-L runs in G2 and H1-H2, J1), and the post-leaderboard checks (Part 8, K1-K3). Tony: core dropout (G7) and
+the measurement of GPU training noise that sets the noise bar for every claim.
 
 **Reading paths.** 10 minutes: this box, Part 1, 3.1, 4.2, 4.3. 30 minutes: add the story cards A1, A2, A3, B1, B15, D4,
-D8, E1, F1, F3, F8, G2, G7, I1, I2, J1, J2, J5, J7, J8. Look-up: Part 5 by chapter; the other cards are supporting or
-negative results.
+D8, E1, F1, F3, F8, G2, G7, I1, I2, J1, J2, J5, J7, J8, K1-K3. Look-up: Part 5 by chapter; the other cards are
+supporting or negative results.
 
 **Decoder for codes used in the text.**
 
@@ -57,7 +58,7 @@ negative results.
 | wave, w2-w11 | a batch of experiments run together; arm names carry it (`v2s_w3_...` = wave 3; `w4s`, `w5e`, `w5k`, `w5s` = short 10-epoch screens; `w5f` = 30 epochs; `w5g` = final schedule) |
 | arm-name parts | `_v3l` = DINOv3-L encoder; `_e60s33` = 60-epoch schedule stopped at 33; `_k1` = trained for one step; `k_...` = a leave-one-out from the kitchen combination; `_val_like` / `vl` = val_like first guess; `tblst800_` = Tony's arm; `_s11` = seed 11 |
 | A, A1, A4 | quality A, and A after 1 or 4 steps |
-| card letters | Part 5 cards are numbered by chapter (A1, B3, ...). Not to be confused with: the quality A; controls A, B, C (October one-step, one-big-step and untied models); hypotheses E0-E3 (card E1 is "training length", hypothesis E1 is card A7); the D4 flip group (card D4) and decision D004; H0 (the first-guess head) vs the H1-H4 first-guess ideas of Rocio's track |
+| card letters | Part 5 cards are numbered by chapter (A1, B3, ...). Not to be confused with: the quality A; controls A, B, C (October one-step, one-big-step and untied models); hypotheses E0-E3 (card E1 is "training length", hypothesis E1 is card A7); the D4 flip group (card D4) and decision D004; H0 (the first-guess head) vs the H1-H4 first-guess ideas of Rocio's track. Part 6's cards are J1-J9 (controls on the final recipe); Part 8's are K1-K3 (post-leaderboard checks) |
 
 ## Contents
 
@@ -69,7 +70,8 @@ negative results.
 - Part 5. Every test, one card each (what, why, how, result, conclusion, next)
 - Part 6. Does the loop really work? The controls on the final model
 - Part 7. Honest limits, open questions and what to try next
-- Part 8. Figure map and glossary
+- Part 8. After the leaderboard: the all-data decision revisited
+- Part 9. Figure map and glossary
 
 ---
 
@@ -181,7 +183,7 @@ The staff **score** combines several runs of the same model:
 
 - It rewards a model that is already good after 1 and 2 steps, best at 4 steps, and robust.
 - **Stress A** is A on corrupted copies of the test images made by the staff tool `make_stress`: occlusion boxes,
-  shadows and blur (details in Part 8). It tests whether looping repairs damaged regions.
+  shadows and blur (details in Part 9). It tests whether looping repairs damaged regions.
 - The staff also run two **interventions** on a trained model: *reset-state* (before every step the memory z is thrown
   away and rebuilt from the image, as at the start) and *no-mask-feedback* (every step is shown y0 instead of the
   latest mask, so corrections cannot add up). They show whether the model uses its memory and its own answer
@@ -2301,9 +2303,100 @@ pre-registered (D065); J1's prediction was registered first (D060).
 
 ---
 
-## Part 8. Figure map and glossary
+## Part 8. After the leaderboard: the all-data decision revisited
 
-### 8.1 Which figure shows what
+The class leaderboard (posted 5-6 Dec) scored our shipped final (`cv5_w10_final_tversky_e60s33_final`) at
+43.57, *below* our own midway submission's 45.32 - on every ordinary-condition metric component, not just
+the pooled score. This section covers what was checked afterward. It is written after the freeze (Part 7
+above still describes the shipped model as the final recipe); nothing here changes what was submitted
+without a separate team decision.
+
+#### K1. The class leaderboard regression: re-verified, not a packaging bug
+
+- **What it is:** a direct rerun of both the midway and final hand-in packages' own `infer.py`, unmodified,
+  over the full 1112-tile dev split, to check whether the leaderboard reversal could be a packaging mistake
+  (wrong checkpoint, wrong config, a silent encoder substitution) rather than a real finding.
+- **What changed:** nothing in either package; this is a verification, not a new arm.
+- **Why we tried it:** the leaderboard numbers (final below midway) contradict every internal number we
+  have for these two models (dev, CV), so the first question was whether the packages themselves were
+  built correctly.
+- **How we tested it:** both packages' `infer.py`, offline, K=4, full dev split; quality A computed with
+  the staff's own `cli/metrics.py` (`image_counts`/`summarize`), pooled the same way the staff score is
+  built (D066).
+- **What came out:** on our own dev set, final beats midway on every metric component (pooled A 0.7018 vs
+  0.5031) - confirming the packages are not broken or swapped. The leaderboard regression is real and not
+  explained by a packaging error, a mask-encoding mismatch (`infer.py` saves masks as `{0,1}`, not
+  `{0,255}` - a mix-up that would independently produce a false "both broken" reading, checked and ruled
+  out), or lack of network access for the encoder download (confirmed by the owner).
+- **What we conclude:** the leading explanation is a genuine generalization gap, not a bug: the final
+  recipe was chosen via dev-based screening of about 200 arms (KL-159, "winner's-curse bias of unknown
+  size"), then trained on every labelled tile including the former holdout (D030) - leaving no data on our
+  side that is simultaneously unseen by training and unseen by recipe selection, so a case where the
+  heavily-tuned final recipe generalizes worse than the far-less-tuned midway model would not have been
+  caught by anything we could measure ourselves.
+- **What to try next:** cards K2 and K3 below.
+
+#### K2. Candidate 1: the frozen recipe without CV
+
+- **What it is:** `v2s_w9_tversky_lr5e4_hole2_v3l_s11` - the exact final recipe (same architecture, loss,
+  schedule shape, DINOv3-L encoder, seed 11), but trained the "old" way: on the plain `train` split, with
+  the train-only H0 head (`baseline_h0_v1`), not the CV/all-data scheme. This run already existed (built
+  for the Tversky/stop-epoch validation work before the freeze); it was not retrained for this check.
+- **What changed:** data only (`train` split vs. all labelled tiles) and the H0 head that follows from it.
+  Recipe, loss, schedule, encoder: unchanged.
+- **Why we tried it:** the shipped final has no genuine held-out number at all. This run gives an honest,
+  if data-starved, estimate of the same recipe's generalization.
+- **How we tested it:** scored this run's existing `eval_dev/report.json` (dev genuinely unseen by this
+  checkpoint); rebuilt and verified its hand-in package fresh this session (`PACKAGE_OK`, job 9119258: 0
+  differing pixels at K 0/1/2/4/8 against both the staff evaluator and a live `run_predict` rerun).
+- **What came out:** dev 53.647, genuinely held-out. Long-K sweep (K0-16, job 9145377, guard-verified):
+  peaks at K7 (A=0.5480), decays gently to K16 (A=0.5439, -0.0041) - no collapse.
+- **What we conclude:** a clean, if lower, number than anything the all-data models can honestly claim.
+  Chosen (with K3) as a resubmission candidate.
+- **What to try next:** see K3; also worth a TA question on what the leaderboard's "correctness of loop
+  (out of 12)" check measures per sub-item, since both our midway and final submissions land on an
+  identical 6/12 despite being very different models - more consistent with a shared property of the
+  packaging/runtime code (confirmed byte-identical `infer.py` across every package built this session,
+  sha256 `792aa3e0...`) than with either model's quality.
+
+#### K3. Candidate 3: the reserved-fold hedge
+
+- **What it is:** `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` - the same recipe again, trained on
+  `cv5_v1` CV folds 1-4 only (about 80% of the data); fold 0 (829 tiles, a well-balanced fold, urban share
+  0.420) is reserved - never seen by the refiner's gradients, and its first-guess head during training/
+  validation (`h0_cv5_v1_x0`) was itself trained excluding fold 0, so there is no leakage through H0
+  either. Stop epoch 21 (vs. the shipped final's 33) - a deliberate hedge, not something our own CV curves
+  specifically mandate (the worst-held-out-fold A4 metric keeps improving past epoch 33, peaking near 45).
+- **What changed:** data (folds 1-4 vs. all data), the H0 head used during training/validation, and the
+  stop epoch (21 vs. 33). Production H0 head reverts to `baseline_h0_v1` (the fold-exclusion head is a
+  validation-only artefact, not meant for deployment).
+- **Why we tried it:** reused the existing `cv5_v1` CV infrastructure (`cv_round: 0` already means "train
+  on every fold but 0, validate on fold 0 with the x0-excluding head," verified by reading
+  `scripts/train_refiner.py:dev_validator`) rather than building a new split, to get a genuinely
+  uncontaminated generalization number without inventing new machinery.
+- **How we tested it:** trained to `stop_epoch: 21` (job 9121057, 4.10 GPU-h); scored on fold 0's own
+  staff manifest (`splits/manifests/cv5_v1_fold0.json`) with the x0-excluding baseline (job 9123695);
+  packaged and verified `PACKAGE_OK` (job 9127452); long-K sweep K0-16 (job 9145378, guard-verified); fold
+  1-4 domain balance checked directly (urban share 0.4417, within 0.4 points of the full pool's 0.4374 -
+  not a confound).
+- **What came out:** fold 0 (genuine held-out): **SCORE 56.517** (A4 0.5704). `eval_dev` (partly
+  in-sample, folds 1-4 include some originally-"dev" tiles): 60.864 - not a clean number, kept only for the
+  package-verification step. Long-K: peaks at K7 (A=0.6381 on `eval_dev`), decays to A=0.6304 by K16
+  (-0.0077) - same non-collapsing shape as every other arm in this project.
+- **What we conclude:** 56.517 sits just under the shipped recipe's own 5-fold CV range (59.343 / 57.036 /
+  57.482 / 57.909 / 57.862, `docs/REPORT_FACTS.md` section 0.2), consistent with less data (80%) and fewer
+  epochs (21) than those reference runs - not a surprise, not a collapse. It is the only number in the
+  project, for any model, that is both on data the specific scored model never trained on and not part of
+  the tiles used to pick the recipe for *this* fold specifically. It does not explain the leaderboard
+  regression (K1) - that remains an open hypothesis, not something this candidate's own held-out number
+  can confirm or rule out.
+- **What to try next:** chosen (with K2) as a resubmission candidate, and as the basis for the report.
+  Full write-up: `docs/CANDIDATE3_SUMMARY.md`. Comparison of all four models (midway, final, candidates 1
+  and 3): `docs/HANDIN_CANDIDATES_COMPARISON.md`.
+
+## Part 9. Figure map and glossary
+
+### 9.1 Which figure shows what
 
 Current figures (final recipe, `docs/figures/final/`, made by `scripts/final_recipe_figures.py`; method diagram by
 `scripts/method_diagram.py --model final`):
@@ -2326,7 +2419,7 @@ Historical figures (October and midway model, DINOv2; do not use them for the fi
 Still missing (the figure audit, 29 Nov): example tiles where the true mask has road (the existing galleries are
 mostly road-free tiles), and per-fold CV results.
 
-### 8.2 Glossary
+### 9.2 Glossary
 
 | term | meaning |
 |---|---|
