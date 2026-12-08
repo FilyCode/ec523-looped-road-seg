@@ -2464,3 +2464,36 @@ apples-to-apples number, 57-59 score per fold, still well above midway's ~50).
 **Revisit if:** the leaderboard regression is investigated further (e.g. a team discussion of whether other
 groups see the same dev-vs-leaderboard reversal, or the report's generalization-gap framing is drafted); or the
 Gradescope-side submission (KL-157) is confirmed to differ from `final_check_9020277/package.zip`.
+
+## D067 — Fixed submission numbering; a mislabeled package was the 3rd real submission (2026-12-08)
+
+**What:** every hand-in package this project has produced or will produce gets one fixed, sequential name:
+1st submission = midway (`v2s_strip_s13`); 2nd = the currently-submitted final
+(`cv5_w10_final_tversky_e60s33_final`); 3rd = candidate 1, original — **already submitted**; 4th =
+candidate 1, corrected; 5th = candidate 3. Full table: `docs/HANDIN_CANDIDATES_COMPARISON.md` section
+"Submission history."
+
+**Why:** while verifying candidate 1's package this session (building the figures requested after
+candidate 3 reached 3 seeds), its `weights/package.json` `source.run` was found to be
+`v2s_w5g_prog16_v3l_s11` — DINOv3-L + prog16 only (no Tversky, no hole-loss, lr 3e-4) — not
+`v2s_w9_tversky_lr5e4_hole2_v3l_s11` (the actual final-recipe-minus-CV model every doc described it as).
+The owner confirmed the *original, wrong* package is what was actually submitted as the 3rd submission,
+not a locally-caught error that never left the team's own files. The corrected package
+(`analysis_2026-12-08_rrquiroz_candidate1_corrected/package.zip`, sourced from
+`v2s_w9_tversky_lr5e4_hole2_v3l_s11`, `PACKAGE_OK` job 9167179) is the 4th submission, not yet sent.
+
+**Evidence:** `source.run` and `checkpoint_sha256` of both packages cross-checked directly against each
+training run's own `refiner_ema.safetensors` file (not assumed from the package's own metadata alone).
+Config diff between the two source runs: lr 3e-4 -> 5e-4, `interior_w` (hole loss) absent -> `{lam: 2.0,
+r: 2}`, `tversky` absent -> `{alpha: 0.3, beta: 0.7, w: 1.0}`. Dev score (seed 11): 53.647 (wrong model) vs
+54.113 (correct model); 3-seed mean of the correct model: 54.30 (54.113/54.342/54.447). The current
+submission (2nd) and candidate 3 (5th) were independently re-checked the same way and found correctly
+sourced — this was not a systemic error, isolated to the one package.
+
+**Alternatives:** silently swap the package and move on without recording the wrong one as a real
+submission event — rejected, since the 3rd submission already happened and the report/team should know
+which exact model is sitting on the leaderboard under that slot, not just which one was intended.
+
+**Revisit if:** the leaderboard posts a score for the 3rd submission specifically (distinguishable from
+the 2nd submission's own row) — compare it against candidate 1's internal numbers (53.647 single-seed /
+54.30 3-seed mean) the same way D066 compared the 2nd submission against midway.

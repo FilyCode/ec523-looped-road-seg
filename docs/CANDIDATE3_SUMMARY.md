@@ -1,4 +1,4 @@
-# Candidate 3 summary: the reserved-fold hedge
+# Candidate 3 summary: the reserved-fold hedge (5th submission)
 
 Same format as `docs/EXPERIMENT_GUIDE.md`'s own per-test cards: what it is, what changed, why we tried
 it, how we tested it, what came out, what we conclude, what to try next. Written 2026-12-06, after the

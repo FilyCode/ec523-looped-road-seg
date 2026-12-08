@@ -17,6 +17,20 @@ heads=6, n_global=4, window=8`) and the same staff contract (`build_refiner`/`in
 fixed 0.5 threshold, one core reused every step). What differs between rows is called out
 explicitly.
 
+## Submission history (fixed numbering)
+
+Five real submission events, in order. These numbers are the authoritative names for these
+packages from here on — use "1st/2nd/3rd/4th/5th submission" rather than "candidate 1" etc. when
+precision matters, since "candidate 1" alone has already been ambiguous once (see its row below).
+
+| # | Name | Model | Status |
+|---|---|---|---|
+| **1st** | Midway | `v2s_strip_s13` | submitted 2026-11-02; leaderboard 45.32 |
+| **2nd** | Current submission | `cv5_w10_final_tversky_e60s33_final` | submitted (final hand-in); leaderboard 43.57 |
+| **3rd** | Candidate 1 (original) | `v2s_w5g_prog16_v3l_s11` | **already submitted** — DINOv3-L + prog16 only, missing Tversky and hole-loss; this was a mistake (see Candidate 1's own section below), but it is now a real submission event, not just a local packaging error |
+| **4th** | Candidate 1 (corrected) | `v2s_w9_tversky_lr5e4_hole2_v3l_s11` | ready, `PACKAGE_OK` (job 9167179) — the model every doc actually intends by "candidate 1"; not yet (re)submitted |
+| **5th** | Candidate 3 | `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` | ready, `PACKAGE_OK` (seed 11, job 9127452); not yet submitted; report is based on this one |
+
 ## Summary table
 
 | | Approach | Data trained on | Stop epoch | Score | Score type | Package |
@@ -27,7 +41,7 @@ explicitly.
 | ~~Candidate 2~~ (discarded) | identical recipe to Final, only `stop_epoch` changed | all labelled data (same as Final) | 21 (hedge) | 66.941 | in-sample — same contamination as Final | `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` — `PACKAGE_OK`, not pursued |
 | **Candidate 3** | identical recipe to Final (seeds 11/12/13) | CV folds 1–4 only (~80% of data); fold 0 (829 tiles) reserved, never trained on | 21 | **56.58** mean (56.517/56.357/56.874, fold 0) / 60.864 (dev, partly in-sample, s11 only) | **genuine held-out (fold 0), 3-seed** / in-sample-contaminated (dev) | `analysis_2026-12-06_rrquiroz_reserved_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` (seed 11) |
 
-## Midway (submitted 2026-11-02)
+## Midway (1st submission, submitted 2026-11-02)
 
 - **Model**: `v2s_strip_s13` — the October screen arm with `v2.local: strip` adopted (D018), no
   mixffn/prog16/Tversky/RGB-readout/DINOv3-L. Frozen DINOv2-B/14 encoder, `baseline_h0_v1` head
@@ -41,7 +55,7 @@ explicitly.
 - **Package**: `$TEAM/handin/midway_2026-11-02.zip`, 9.8 MiB, sha256 `37d8f6d3...`. Verified
   `PACKAGE_OK` at submission time (job 8392064) and re-verified this session (D066).
 
-## Final (currently submitted)
+## Final (2nd submission, currently submitted)
 
 - **Model**: `cv5_w10_final_tversky_e60s33_final` — the full adopted path: `v2.local: dw7`,
   `v2.ffn: mixffn`, `v2.rgb_readout: true`, `v2.smooth: true`, progress loss (`m=16, window=4`),
@@ -77,7 +91,7 @@ unambiguously rather than assumed correct):
 | `gpu_hours` | 6.94 |
 | config `name` | `cv5_w10_final_tversky_e60s33_final` (matches the run folder name and the package's `source.run` — no discrepancy, unlike candidate 1's original package) |
 
-## Candidate 1 — recipe unchanged, trained on `train` split only
+## Candidate 1 (3rd & 4th submissions) — recipe unchanged, trained on `train` split only
 
 - **Model**: `v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13 — the exact same recipe as Final (same
   loss, same schedule shape, same architecture options, same DINOv3-L encoder), but trained the
@@ -109,7 +123,7 @@ unambiguously rather than assumed correct):
   Final's 69.514) for a hoped-for, unverified generalization benefit.
 - **Package**: built and verified `PACKAGE_OK` (job 9121208) before the decision to drop it.
 
-## Candidate 3 — recipe unchanged, trained on CV folds 1–4, fold 0 genuinely reserved
+## Candidate 3 (5th submission) — recipe unchanged, trained on CV folds 1–4, fold 0 genuinely reserved
 
 - **Model**: `cv5_w13_tversky_hole2_prog16_r0_e21_reserved`, seeds 11/12/13 — same recipe as Final,
   but trained only on `cv5_v1` folds 1–4 (≈3360 of 4191 tiles); fold 0 (829 tiles, one of the

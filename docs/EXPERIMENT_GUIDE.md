@@ -2305,11 +2305,17 @@ pre-registered (D065); J1's prediction was registered first (D060).
 
 ## Part 8. After the leaderboard: the all-data decision revisited
 
-The class leaderboard (posted 5-6 Dec) scored our shipped final (`cv5_w10_final_tversky_e60s33_final`) at
-43.57, *below* our own midway submission's 45.32 - on every ordinary-condition metric component, not just
-the pooled score. This section covers what was checked afterward. It is written after the freeze (Part 7
-above still describes the shipped model as the final recipe); nothing here changes what was submitted
-without a separate team decision.
+The class leaderboard (posted 5-6 Dec) scored our shipped final (`cv5_w10_final_tversky_e60s33_final`,
+the **2nd** of five real submission events) at 43.57, *below* our own midway submission (**1st**, 45.32)
+- on every ordinary-condition metric component, not just the pooled score. This section covers what was
+checked afterward. It is written after the freeze (Part 7 above still describes the shipped model as the
+final recipe); nothing here changes what was submitted without a separate team decision.
+
+Fixed submission numbering (D067, `docs/HANDIN_CANDIDATES_COMPARISON.md` "Submission history"): 1st
+midway, 2nd the current/shipped final, 3rd candidate 1's original package (**already submitted** -
+mistakenly built from `v2s_w5g_prog16_v3l_s11`, missing Tversky/hole-loss, not the model K2 below
+describes), 4th candidate 1 corrected (not yet submitted), 5th candidate 3 (not yet submitted, the basis
+for the report).
 
 #### K1. The class leaderboard regression: re-verified, not a packaging bug
 
@@ -2361,8 +2367,9 @@ without a separate team decision.
   different, earlier run (`v2s_w5g_prog16_v3l_s11` - DINOv3-L + prog16 only, missing Tversky and
   hole-loss) rather than `v2s_w9_tversky_lr5e4_hole2_v3l_s11` itself - caught by cross-checking
   `package.json`'s `source.run` against the intended model, not assuming the build picked the right
-  one. Rebuilt from the correct run; `docs/HANDIN_CANDIDATES_COMPARISON.md` has the corrected package
-  path.
+  one. That wrong package is the **3rd submission** and has already been sent out for real, not just a
+  local error; the rebuilt, correct package is the **4th submission** (D067,
+  `docs/HANDIN_CANDIDATES_COMPARISON.md`).
 - **What to try next:** see K3; also worth a TA question on what the leaderboard's "correctness of loop
   (out of 12)" check measures per sub-item, since both our midway and final submissions land on an
   identical 6/12 despite being very different models - more consistent with a shared property of the

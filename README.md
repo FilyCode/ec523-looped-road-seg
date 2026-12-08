@@ -8,24 +8,28 @@ All training and evaluation scripts are written for the
 [Boston University Shared Computing Cluster (BU SCC)](https://www.bu.edu/tech/support/research/computing-resources/scc/)
 and run as SGE batch jobs on one NVIDIA L40S GPU.
 
-> **Status (6 Dec 2026):** the class leaderboard scored our shipped final below our own midway submission
-> (43.57 vs 45.32) despite the final looking far better on every internal number we have. Two more
-> candidates were built and verified afterward to get at least one honest, uncontaminated held-out
-> estimate (D066; [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md)). Plan:
-> **submit candidate 1 and candidate 3**; the report is based on **candidate 3**
-> ([docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). The presentation and report are due 10 Dec.
-> Live status: [PROJECT_STATE.md](PROJECT_STATE.md). Facts for the report, with a claim ledger:
+> **Status (8 Dec 2026):** the class leaderboard scored our shipped final (2nd submission) below our own
+> midway submission (1st) — 43.57 vs 45.32 — despite the final looking far better on every internal
+> number we have. Two more candidates were built afterward to get at least one honest, uncontaminated
+> held-out estimate (D066; [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md)).
+> A packaging mistake was also found and corrected: the 3rd submission (candidate 1, already sent) was
+> built from the wrong training run; the corrected version is the 4th submission (D067). Plan: **submit
+> the 4th and 5th submissions** (candidate 1 corrected, candidate 3); the report is based on the
+> **5th** ([docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). The presentation and report are due
+> 10 Dec. Live status: [PROJECT_STATE.md](PROJECT_STATE.md). Facts for the report, with a claim ledger:
 > [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0. Every design decision with its evidence:
 > [DECISIONS.md](DECISIONS.md).
 
-**The four models in play:**
+**Five real submission events, fixed numbering (D067)** — use these ordinals, not "candidate 1" alone,
+when precision matters:
 
-| | Approach | Score | Status |
+| # | Approach | Score | Status |
 |---|---|---|---|
-| **Midway** | `v2s_strip_s13` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 | dev 50.31 (held-out) / **leaderboard 45.32** | submitted 2 Nov |
-| **Shipped final** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030) | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | currently submitted |
-| **Candidate 1** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | package corrected and `PACKAGE_OK`-verified 8 Dec (was mistakenly built from a different, earlier recipe) - **to be submitted** |
-| **Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | ready, `PACKAGE_OK` (seed 11) - **to be submitted; report based on this one** |
+| **1st — Midway** | `v2s_strip_s13` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 | dev 50.31 (held-out) / **leaderboard 45.32** | submitted 2 Nov |
+| **2nd — Current submission** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030) | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | currently submitted |
+| **3rd — Candidate 1 (original)** | `v2s_w5g_prog16_v3l_s11` — missing Tversky and hole-loss; a mistaken package, but **already submitted for real** | dev 53.647 (single seed) | submitted |
+| **4th — Candidate 1 (corrected)** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | `PACKAGE_OK`-verified 8 Dec - **to be submitted** |
+| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | ready, `PACKAGE_OK` (seed 11) - **to be submitted; report based on this one** |
 
 See [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) for the full comparison
 and [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) for candidate 3's own experiment-guide-style
