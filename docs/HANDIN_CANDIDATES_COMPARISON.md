@@ -65,6 +65,18 @@ explicitly.
   `PACKAGE_OK` (job 9020277), encoder downloaded from a pinned Hugging Face revision rather than
   bundled (D064).
 
+**Pinned training run** (checked 2026-12-08, after the candidate-1 mix-up, so this one is recorded
+unambiguously rather than assumed correct):
+
+| | Value |
+|---|---|
+| `run.json` | `$TEAM/runs/cv5_w10_final_tversky_e60s33_final/run.json` |
+| `refiner_ema.safetensors` sha256 | `1594c7c00c8e4e25f2b68f721b0ef2dabc8a072f7b14ebd036e4651e944ea393` (computed directly from the file; matches the shipped package's `weights/package.json` `source.checkpoint_sha256` exactly) |
+| `baseline_sha256` (H0, all-data head) | `008a02a404a4fa560bc7e23f16702d35167ce73b009ca54339dc69239e70069b` |
+| `train_git_head` | `e3638fd854e61532b0c6cfa98db3f11e40bc9b30` |
+| `gpu_hours` | 6.94 |
+| config `name` | `cv5_w10_final_tversky_e60s33_final` (matches the run folder name and the package's `source.run` — no discrepancy, unlike candidate 1's original package) |
+
 ## Candidate 1 — recipe unchanged, trained on `train` split only
 
 - **Model**: `v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13 — the exact same recipe as Final (same
