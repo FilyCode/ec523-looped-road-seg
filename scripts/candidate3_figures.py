@@ -32,18 +32,18 @@ SEEDS = (11, 12, 13)
 # Okabe-Ito colorblind-safe palette, same convention as scripts/final_recipe_figures.py
 OI = {"blue": "#0072B2", "orange": "#E69F00", "green": "#009E73", "verm": "#D55E00"}
 
-# (label, color, run-dir template, eval subfolder) -- eval subfolder differs for candidate 3 (scored on its
-# reserved fold 0, not dev). Labels carry the fixed submission ordinal (D067,
-# docs/HANDIN_CANDIDATES_COMPARISON.md "Submission history") -- candidate 1 here is the 4th submission
-# (corrected), not the 3rd (original, already sent with the wrong recipe).
+# (label, color, run-dir template, eval subfolder) -- eval subfolder differs for the 5th submission
+# (scored on its reserved fold 0, not dev). Labels are the fixed submission ordinal only (D067,
+# docs/HANDIN_CANDIDATES_COMPARISON.md "Submission history") -- no model names, no "candidate"/"shipped
+# final" wording. The 4th submission is candidate 1 corrected, not the 3rd (original, already sent with
+# the wrong recipe, not plotted here).
 MULTISEED = {
-    "midway": ("1st - Midway (v2s_strip)", OI["verm"], "v2s_strip_s{s}", "eval_dev"),
-    "candidate1": ("4th - Candidate 1, corrected (train-only, e33)", OI["orange"],
-                   "v2s_w9_tversky_lr5e4_hole2_v3l_s{s}", "eval_dev"),
-    "candidate3": ("5th - Candidate 3 (folds 1-4, e21, fold 0)", OI["green"],
+    "midway": ("1st submission", OI["verm"], "v2s_strip_s{s}", "eval_dev"),
+    "candidate1": ("4th submission", OI["orange"], "v2s_w9_tversky_lr5e4_hole2_v3l_s{s}", "eval_dev"),
+    "candidate3": ("5th submission", OI["green"],
                    "cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s{s}", "eval_cv"),
 }
-FINAL = ("2nd - Shipped final (all-data, e33) -- single seed, no replication", OI["blue"],
+FINAL = ("2nd submission -- single seed, no replication", OI["blue"],
         "cv5_w10_final_tversky_e60s33_final", "eval_dev")
 
 plt.rcParams.update({"font.size": 10, "axes.titlesize": 10, "axes.labelsize": 10, "legend.fontsize": 9,
@@ -101,8 +101,8 @@ def fig_a_by_k(out_dir):
     ax.set_xlabel("loop steps K")
     ax.set_ylabel("A = 0.5 IoU + 0.3 clDice + 0.2 BIoU")
     ax.set_xticks([0, 1, 2, 4, 6, 8])
-    ax.set_title("Quality vs K -- solid + faint dots = 3-seed mean/spread; dashed = single seed (final)\n"
-                "midway/candidate 1: dev (held-out); candidate 3: its reserved fold 0; final: dev (in-sample)")
+    ax.set_title("Quality vs K -- solid + faint dots = 3-seed mean/spread; dashed = single seed (2nd)\n"
+                "1st/4th: dev (held-out); 5th: its reserved fold 0; 2nd: dev (in-sample)")
     ax.legend(loc="center right", fontsize=8)
     save(fig, out_dir, "a_by_k_candidate3")
 
@@ -123,16 +123,16 @@ def fig_score_comparison(out_dir):
 
     rows = []  # (label, mean, lo, hi, kind, color)
     m, lo, hi = spread(midway_scores)
-    rows.append((f"1st: Midway\n(dev, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["verm"]))
-    rows.append(("1st: Midway\n(leaderboard)", 45.32, None, None, "leaderboard", OI["verm"]))
-    rows.append(("2nd: Final\n(dev, in-sample)", final_score, None, None, "contaminated", OI["blue"]))
-    rows.append(("2nd: Final\n(CV, post-selection)", 57.926, 57.036, 59.343, "cv", OI["blue"]))
-    rows.append(("2nd: Final\n(leaderboard)", 43.57, None, None, "leaderboard", OI["blue"]))
+    rows.append(("1st submission\n(dev, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["verm"]))
+    rows.append(("1st submission\n(leaderboard)", 45.32, None, None, "leaderboard", OI["verm"]))
+    rows.append(("2nd submission\n(dev, in-sample)", final_score, None, None, "contaminated", OI["blue"]))
+    rows.append(("2nd submission\n(CV, post-selection)", 57.926, 57.036, 59.343, "cv", OI["blue"]))
+    rows.append(("2nd submission\n(leaderboard)", 43.57, None, None, "leaderboard", OI["blue"]))
     m, lo, hi = spread(cand1_scores)
-    rows.append(("4th: Candidate 1\ncorrected (dev,\nheld-out, 3-seed)", m, lo, hi, "clean", OI["orange"]))
+    rows.append(("4th submission\n(dev, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["orange"]))
     m, lo, hi = spread(cand3_scores)
-    rows.append(("5th: Candidate 3\n(fold 0, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["green"]))
-    rows.append(("5th: Candidate 3\n(dev, partly\nin-sample, s11 only)", 60.864, None, None, "contaminated",
+    rows.append(("5th submission\n(fold 0, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["green"]))
+    rows.append(("5th submission\n(dev, partly\nin-sample, s11 only)", 60.864, None, None, "contaminated",
                 OI["green"]))
 
     hatch = {"clean": None, "contaminated": "///", "cv": "..", "leaderboard": "xx"}
