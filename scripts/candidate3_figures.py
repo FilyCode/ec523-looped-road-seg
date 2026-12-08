@@ -33,15 +33,17 @@ SEEDS = (11, 12, 13)
 OI = {"blue": "#0072B2", "orange": "#E69F00", "green": "#009E73", "verm": "#D55E00"}
 
 # (label, color, run-dir template, eval subfolder) -- eval subfolder differs for candidate 3 (scored on its
-# reserved fold 0, not dev)
+# reserved fold 0, not dev). Labels carry the fixed submission ordinal (D067,
+# docs/HANDIN_CANDIDATES_COMPARISON.md "Submission history") -- candidate 1 here is the 4th submission
+# (corrected), not the 3rd (original, already sent with the wrong recipe).
 MULTISEED = {
-    "midway": ("Midway (v2s_strip)", OI["verm"], "v2s_strip_s{s}", "eval_dev"),
-    "candidate1": ("Candidate 1 (train-only, e33)", OI["orange"], "v2s_w9_tversky_lr5e4_hole2_v3l_s{s}",
-                   "eval_dev"),
-    "candidate3": ("Candidate 3 (folds 1-4, e21, fold 0)", OI["green"],
+    "midway": ("1st - Midway (v2s_strip)", OI["verm"], "v2s_strip_s{s}", "eval_dev"),
+    "candidate1": ("4th - Candidate 1, corrected (train-only, e33)", OI["orange"],
+                   "v2s_w9_tversky_lr5e4_hole2_v3l_s{s}", "eval_dev"),
+    "candidate3": ("5th - Candidate 3 (folds 1-4, e21, fold 0)", OI["green"],
                    "cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s{s}", "eval_cv"),
 }
-FINAL = ("Shipped final (all-data, e33) -- single seed, no replication", OI["blue"],
+FINAL = ("2nd - Shipped final (all-data, e33) -- single seed, no replication", OI["blue"],
         "cv5_w10_final_tversky_e60s33_final", "eval_dev")
 
 plt.rcParams.update({"font.size": 10, "axes.titlesize": 10, "axes.labelsize": 10, "legend.fontsize": 9,
@@ -121,16 +123,16 @@ def fig_score_comparison(out_dir):
 
     rows = []  # (label, mean, lo, hi, kind, color)
     m, lo, hi = spread(midway_scores)
-    rows.append((f"Midway\n(dev, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["verm"]))
-    rows.append(("Midway\n(leaderboard)", 45.32, None, None, "leaderboard", OI["verm"]))
-    rows.append(("Final\n(dev, in-sample)", final_score, None, None, "contaminated", OI["blue"]))
-    rows.append(("Final\n(CV, post-selection)", 57.926, 57.036, 59.343, "cv", OI["blue"]))
-    rows.append(("Final\n(leaderboard)", 43.57, None, None, "leaderboard", OI["blue"]))
+    rows.append((f"1st: Midway\n(dev, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["verm"]))
+    rows.append(("1st: Midway\n(leaderboard)", 45.32, None, None, "leaderboard", OI["verm"]))
+    rows.append(("2nd: Final\n(dev, in-sample)", final_score, None, None, "contaminated", OI["blue"]))
+    rows.append(("2nd: Final\n(CV, post-selection)", 57.926, 57.036, 59.343, "cv", OI["blue"]))
+    rows.append(("2nd: Final\n(leaderboard)", 43.57, None, None, "leaderboard", OI["blue"]))
     m, lo, hi = spread(cand1_scores)
-    rows.append(("Candidate 1\n(dev, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["orange"]))
+    rows.append(("4th: Candidate 1\ncorrected (dev,\nheld-out, 3-seed)", m, lo, hi, "clean", OI["orange"]))
     m, lo, hi = spread(cand3_scores)
-    rows.append(("Candidate 3\n(fold 0, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["green"]))
-    rows.append(("Candidate 3\n(dev, partly\nin-sample, s11 only)", 60.864, None, None, "contaminated",
+    rows.append(("5th: Candidate 3\n(fold 0, held-out,\n3-seed mean)", m, lo, hi, "clean", OI["green"]))
+    rows.append(("5th: Candidate 3\n(dev, partly\nin-sample, s11 only)", 60.864, None, None, "contaminated",
                 OI["green"]))
 
     hatch = {"clean": None, "contaminated": "///", "cv": "..", "leaderboard": "xx"}
