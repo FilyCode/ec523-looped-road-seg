@@ -8,11 +8,28 @@ All training and evaluation scripts are written for the
 [Boston University Shared Computing Cluster (BU SCC)](https://www.bu.edu/tech/support/research/computing-resources/scc/)
 and run as SGE batch jobs on one NVIDIA L40S GPU.
 
-> **Status (29 Nov 2026):** the recipe is frozen, the final model is trained, and its slim hand-in package
-> (encoder downloaded, not bundled) passes the offline check (D061-D064). The midway model was submitted on
-> 2 Nov; the presentation and report are due 10 Dec. Live status: [PROJECT_STATE.md](PROJECT_STATE.md).
-> Facts for the report, with a claim ledger: [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.
-> Every design decision with its evidence: [DECISIONS.md](DECISIONS.md).
+> **Status (6 Dec 2026):** the class leaderboard scored our shipped final below our own midway submission
+> (43.57 vs 45.32) despite the final looking far better on every internal number we have. Two more
+> candidates were built and verified afterward to get at least one honest, uncontaminated held-out
+> estimate (D066; [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md)). Plan:
+> **submit candidate 1 and candidate 3**; the report is based on **candidate 3**
+> ([docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). The presentation and report are due 10 Dec.
+> Live status: [PROJECT_STATE.md](PROJECT_STATE.md). Facts for the report, with a claim ledger:
+> [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0. Every design decision with its evidence:
+> [DECISIONS.md](DECISIONS.md).
+
+**The four models in play:**
+
+| | Approach | Score | Status |
+|---|---|---|---|
+| **Midway** | `v2s_strip_s13` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 | dev 50.31 (held-out) / **leaderboard 45.32** | submitted 2 Nov |
+| **Shipped final** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030) | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | currently submitted |
+| **Candidate 1** | same recipe as final, trained on the plain `train` split only | dev **53.647 (genuine held-out)** | ready, `PACKAGE_OK` - **to be submitted** |
+| **Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved | fold 0 **56.517 (genuine held-out)** | ready, `PACKAGE_OK` - **to be submitted; report based on this one** |
+
+See [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) for the full comparison
+and [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) for candidate 3's own experiment-guide-style
+write-up.
 
 ---
 
