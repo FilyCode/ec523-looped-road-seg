@@ -2338,21 +2338,31 @@ without a separate team decision.
 
 #### K2. Candidate 1: the frozen recipe without CV
 
-- **What it is:** `v2s_w9_tversky_lr5e4_hole2_v3l_s11` - the exact final recipe (same architecture, loss,
-  schedule shape, DINOv3-L encoder, seed 11), but trained the "old" way: on the plain `train` split, with
-  the train-only H0 head (`baseline_h0_v1`), not the CV/all-data scheme. This run already existed (built
-  for the Tversky/stop-epoch validation work before the freeze); it was not retrained for this check.
+- **What it is:** `v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13 - the exact final recipe (same
+  architecture, loss, schedule shape, DINOv3-L encoder), but trained the "old" way: on the plain `train`
+  split, with the train-only H0 head (`baseline_h0_v1`), not the CV/all-data scheme. All three seeds
+  already existed (built for the Tversky/stop-epoch validation work before the freeze, with a full 3-seed
+  replication already in place); none were retrained for this check.
 - **What changed:** data only (`train` split vs. all labelled tiles) and the H0 head that follows from it.
   Recipe, loss, schedule, encoder: unchanged.
 - **Why we tried it:** the shipped final has no genuine held-out number at all. This run gives an honest,
   if data-starved, estimate of the same recipe's generalization.
-- **How we tested it:** scored this run's existing `eval_dev/report.json` (dev genuinely unseen by this
-  checkpoint); rebuilt and verified its hand-in package fresh this session (`PACKAGE_OK`, job 9119258: 0
-  differing pixels at K 0/1/2/4/8 against both the staff evaluator and a live `run_predict` rerun).
-- **What came out:** dev 53.647, genuinely held-out. Long-K sweep (K0-16, job 9145377, guard-verified):
-  peaks at K7 (A=0.5480), decays gently to K16 (A=0.5439, -0.0041) - no collapse.
-- **What we conclude:** a clean, if lower, number than anything the all-data models can honestly claim.
-  Chosen (with K3) as a resubmission candidate.
+- **How we tested it:** scored each seed's existing `eval_dev/report.json` (dev genuinely unseen by any of
+  these checkpoints); rebuilt and verified seed 11's hand-in package fresh this session (`PACKAGE_OK`, job
+  9119258: 0 differing pixels at K 0/1/2/4/8 against both the staff evaluator and a live `run_predict`
+  rerun).
+- **What came out:** dev 54.113 / 54.342 / 54.447 (seeds 11/12/13), mean 54.30, genuinely held-out - a
+  tight 3-seed spread, same standard as the rest of the project. Long-K sweep (K0-16, seed 11 only, job
+  9145377, guard-verified): peaks at K7 (A=0.5480), decays gently to K16 (A=0.5439, -0.0041) - no
+  collapse.
+- **What we conclude:** a clean, if lower, 3-seed-backed number than anything the all-data models can
+  honestly claim. Chosen (with K3) as a resubmission candidate.
+- **Correction (8 Dec):** the package first built for this check was mistakenly sourced from a
+  different, earlier run (`v2s_w5g_prog16_v3l_s11` - DINOv3-L + prog16 only, missing Tversky and
+  hole-loss) rather than `v2s_w9_tversky_lr5e4_hole2_v3l_s11` itself - caught by cross-checking
+  `package.json`'s `source.run` against the intended model, not assuming the build picked the right
+  one. Rebuilt from the correct run; `docs/HANDIN_CANDIDATES_COMPARISON.md` has the corrected package
+  path.
 - **What to try next:** see K3; also worth a TA question on what the leaderboard's "correctness of loop
   (out of 12)" check measures per sub-item, since both our midway and final submissions land on an
   identical 6/12 despite being very different models - more consistent with a shared property of the
@@ -2374,22 +2384,27 @@ without a separate team decision.
   on every fold but 0, validate on fold 0 with the x0-excluding head," verified by reading
   `scripts/train_refiner.py:dev_validator`) rather than building a new split, to get a genuinely
   uncontaminated generalization number without inventing new machinery.
-- **How we tested it:** trained to `stop_epoch: 21` (job 9121057, 4.10 GPU-h); scored on fold 0's own
-  staff manifest (`splits/manifests/cv5_v1_fold0.json`) with the x0-excluding baseline (job 9123695);
-  packaged and verified `PACKAGE_OK` (job 9127452); long-K sweep K0-16 (job 9145378, guard-verified); fold
-  1-4 domain balance checked directly (urban share 0.4417, within 0.4 points of the full pool's 0.4374 -
-  not a confound).
-- **What came out:** fold 0 (genuine held-out): **SCORE 56.517** (A4 0.5704). `eval_dev` (partly
-  in-sample, folds 1-4 include some originally-"dev" tiles): 60.864 - not a clean number, kept only for the
-  package-verification step. Long-K: peaks at K7 (A=0.6381 on `eval_dev`), decays to A=0.6304 by K16
-  (-0.0077) - same non-collapsing shape as every other arm in this project.
-- **What we conclude:** 56.517 sits just under the shipped recipe's own 5-fold CV range (59.343 / 57.036 /
-  57.482 / 57.909 / 57.862, `docs/REPORT_FACTS.md` section 0.2), consistent with less data (80%) and fewer
-  epochs (21) than those reference runs - not a surprise, not a collapse. It is the only number in the
-  project, for any model, that is both on data the specific scored model never trained on and not part of
-  the tiles used to pick the recipe for *this* fold specifically. It does not explain the leaderboard
-  regression (K1) - that remains an open hypothesis, not something this candidate's own held-out number
-  can confirm or rule out.
+- **How we tested it:** trained to `stop_epoch: 21` at seeds 11 (job 9121057, 4.10 GPU-h), 12 (job
+  9157064) and 13 (job 9157065); scored on fold 0's own staff manifest
+  (`splits/manifests/cv5_v1_fold0.json`) with the x0-excluding baseline (jobs 9123695, 9161278, 9161279);
+  seed 11 packaged and verified `PACKAGE_OK` (job 9127452); long-K sweep K0-16, seed 11 only (job
+  9145378, guard-verified); fold 1-4 domain balance checked directly (urban share 0.4417, within 0.4
+  points of the full pool's 0.4374 - not a confound).
+- **What came out:** fold 0 (genuine held-out), 3 seeds: **SCORE 56.517 / 56.357 / 56.874, mean 56.58**
+  (A4 0.5704 / 0.5672 / 0.5736). SD ~0.26 - inside the project's own established 3-seed noise band
+  (0.06-0.27, Part 0) - not a single-seed fluke. `eval_dev` (partly in-sample, folds 1-4 include some
+  originally-"dev" tiles, seed 11 only): 60.864 - not a clean number, kept only for the
+  package-verification step. Long-K (seed 11 only): peaks at K7 (A=0.6381 on `eval_dev`), decays to
+  A=0.6304 by K16 (-0.0077) - same non-collapsing shape as every other arm in this project. Figures:
+  `docs/figures/candidate3/a_by_k_candidate3.png`, `score_comparison_candidate3.png`.
+- **What we conclude:** the 3-seed mean (56.58) sits just under the shipped recipe's own 5-fold CV range
+  (59.343 / 57.036 / 57.482 / 57.909 / 57.862, `docs/REPORT_FACTS.md` section 0.2), consistent with less
+  data (80%) and fewer epochs (21) than those reference runs - not a surprise, not a collapse. It is the
+  only number in the project, for any model, that is both on data the specific scored model never
+  trained on and not part of the tiles used to pick the recipe for *this* fold specifically, and it is
+  now backed by the same 3-seed standard the rest of the project holds itself to. It does not explain
+  the leaderboard regression (K1) - that remains an open hypothesis, not something this candidate's own
+  held-out number can confirm or rule out.
 - **What to try next:** chosen (with K2) as a resubmission candidate, and as the basis for the report.
   Full write-up: `docs/CANDIDATE3_SUMMARY.md`. Comparison of all four models (midway, final, candidates 1
   and 3): `docs/HANDIN_CANDIDATES_COMPARISON.md`.

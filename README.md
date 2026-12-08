@@ -24,8 +24,8 @@ and run as SGE batch jobs on one NVIDIA L40S GPU.
 |---|---|---|---|
 | **Midway** | `v2s_strip_s13` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 | dev 50.31 (held-out) / **leaderboard 45.32** | submitted 2 Nov |
 | **Shipped final** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030) | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | currently submitted |
-| **Candidate 1** | same recipe as final, trained on the plain `train` split only | dev **53.647 (genuine held-out)** | ready, `PACKAGE_OK` - **to be submitted** |
-| **Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved | fold 0 **56.517 (genuine held-out)** | ready, `PACKAGE_OK` - **to be submitted; report based on this one** |
+| **Candidate 1** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | package corrected and `PACKAGE_OK`-verified 8 Dec (was mistakenly built from a different, earlier recipe) - **to be submitted** |
+| **Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | ready, `PACKAGE_OK` (seed 11) - **to be submitted; report based on this one** |
 
 See [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) for the full comparison
 and [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) for candidate 3's own experiment-guide-style

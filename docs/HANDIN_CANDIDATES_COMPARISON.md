@@ -1,6 +1,7 @@
 # Hand-in candidates: midway, shipped final, and three post-leaderboard alternatives
 
-Compiled 2026-12-06. This is engineering/research documentation (raw data for the team's own
+Compiled 2026-12-06, updated 2026-12-08 (candidate 1 corrected, seeds 12/13 added for candidates 1 and
+3). This is engineering/research documentation (raw data for the team's own
 report-writing), not report text itself — per the course AI policy, the report and slides are
 written by the team in their own words.
 
@@ -22,9 +23,9 @@ explicitly.
 |---|---|---|---|---|---|---|
 | **Midway** (submitted) | `refiner_v1` + `v2.local=strip` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 encoder | plain `train` split | 30 (not early-stopped) | **50.31** (dev, rerun of the shipped package) / **45.32** (leaderboard) | genuine held-out (dev) / real external test | `midway_2026-11-02.zip`, 9.8 MiB |
 | **Final** (currently submitted) | full adopted recipe: dw7, mixffn, RGB readout, prog16 (m=16, window=4), Tversky loss, hole-loss, DINOv3-L/16 encoder, all-data H0 head | **all labelled data** (train+dev+holdout, `cv5_v1` CV scheme, `cv_round: final`, D030) | 33 (owner override, D062) | **69.514** (dev) / **≈57–59** (5-fold CV, post-selection) / **43.57** (leaderboard) | in-sample (KL-124) / post-selection estimate / real external test | `final_check_9020277/package.zip`, 11.1 MiB |
-| **Candidate 1** | identical recipe to Final | plain `train` split only (no CV, no all-data) | 33 | **53.647** | genuine held-out (dev never trained on) | `analysis_2026-12-05_rrquiroz_resubmit_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` |
+| **Candidate 1** | identical recipe to Final (`v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13) | plain `train` split only (no CV, no all-data) | 33 | **54.30** mean (54.113/54.342/54.447) | genuine held-out, 3-seed (dev never trained on) | `analysis_2026-12-08_rrquiroz_candidate1_corrected/package.zip`, 11.1 MiB — `PACKAGE_OK` (job 9167179); supersedes the earlier package, which was mistakenly built from `v2s_w5g_prog16_v3l_s11` (a different, earlier recipe missing Tversky/hole-loss) |
 | ~~Candidate 2~~ (discarded) | identical recipe to Final, only `stop_epoch` changed | all labelled data (same as Final) | 21 (hedge) | 66.941 | in-sample — same contamination as Final | `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` — `PACKAGE_OK`, not pursued |
-| **Candidate 3** | identical recipe to Final | CV folds 1–4 only (~80% of data); fold 0 (829 tiles) reserved, never trained on | 21 | **56.517** (fold 0) / 60.864 (dev, partly in-sample) | **genuine held-out (fold 0)** / in-sample-contaminated (dev) | `analysis_2026-12-06_rrquiroz_reserved_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` |
+| **Candidate 3** | identical recipe to Final (seeds 11/12/13) | CV folds 1–4 only (~80% of data); fold 0 (829 tiles) reserved, never trained on | 21 | **56.58** mean (56.517/56.357/56.874, fold 0) / 60.864 (dev, partly in-sample, s11 only) | **genuine held-out (fold 0), 3-seed** / in-sample-contaminated (dev) | `analysis_2026-12-06_rrquiroz_reserved_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` (seed 11) |
 
 ## Midway (submitted 2026-11-02)
 
@@ -66,19 +67,23 @@ explicitly.
 
 ## Candidate 1 — recipe unchanged, trained on `train` split only
 
-- **Model**: `v2s_w9_tversky_lr5e4_hole2_v3l_s11` — the exact same recipe as Final (same loss,
-  same schedule shape, same architecture options, same DINOv3-L encoder, same seed 11), but
-  trained the "old" way: on the plain `train` split, with `baseline_h0_v1` (train-only head), not
-  the CV/all-data scheme.
-- **Why built**: Final has no genuine held-out number (it trained on everything). This run already
-  existed (built for D061–D063's own validation work) and gives an honest, if data-starved,
-  estimate of this recipe's generalization.
-- **Score**: 53.647 on dev — **dev was never trained on by this model**, so this is a clean number,
-  not contaminated by the winner's-curse the recipe-search itself carries (KL-159) but at least not
+- **Model**: `v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13 — the exact same recipe as Final (same
+  loss, same schedule shape, same architecture options, same DINOv3-L encoder), but trained the
+  "old" way: on the plain `train` split, with `baseline_h0_v1` (train-only head), not the
+  CV/all-data scheme. All three seeds already existed (built for D061–D063's own validation work).
+- **Why built**: Final has no genuine held-out number (it trained on everything). This run gives an
+  honest, if data-starved, estimate of this recipe's generalization.
+- **Score**: 54.113 / 54.342 / 54.447 (seeds 11/12/13), **mean 54.30** on dev — **dev was never
+  trained on by any of these three models**, so this is a clean, 3-seed-backed number, not
+  contaminated by the winner's-curse the recipe-search itself carries (KL-159) but at least not
   further corrupted by training-set leakage.
-- **Package**: built fresh this session (`scripts/build_final_package.py`), `PACKAGE_OK` (job
-  9119258, 0 differing pixels at every K against both the staff evaluator and a live
-  `run_predict` rerun, prefix-consistency confirmed).
+- **Package**: the package first built for this session (`scripts/build_final_package.py`,
+  `PACKAGE_OK` job 9119258) was mistakenly sourced from a different, earlier run
+  (`v2s_w5g_prog16_v3l_s11` — DINOv3-L + prog16 only, missing Tversky and hole-loss — hence the
+  53.647 figure that circulated before this correction). Rebuilt 2026-12-08 from the correct run
+  (`v2s_w9_tversky_lr5e4_hole2_v3l_s11`); `source.run` and `checkpoint_sha256` cross-checked
+  directly against the training run's own file. Verification job 9167179: `PACKAGE_OK`, 0 differing pixels at every K against both the staff evaluator and a live `run_predict` rerun — see
+  `analysis_2026-12-08_rrquiroz_candidate1_corrected/`.
 - **Not submitted to the leaderboard** — status unknown there.
 
 ## Candidate 2 (discarded) — Final's recipe, earlier stop epoch, same all-data training
@@ -94,21 +99,23 @@ explicitly.
 
 ## Candidate 3 — recipe unchanged, trained on CV folds 1–4, fold 0 genuinely reserved
 
-- **Model**: `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` — same recipe as Final, but trained
-  only on `cv5_v1` folds 1–4 (≈3360 of 4191 tiles); fold 0 (829 tiles, one of the well-balanced
-  folds, `urban_share 0.420`) is **never seen during training**, and its first-guess head during
-  training/validation is `h0_cv5_v1_x0` (trained excluding fold 0 specifically — no H0-side leakage
-  either).
+- **Model**: `cv5_w13_tversky_hole2_prog16_r0_e21_reserved`, seeds 11/12/13 — same recipe as Final,
+  but trained only on `cv5_v1` folds 1–4 (≈3360 of 4191 tiles); fold 0 (829 tiles, one of the
+  well-balanced folds, `urban_share 0.420`) is **never seen during training**, and its first-guess
+  head during training/validation is `h0_cv5_v1_x0` (trained excluding fold 0 specifically — no
+  H0-side leakage either).
 - **Stop epoch**: 21, same reasoning as candidate 2 (a hedge, not something the CV curves
   specifically mandate for *this* fold) — but here the held-out number is real, not assumed.
 - **Scores**:
-  - **56.517 on fold 0 — genuinely held-out**, scored with the staff evaluator on the fold's own
-    manifest (`splits/manifests/cv5_v1_fold0.json`). This is the most trustworthy generalization
-    number produced this session: higher than candidate 1 (53.647), consistent with training on
-    more data (~80% vs. the plain `train` split) outweighing the shorter schedule.
-  - 60.864 on the standard dev split — **not clean**: folds 1–4 include part of the tiles
-    originally labelled `dev`, so this number is partly in-sample. Included only for the package
-    verification step, not as a generalization claim.
+  - **56.517 / 56.357 / 56.874 on fold 0 (seeds 11/12/13), mean 56.58 — genuinely held-out**,
+    scored with the staff evaluator on the fold's own manifest (`splits/manifests/cv5_v1_fold0.json`).
+    SD ~0.26, inside the project's own established noise band (0.06–0.27) — not a single-seed
+    fluke. This is the most trustworthy generalization number produced this session: higher than
+    candidate 1's corrected mean (54.30), consistent with training on more data (~80% vs. the plain
+    `train` split) outweighing the shorter schedule.
+  - 60.864 on the standard dev split (seed 11 only) — **not clean**: folds 1–4 include part of the
+    tiles originally labelled `dev`, so this number is partly in-sample. Included only for the
+    package verification step, not as a generalization claim.
 - **Package**: built this session (production head `baseline_h0_v1`, since the fold-0-excluding
   head is a validation-only artifact, not meant for deployment), `PACKAGE_OK` (job 9127452).
 - **Not submitted to the leaderboard** — status unknown there.
