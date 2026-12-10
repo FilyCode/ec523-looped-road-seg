@@ -30,8 +30,8 @@ precision matters, since "candidate 1" alone has already been ambiguous once (se
 | **2nd** | Earlier final (epoch 33) | `cv5_w10_final_tversky_e60s33_final` | submitted (first final hand-in, 29 Nov); leaderboard 43.57; superseded as the final model by the 6th |
 | **3rd** | Candidate 1 (original) | `v2s_w5g_prog16_v3l_s11` | **already submitted** — DINOv3-L + prog16 only, missing Tversky and hole-loss; this was a mistake (see Candidate 1's own section below), but it is now a real submission event, not just a local packaging error |
 | **4th** | Candidate 1 (corrected) | `v2s_w9_tversky_lr5e4_hole2_v3l_s11` | ready, `PACKAGE_OK` (job 9167179) — the model every doc actually intends by "candidate 1"; not yet (re)submitted |
-| **5th** | Candidate 3 | `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` | **submitted** (by Rocio, before 2026-12-10); leaderboard score not recorded here yet |
-| **6th** | Candidate 2 (revived) | `cv5_w12_final_tversky_e60s21_hedge_s11` | **submitted 2026-12-10** (by Rocio); **the team's final model** (owner decision 2026-12-10); leaderboard score not recorded here yet |
+| **5th** | Candidate 3 | `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` | **submitted** (by Rocio, before 2026-12-10); leaderboard score not expected: the staff scored only the latest submissions |
+| **6th** | Candidate 2 (revived) | `cv5_w12_final_tversky_e60s21_hedge_s11` | **submitted 2026-12-10** (by Rocio); **the team's final model** (owner decision 2026-12-10, D068); leaderboard score not expected: the staff scored only the latest submissions |
 
 ## Summary table
 
@@ -159,7 +159,7 @@ unambiguously rather than assumed correct):
     package verification step, not as a generalization claim.
 - **Package**: built this session (production head `baseline_h0_v1`, since the fold-0-excluding
   head is a validation-only artifact, not meant for deployment), `PACKAGE_OK` (job 9127452).
-- **Submitted** (5th submission, by Rocio, before 2026-12-10); leaderboard score not recorded here yet.
+- **Submitted** (5th submission, by Rocio, before 2026-12-10); leaderboard score not expected: the staff scored only the latest submissions.
 
 ## Open questions for the team
 

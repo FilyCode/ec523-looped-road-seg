@@ -16,7 +16,8 @@ and run as SGE batch jobs on one NVIDIA L40S GPU.
 > built from the wrong training run; the corrected version is the 4th submission (D067).
 > **Update 10 Dec:** the 5th submission (candidate 3) and a 6th, the all-data model stopped at epoch 21
 > (candidate 2 revived), were uploaded; **the 6th is the team's final model** (KL-160; candidate 3's own
-> write-up: [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). The presentation and report are due
+> write-up: [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). **Project complete (10 Dec);** further leaderboard
+> scores are not expected (the staff scored only the latest submissions). The presentation and report are due
 > 10 Dec. Live status: [PROJECT_STATE.md](PROJECT_STATE.md). Facts for the report, with a claim ledger:
 > [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0. Every design decision with its evidence:
 > [DECISIONS.md](DECISIONS.md).
@@ -30,8 +31,8 @@ when precision matters:
 | **2nd — Earlier final** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030), stopped at epoch 33 | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | submitted |
 | **3rd — Candidate 1 (original)** | `v2s_w5g_prog16_v3l_s11` — missing Tversky and hole-loss; a mistaken package, but **already submitted for real** | dev 53.647 (single seed) | submitted |
 | **4th — Candidate 1 (corrected)** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | `PACKAGE_OK`-verified 8 Dec - **to be submitted** |
-| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | `PACKAGE_OK` (seed 11) - **submitted** (before 10 Dec); leaderboard score not recorded yet |
-| **6th — Final model** | same recipe as the 2nd, all labelled data, stopped at **epoch 21** (`cv5_w12_final_tversky_e60s21_hedge_s11`) | dev 66.941 (in-sample) / CV A_K4 0.584 at epoch 21 (post-selection) | `PACKAGE_OK` (job 9121208) - **submitted 10 Dec; team's final model**; leaderboard score not recorded yet |
+| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | `PACKAGE_OK` (seed 11) - **submitted** (before 10 Dec); leaderboard score not expected: the staff scored only the latest submissions |
+| **6th — Final model** | same recipe as the 2nd, all labelled data, stopped at **epoch 21** (`cv5_w12_final_tversky_e60s21_hedge_s11`) | dev 66.941 (in-sample) / CV A_K4 0.584 at epoch 21 (post-selection) | `PACKAGE_OK` (job 9121208) - **submitted 10 Dec; team's final model**; leaderboard score not expected: the staff scored only the latest submissions |
 
 See [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) for the full comparison
 and [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) for candidate 3's own experiment-guide-style

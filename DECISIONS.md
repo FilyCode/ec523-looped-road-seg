@@ -2528,4 +2528,6 @@ remain uploaded, so the leaderboard can compare them.
 Tibshirani & Friedman, ESL 7.10), applied as pre-registered.
 
 **Revisit if:** the leaderboard scores the 6th submission: record it in `docs/HANDIN_CANDIDATES_COMPARISON.md` and
-compare it with the 2nd and 5th submissions before any claim that epoch 21 generalises better.
+compare it with the 2nd and 5th submissions before any claim that epoch 21 generalises better. **Closed 2026-12-10:**
+project complete; no further leaderboard scores are expected (the staff scored only the latest submissions), so
+the trigger cannot fire. The report states epoch 21 as the pre-registered choice, not as a measured gain.

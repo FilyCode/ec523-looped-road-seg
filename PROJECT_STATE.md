@@ -2,9 +2,10 @@
 
 **Last updated**: 2026-12-10
 **Deadlines**: final model 5 Dec 2026; presentation and report 10 Dec 2026 (`docs/STAFF_ANSWERS.md`); leaderboard upload open until 15 Dec.
-**Phase**: final model chosen and uploaded (D068, 6th submission, 2026-12-10). Six leaderboard submissions so far
-(numbering D067, `docs/HANDIN_CANDIDATES_COMPARISON.md`); midway 45.32, 2nd (epoch 33) 43.57, 5th and 6th not yet
-recorded. Remaining: report (team), record the leaderboard scores of the 5th and 6th submissions (KL-160). All labelled data may be
+**Phase**: **project complete (2026-12-10).** Final model chosen and uploaded (D068, 6th submission). Six leaderboard
+submissions (numbering D067, `docs/HANDIN_CANDIDATES_COMPARISON.md`); midway 45.32, 2nd (epoch 33) 43.57; further
+leaderboard scores are not expected (the staff scored only the latest submissions). Presentation given 10 Dec; the
+team writes the report from `docs/REPORT_FACTS.md` section 0. All labelled data may be
 used (professor 2026-11-02, D030).
 **Final recipe**: D053 (DINOv3-L/16 @ 1024 + prog16 + interior-hole loss lam 2 + lr 5e-4) + Tversky (alpha 0.3, beta 0.7),
 60-epoch cosine; the final model stops at epoch 21 (D068; the dev runs and the 2nd submission stopped at 33, D062). Dev 54.301 (3 seeds, selection-time, KL-147); 5-fold CV score 57.926 at
