@@ -42,7 +42,7 @@
       "n_global": 4,
       "window": 8
     },
-    "name": "cv5_w10_final_tversky_e60s33_final",
+    "name": "cv5_w12_final_tversky_e60s21_hedge",
     "p_k6": 0.1,
     "progress": {
       "alpha": 0.5,
@@ -64,7 +64,7 @@
       0.05,
       0.05
     ],
-    "stop_epoch": 33,
+    "stop_epoch": 21,
     "stress_fraction": 0.25,
     "tversky": {
       "alpha": 0.3,
@@ -90,17 +90,17 @@
   },
   "segments": [
     {
-      "git_head": "e3638fd854e61532b0c6cfa98db3f11e40bc9b30",
+      "git_head": "0f99222961ec1a46b1df3a637043d446563c23dd",
       "git_dirty": false,
-      "t_start": 1795840651.115379,
-      "t_end": 1795865643.3609629
+      "t_start": 1796536052.552292,
+      "t_end": 1796550828.1428182
     }
   ],
-  "gpu_hours": 6.9422904399368495,
+  "gpu_hours": 4.104330701695548,
   "peak_cuda_gib": 32.2257399559021,
-  "peak_host_gib": 3.0511207580566406,
+  "peak_host_gib": 3.039196014404297,
   "metrics": {
     "first_loss": 5.610926628112793,
-    "last_loss": 1.4130363464355469
+    "last_loss": 1.6300411224365234
   }
 }

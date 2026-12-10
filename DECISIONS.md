@@ -2497,3 +2497,35 @@ which exact model is sitting on the leaderboard under that slot, not just which 
 **Revisit if:** the leaderboard posts a score for the 3rd submission specifically (distinguishable from
 the 2nd submission's own row) — compare it against candidate 1's internal numbers (53.647 single-seed /
 54.30 3-seed mean) the same way D066 compared the 2nd submission against midway.
+
+## D068 — Final model: the all-data run stopped at epoch 21 (6th submission) (2026-12-10)
+
+**What:** the team's final model is `cv5_w12_final_tversky_e60s21_hedge_s11`: the frozen recipe (D061) trained on
+all 4191 labelled tiles with the all-data first-guess head (`008a02a4...`), seed 11, 60-epoch cosine stopped at
+**epoch 21**. Its run config equals the 2nd submission's (`cv5_w10_final_tversky_e60s33_final`, D063) except
+`stop_epoch` (33 -> 21) and `name`. Package `$TEAM/runs/analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip`
+(sha256 `b09e4feb774b8db7c890deb390a49fae6ad84a4c7563acbc3aa39671a6a77ab3`), uploaded by Rocio on 2026-12-10 as the
+6th submission (numbering D067). This reverses D062's override of the pre-registered stop epoch.
+
+**Why:** (1) 21 is the epoch of the pre-registered paired one-SE rule (D062); (2) on the 5-fold CV of the recipe the
+held-out fold loss (K=4 step loss) is lowest near epochs 15-20 and rises after about 25 (mean 1.438 at 21, 1.676 at
+33, 2.903 at 60); (3) the epoch-33 all-data model scored below the midway model on the class leaderboard (43.57 vs
+45.32, D066); (4) unlike the 5th submission (4 folds, Train-split head) it keeps all the data and the all-data head.
+The measured cost on CV A_K4 is -0.0040 (0.5842 at 21 vs 0.5882 at 33; SE 0.0038, 3/5 folds lower), inside noise:
+a judgement call, not a measured gain (KL-160). Owner decision.
+
+**Evidence:** package PACKAGE_OK (job 9121208; 0 differing pixels at K 0/1/2/4/8 on 10 dev tiles vs the evaluator and
+a live rerun); re-checked 2026-12-10: `SHA256SUMS` verify and the packaged refiner weights equal the run's
+`refiner_ema.safetensors` (81 tensors, max difference 0.0). CV numbers re-derived from
+`$TEAM/runs/cv5_w9_cv_prog16_lr5e4_hole2_tversky_r{0..4}/epoch_log.json` (`docs/REPORT_FACTS.md` 0.1-0.2).
+
+**Alternatives:** keep the epoch-33 all-data model (2nd submission; CV A_K4 slightly higher, but leaderboard below
+midway); the 4-fold epoch-21 model (5th submission; honest held-out score 56.58 on fold 0, but 20% less data and the
+Train-split head); the Train-split model (4th submission; held-out dev 54.30). Rejected for the reasons above; all
+remain uploaded, so the leaderboard can compare them.
+
+**Best-practice reference:** early stopping by a one-standard-error rule on cross-validated error (Hastie,
+Tibshirani & Friedman, ESL 7.10), applied as pre-registered.
+
+**Revisit if:** the leaderboard scores the 6th submission: record it in `docs/HANDIN_CANDIDATES_COMPARISON.md` and
+compare it with the 2nd and 5th submissions before any claim that epoch 21 generalises better.

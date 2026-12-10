@@ -13,23 +13,25 @@ and run as SGE batch jobs on one NVIDIA L40S GPU.
 > number we have. Two more candidates were built afterward to get at least one honest, uncontaminated
 > held-out estimate (D066; [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md)).
 > A packaging mistake was also found and corrected: the 3rd submission (candidate 1, already sent) was
-> built from the wrong training run; the corrected version is the 4th submission (D067). Plan: **submit
-> the 4th and 5th submissions** (candidate 1 corrected, candidate 3); the report is based on the
-> **5th** ([docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). The presentation and report are due
+> built from the wrong training run; the corrected version is the 4th submission (D067).
+> **Update 10 Dec:** the 5th submission (candidate 3) and a 6th, the all-data model stopped at epoch 21
+> (candidate 2 revived), were uploaded; **the 6th is the team's final model** (KL-160; candidate 3's own
+> write-up: [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). The presentation and report are due
 > 10 Dec. Live status: [PROJECT_STATE.md](PROJECT_STATE.md). Facts for the report, with a claim ledger:
 > [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0. Every design decision with its evidence:
 > [DECISIONS.md](DECISIONS.md).
 
-**Five real submission events, fixed numbering (D067)** — use these ordinals, not "candidate 1" alone,
+**Six real submission events, fixed numbering (D067)** — use these ordinals, not "candidate 1" alone,
 when precision matters:
 
 | # | Approach | Score | Status |
 |---|---|---|---|
 | **1st — Midway** | `v2s_strip_s13` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 | dev 50.31 (held-out) / **leaderboard 45.32** | submitted 2 Nov |
-| **2nd — Current submission** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030) | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | currently submitted |
+| **2nd — Earlier final** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030), stopped at epoch 33 | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | submitted |
 | **3rd — Candidate 1 (original)** | `v2s_w5g_prog16_v3l_s11` — missing Tversky and hole-loss; a mistaken package, but **already submitted for real** | dev 53.647 (single seed) | submitted |
 | **4th — Candidate 1 (corrected)** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | `PACKAGE_OK`-verified 8 Dec - **to be submitted** |
-| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | ready, `PACKAGE_OK` (seed 11) - **to be submitted; report based on this one** |
+| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | `PACKAGE_OK` (seed 11) - **submitted** (before 10 Dec); leaderboard score not recorded yet |
+| **6th — Final model** | same recipe as the 2nd, all labelled data, stopped at **epoch 21** (`cv5_w12_final_tversky_e60s21_hedge_s11`) | dev 66.941 (in-sample) / CV A_K4 0.584 at epoch 21 (post-selection) | `PACKAGE_OK` (job 9121208) - **submitted 10 Dec; team's final model**; leaderboard score not recorded yet |
 
 See [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) for the full comparison
 and [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) for candidate 3's own experiment-guide-style
@@ -73,7 +75,7 @@ score = 100 · (0.2·A(K=1) + 0.2·A(K=2) + 0.4·A(K=4) + 0.2·A_stress(K=4))
 | First guess H0 | Small conv head on encoder features; the final model uses the all-data head `baseline_h0_cv5_v1_all` (D045, D052) | `roadseg/train_h0.py`, `scripts/train_h0*.py` |
 | Refiner core | d=192, depth 3, 6 heads, window-8 attention + 4 global memory tokens, MixFFN, depth-wise 7×7 local mixing, RGB readout | `roadseg/v2.py`, `cli/submission/` |
 | Loss | BCE + Lovász hinge + soft clDice per step; orientation auxiliary head; long progress loss ("prog16": up to 16 detached steps, then up to 4 steps with gradient); interior-hole loss (D053); Tversky alpha 0.3 / beta 0.7 (D061) | `roadseg/losses.py`, `roadseg/train.py` |
-| Training | AdamW (lr 5e-4 in the final recipe, wd 0.05), EMA 0.999, colour + grid-flip enrichment, 60-epoch cosine stopped at epoch 33 (D062); the final model trains on all labelled tiles | `roadseg/train.py`, `scripts/screen.py` |
+| Training | AdamW (lr 5e-4 in the final recipe, wd 0.05), EMA 0.999, colour + grid-flip enrichment, 60-epoch cosine stopped at epoch 21 in the final model (33 in the recipe's dev runs and the 2nd submission; D062, KL-160); the final model trains on all labelled tiles | `roadseg/train.py`, `scripts/screen.py` |
 | Evaluation | Staff runner and metrics, plus long-K curves to K=32 with spatial block-bootstrap CIs | `scripts/run_eval.py`, `scripts/eval_long_k.py`, `scripts/k_curve_ci.py` |
 
 ## Results (dev split, 1112 tiles)
@@ -110,8 +112,8 @@ decline beyond that comes from pinholes inside predicted roads, not from the loo
 
 **Cross-validation estimate (5 folds, frozen recipe):** neighbourhood folds over all 4191 labelled tiles,
 each round trained on about 80% of them. Mean staff score of the epoch-60 models is 57.926 (sd 0.866 over
-5 folds). Mean A_K4 at the shipped stop epoch 33 is 0.5882; it does not differ from epoch 60 (paired +0.006,
-SE 0.007). This is a post-selection estimate: the loss and the stop epoch were chosen on these fold curves,
+5 folds). Mean A_K4 is 0.5842 at the final model's stop epoch 21 and 0.5882 at epoch 33 (paired -0.004, SE
+0.004); epoch 33 does not differ from epoch 60 either (paired +0.006, SE 0.007). This is a post-selection estimate: the loss and the stop epoch were chosen on these fold curves,
 and the folds contain the dev tiles used for every other choice (KL-147). Against the v1 recipe's CV
 (DINOv2, D040), the per-fold gain is +1.625 score points (SE 0.379, 5/5 folds positive). CV and dev scores
 come from different tiles and are not directly comparable. Tables:
@@ -143,11 +145,11 @@ caveats to state, and where each number lives are in [docs/REPORT_FACTS.md](docs
 
 | Item | Value |
 |---|---|
-| Recipe | D053 + Tversky (D061), 60-epoch cosine stopped at epoch 33 (D062), all labelled tiles, seed 11 (D063) |
-| Package | `package.zip`, the file the team uploads to Gradescope (11.1 MiB, sha256 `95db15a9cacea7460e1804526ac40964d1996af2be3a0aacb344cb42178c5c57`), built from [handin/final/](handin/final/) by `scripts/build_final_package.py`; contents: `infer.py`, `encoder.py`, `submission/`, `weights/{h0,refiner}.safetensors`, `weights/package.json`, `LICENSE_encoder.txt`, `SHA256SUMS`, `README.md` |
+| Recipe | D053 + Tversky (D061), 60-epoch cosine stopped at epoch 21 (pre-registered one-SE rule; chosen 2026-12-10, KL-160), all labelled tiles, seed 11; run `cv5_w12_final_tversky_e60s21_hedge_s11` (6th submission). The earlier final (2nd submission) stopped at 33 (D062, D063) |
+| Package | `$TEAM/runs/analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip`, uploaded to Gradescope as the 6th submission (11.1 MiB, sha256 `b09e4feb774b8db7c890deb390a49fae6ad84a4c7563acbc3aa39671a6a77ab3`); the 2nd submission's epoch-33 package is `$TEAM/handin/final_check_9020277/package.zip` (sha256 `95db15a9cacea7460e1804526ac40964d1996af2be3a0aacb344cb42178c5c57`); both built from [handin/final/](handin/final/) by `scripts/build_final_package.py`; contents: `infer.py`, `encoder.py`, `submission/`, `weights/{h0,refiner}.safetensors`, `weights/package.json`, `LICENSE_encoder.txt`, `SHA256SUMS`, `README.md` |
 | Encoder | not bundled (course rule for unchanged pretrained weights, D064): `infer.py` downloads `timm/vit_large_patch16_dinov3.lvd1689m` at revision `30c1109559f65dea34316b0d4842d35c5771fe11` (public, about 1.2 GB, needs network) or uses `--encoder-weights model.safetensors`; every tensor is hash-checked against `weights/package.json` (KL-157) |
 | Run it | `python infer.py --input <tile or folder> --output out` (K = 4 by default; masks in `out/masks_K4/`); options in [handin/final/README.md](handin/final/README.md) |
-| Checks | PACKAGE_OK: 0 differing pixels against the staff evaluator at K 0/1/2/4/8 on 10 dev tiles (job 9020277); download path equals the offline masks on 2 tiles at K4 (job 9020386) |
+| Checks | final (epoch 21): PACKAGE_OK, 0 differing pixels against the staff evaluator and a live rerun at K 0/1/2/4/8 on 10 dev tiles (job 9121208); packaged refiner weights equal the run's EMA weights. Epoch-33 package: PACKAGE_OK (job 9020277); download path equals the offline masks on 2 tiles at K4 (job 9020386), not repeated for the epoch-21 package (KL-160) |
 | Score claim | no out-of-sample score for the final model itself (KL-124); quote the recipe's CV estimate ([docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.2) |
 
 ## Repository structure

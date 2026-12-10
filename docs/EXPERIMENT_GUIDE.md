@@ -479,13 +479,15 @@ through all steps ("backpropagation through the loop"). *Why weights on early st
   "Progress loss" and "prog16").
 
 **Optimiser and schedule.** AdamW, learning rate 5e-4, weight decay 0.05, 500 warm-up steps, then a cosine decay
-planned over 60 epochs, but training **stops after epoch 33** (the learning rate is then still mid-curve; D040,
-D062). Gradient clipping at norm 1.0. The saved model is an **EMA** (exponential moving average, decay 0.999) of the
-weights, which is smoother than the last raw weights. Seed 11. One GPU, 6.9 hours (job 8993428).
+planned over 60 epochs, but the final model **stops after epoch 21** (the learning rate is then still high on the
+curve; the pre-registered one-SE rule, KL-160). The recipe's dev runs and the earlier final (2nd submission) stopped
+after epoch 33 (D040, D062). Gradient clipping at norm 1.0. The saved model is an **EMA** (exponential moving average,
+decay 0.999) of the weights, which is smoother than the last raw weights. Seed 11. One GPU, 4.1 hours
+(`cv5_w12_final_tversky_e60s21_hedge_s11`; the epoch-33 run took 6.9 hours, job 8993428).
 
 ### 3.8 Midway model vs final model
 
-| part | midway model (strip, seed 13, 2 Nov, D020) | final model (29 Nov, D063) |
+| part | midway model (strip, seed 13, 2 Nov, D020) | final model (6th submission, 10 Dec; recipe D063) |
 |---|---|---|
 | encoder | DINOv2-B/14 at 896 px, 768-number features | DINOv3-L/16 at 1024 px, 1024-number features |
 | first guess H0 | Train-only DINOv2 head (A 0.4646 on dev) | all-data DINOv3-L head |
@@ -494,7 +496,7 @@ weights, which is smoother than the last raw weights. Seed 11. One GPU, 6.9 hour
 | smoother, RGB readout | no | yes |
 | loss | BCE + Lovász + clDice | + Tversky + hole loss + orientation head + prog16 progress loss |
 | augmentation | none | first-guess noise, D4 grid flips, colour enrichment |
-| learning rate, schedule | 3e-4, 30 epochs | 5e-4, 60-epoch cosine stopped at 33 |
+| learning rate, schedule | 3e-4, 30 epochs | 5e-4, 60-epoch cosine stopped at 21 (33 in the 2nd submission) |
 | training tiles | Train (2522) | all labelled (4191) |
 | dev score (3 seeds) | 50.120 (strip arm) | not measurable: dev is in its training set; the same recipe trained without dev scores 54.301 on dev; CV estimate 57.9 |
 
@@ -2083,19 +2085,27 @@ the `w5s` screen was Rocio's).
 - **Result:** the owner chose 33 (the stop of every dev result). Epoch 33 vs 60 on CV: +0.0058 A4 (SE 0.0071, 2/5 folds
   negative).
 - **Conclusion:** 33 and 60 do not differ measurably; 33 is an owner override of the pre-registered rule, to be stated.
-- **What to try next:** nothing.
+- **Update 10 Dec (KL-160):** the owner reversed the override: the final model stops at **epoch 21**. Epoch 21 vs 33
+  on CV: -0.0040 A4 (SE 0.0038, 3/5 folds lower), so A4 still slightly favours 33; the held-out fold loss is lowest
+  near epochs 15-20 and rises after about 25 (mean 1.438 at 21, 1.676 at 33, 2.903 at 60), and the epoch-33 model
+  scored below the midway model on the class leaderboard (Part 8). Not a measured gain; a judgement call.
+- **What to try next:** compare the leaderboard scores of the 6th (epoch 21) and 2nd (epoch 33) submissions.
 
 #### I4. The final model
 
-- **What it is:** the frozen recipe trained on all 4191 tiles, seed 11, stopped at epoch 33, with the all-data H0
-  (`cv5_w10_final_tversky_e60s33_final`, job 8993428, 6.9 h; D063).
+- **What it is:** the frozen recipe trained on all 4191 tiles, seed 11, with the all-data H0. Final model since
+  10 Dec: stopped at **epoch 21** (`cv5_w12_final_tversky_e60s21_hedge_s11`, 4.1 GPU-h, 6th submission, KL-160).
+  Handed in first (29 Nov, 2nd submission) stopped at epoch 33 (`cv5_w10_final_tversky_e60s33_final`, job 8993428,
+  6.9 h; D063). The two configs differ only in the stop epoch.
 - **What changed:** training data: all labelled tiles; first guess: the all-data head.
 - **Why we tried it:** the hand-in model.
 - **How we tested it:** no score possible (no held-out data); the package was checked to reproduce the evaluator pixel for pixel (3.9).
 - **Result:** no out-of-sample score of its own (dev is in its training set; its dev score is in-sample and must not be
   quoted). Its estimate is the CV score of its recipe (I2). The package reproduces the evaluator exactly (3.9).
-- **Conclusion:** handed in 29 Nov.
-- **What to try next:** the leaderboard score, once staff publish it.
+- **Conclusion:** epoch-33 version handed in 29 Nov (leaderboard 43.57, below the midway model's 45.32; Part 8);
+  epoch-21 version uploaded 10 Dec as the final model (package `analysis_2026-12-06_rrquiroz_hedge_candidate`,
+  PACKAGE_OK job 9121208; in-sample dev 66.941, not a result).
+- **What to try next:** the 6th submission's leaderboard score.
 
 ---
 
@@ -2281,7 +2291,7 @@ pre-registered (D065); J1's prediction was registered first (D060).
 | False road on road-free tiles | cause (missing labels or loop drift) not determined | J8 |
 | Control B not run on the final recipe | part of the looping gain may be reach | D060, J1 |
 | Untied control not matched | weight-sharing direction not determined | KL-158, J3 |
-| Stop epoch 33 overrides the pre-registered rule (21) | state it; 33 vs 60 does not differ measurably | D062 |
+| Final stop epoch 21 chosen against a slight CV preference for 33 | state it; 21 vs 33 does not differ measurably (-0.0040 A4, SE 0.0038) | D062, KL-160 |
 | Holdout tiles neighbour dev tiles | not an independent-site test | KL-004 |
 | Hand-in needs network or the encoder file | grading without network needs `--encoder-weights` | KL-157 |
 
@@ -2314,8 +2324,8 @@ final recipe); nothing here changes what was submitted without a separate team d
 Fixed submission numbering (D067, `docs/HANDIN_CANDIDATES_COMPARISON.md` "Submission history"): 1st
 midway, 2nd the current/shipped final, 3rd candidate 1's original package (**already submitted** -
 mistakenly built from `v2s_w5g_prog16_v3l_s11`, missing Tversky/hole-loss, not the model K2 below
-describes), 4th candidate 1 corrected (not yet submitted), 5th candidate 3 (not yet submitted, the basis
-for the report).
+describes), 4th candidate 1 corrected, 5th candidate 3 (submitted before 10 Dec), 6th the all-data model
+stopped at epoch 21 (candidate 2 revived, submitted 10 Dec, **the team's final model**; card K4).
 
 #### K1. The class leaderboard regression: re-verified, not a packaging bug
 
@@ -2412,9 +2422,27 @@ for the report).
   now backed by the same 3-seed standard the rest of the project holds itself to. It does not explain
   the leaderboard regression (K1) - that remains an open hypothesis, not something this candidate's own
   held-out number can confirm or rule out.
-- **What to try next:** chosen (with K2) as a resubmission candidate, and as the basis for the report.
+- **What to try next:** submitted as the 5th submission; the final model is the 6th (K4).
   Full write-up: `docs/CANDIDATE3_SUMMARY.md`. Comparison of all four models (midway, final, candidates 1
   and 3): `docs/HANDIN_CANDIDATES_COMPARISON.md`.
+
+#### K4. The final model: all data, stopped at epoch 21 (6th submission)
+
+- **What it is:** `cv5_w12_final_tversky_e60s21_hedge_s11` - the 2nd submission's run with one change: stop epoch 21
+  instead of 33 (same seed 11, same 60-epoch schedule, all 4191 tiles, all-data H0 `008a02a4...`). Built 6 Dec as
+  "candidate 2", first set aside because it has no held-out number of its own, then chosen on 10 Dec as the final
+  model (KL-160).
+- **What changed:** stop epoch only (33 -> 21).
+- **Why we tried it:** the pre-registered one-SE rule gives 21 (I3); the held-out fold loss rises after about epoch
+  25; the epoch-33 all-data model scored below the midway model on the leaderboard (K1); and unlike K3 it keeps all
+  the data and the all-data first-guess head.
+- **How we tested it:** package `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip`: PACKAGE_OK (job 9121208,
+  0 differing pixels at K 0/1/2/4/8 on 10 dev tiles); re-checked 10 Dec: `SHA256SUMS` verify and the packaged
+  refiner weights equal the run's EMA weights (81 tensors, max difference 0.0).
+- **What came out:** no held-out score (KL-124). Its estimate is the 5-fold CV of the recipe at epoch 21: A4 0.5842
+  (vs 0.5882 at 33; paired -0.0040, SE 0.0038). In-sample dev 66.941 (not a result).
+- **What we conclude:** the final model; whether epoch 21 generalises better than 33 is not measured.
+- **What to try next:** record its leaderboard score and compare it with the 2nd and 5th submissions.
 
 ## Part 9. Figure map and glossary
 

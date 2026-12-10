@@ -27,7 +27,7 @@ precision matters, since "candidate 1" alone has already been ambiguous once (se
 | # | Name | Model | Status |
 |---|---|---|---|
 | **1st** | Midway | `v2s_strip_s13` | submitted 2026-11-02; leaderboard 45.32 |
-| **2nd** | Current submission | `cv5_w10_final_tversky_e60s33_final` | submitted (final hand-in); leaderboard 43.57 |
+| **2nd** | Earlier final (epoch 33) | `cv5_w10_final_tversky_e60s33_final` | submitted (first final hand-in, 29 Nov); leaderboard 43.57; superseded as the final model by the 6th |
 | **3rd** | Candidate 1 (original) | `v2s_w5g_prog16_v3l_s11` | **already submitted** — DINOv3-L + prog16 only, missing Tversky and hole-loss; this was a mistake (see Candidate 1's own section below), but it is now a real submission event, not just a local packaging error |
 | **4th** | Candidate 1 (corrected) | `v2s_w9_tversky_lr5e4_hole2_v3l_s11` | ready, `PACKAGE_OK` (job 9167179) — the model every doc actually intends by "candidate 1"; not yet (re)submitted |
 | **5th** | Candidate 3 | `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` | **submitted** (by Rocio, before 2026-12-10); leaderboard score not recorded here yet |
@@ -38,7 +38,7 @@ precision matters, since "candidate 1" alone has already been ambiguous once (se
 | | Approach | Data trained on | Stop epoch | Score | Score type | Package |
 |---|---|---|---|---|---|---|
 | **Midway** (submitted) | `refiner_v1` + `v2.local=strip` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 encoder | plain `train` split | 30 (not early-stopped) | **50.31** (dev, rerun of the shipped package) / **45.32** (leaderboard) | genuine held-out (dev) / real external test | `midway_2026-11-02.zip`, 9.8 MiB |
-| **Final** (currently submitted) | full adopted recipe: dw7, mixffn, RGB readout, prog16 (m=16, window=4), Tversky loss, hole-loss, DINOv3-L/16 encoder, all-data H0 head | **all labelled data** (train+dev+holdout, `cv5_v1` CV scheme, `cv_round: final`, D030) | 33 (owner override, D062) | **69.514** (dev) / **≈57–59** (5-fold CV, post-selection) / **43.57** (leaderboard) | in-sample (KL-124) / post-selection estimate / real external test | `final_check_9020277/package.zip`, 11.1 MiB |
+| **Earlier final** (2nd submission, epoch 33) | full adopted recipe: dw7, mixffn, RGB readout, prog16 (m=16, window=4), Tversky loss, hole-loss, DINOv3-L/16 encoder, all-data H0 head | **all labelled data** (train+dev+holdout, `cv5_v1` CV scheme, `cv_round: final`, D030) | 33 (owner override, D062) | **69.514** (dev) / **≈57–59** (5-fold CV, post-selection) / **43.57** (leaderboard) | in-sample (KL-124) / post-selection estimate / real external test | `final_check_9020277/package.zip`, 11.1 MiB |
 | **Candidate 1** | identical recipe to Final (`v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13) | plain `train` split only (no CV, no all-data) | 33 | **54.30** mean (54.113/54.342/54.447) | genuine held-out, 3-seed (dev never trained on) | `analysis_2026-12-08_rrquiroz_candidate1_corrected/package.zip`, 11.1 MiB — `PACKAGE_OK` (job 9167179); supersedes the earlier package, which was mistakenly built from `v2s_w5g_prog16_v3l_s11` (a different, earlier recipe missing Tversky/hole-loss) |
 | **Candidate 2** (6th submission, final model) | identical recipe to Final, only `stop_epoch` changed | all labelled data (same as Final) | 21 (hedge) | 66.941 | in-sample — same contamination as Final | `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` — `PACKAGE_OK`, submitted 2026-12-10 |
 | **Candidate 3** | identical recipe to Final (seeds 11/12/13) | CV folds 1–4 only (~80% of data); fold 0 (829 tiles) reserved, never trained on | 21 | **56.58** mean (56.517/56.357/56.874, fold 0) / 60.864 (dev, partly in-sample, s11 only) | **genuine held-out (fold 0), 3-seed** / in-sample-contaminated (dev) | `analysis_2026-12-06_rrquiroz_reserved_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` (seed 11) |
@@ -57,7 +57,7 @@ precision matters, since "candidate 1" alone has already been ambiguous once (se
 - **Package**: `$TEAM/handin/midway_2026-11-02.zip`, 9.8 MiB, sha256 `37d8f6d3...`. Verified
   `PACKAGE_OK` at submission time (job 8392064) and re-verified this session (D066).
 
-## Final (2nd submission, currently submitted)
+## Earlier final (2nd submission, epoch 33; superseded by the 6th)
 
 - **Model**: `cv5_w10_final_tversky_e60s33_final` — the full adopted path: `v2.local: dw7`,
   `v2.ffn: mixffn`, `v2.rgb_readout: true`, `v2.smooth: true`, progress loss (`m=16, window=4`),

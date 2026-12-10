@@ -1,17 +1,20 @@
 # Project state
 
-**Last updated**: 2026-11-29
+**Last updated**: 2026-12-10
 **Deadlines**: final model 5 Dec 2026; presentation and report 10 Dec 2026 (`docs/STAFF_ANSWERS.md`); leaderboard upload open until 15 Dec.
-**Phase**: recipe frozen and final model trained and packaged (D061-D064). Midway submitted 2026-11-02 (`docs/MIDWAY_HANDIN.md`).
-Remaining: report and slides (team), upload of `package.zip` and the encoder link by the owner. All labelled data may be
+**Phase**: final model chosen and uploaded (D068, 6th submission, 2026-12-10). Six leaderboard submissions so far
+(numbering D067, `docs/HANDIN_CANDIDATES_COMPARISON.md`); midway 45.32, 2nd (epoch 33) 43.57, 5th and 6th not yet
+recorded. Remaining: report (team), record the leaderboard scores of the 5th and 6th submissions (KL-160). All labelled data may be
 used (professor 2026-11-02, D030).
 **Final recipe**: D053 (DINOv3-L/16 @ 1024 + prog16 + interior-hole loss lam 2 + lr 5e-4) + Tversky (alpha 0.3, beta 0.7),
-60-epoch cosine stopped at epoch 33 (D061, D062). Dev 54.301 (3 seeds, selection-time, KL-147); 5-fold CV score 57.926 at
+60-epoch cosine; the final model stops at epoch 21 (D068; the dev runs and the 2nd submission stopped at 33, D062). Dev 54.301 (3 seeds, selection-time, KL-147); 5-fold CV score 57.926 at
 epoch 60, a post-selection estimate (`docs/REPORT_FACTS.md` section 0.2).
-**Final model**: `$TEAM/runs/cv5_w10_final_tversky_e60s33_final` (all labelled data, seed 11, job 8993428, D063). It has no
-out-of-sample score (KL-124).
-**Hand-in package**: `$TEAM/handin/final_check_9020277/package.zip` (11.1 MiB, sha256 `95db15a9cace...`; PACKAGE_OK job
-9020277). The unchanged DINOv3-L encoder is not bundled (professor 2026-11-29, `docs/STAFF_ANSWERS.md`): `infer.py`
+**Final model**: `$TEAM/runs/cv5_w12_final_tversky_e60s21_hedge_s11` (all labelled data, seed 11, stop epoch 21, D068).
+It has no out-of-sample score (KL-124, KL-160); its estimate is the recipe's 5-fold CV A_K4 0.5842 at epoch 21. Earlier
+final (2nd submission): `$TEAM/runs/cv5_w10_final_tversky_e60s33_final` (job 8993428, D063).
+**Hand-in package**: `$TEAM/runs/analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` (11.1 MiB, sha256
+`b09e4feb...`; PACKAGE_OK job 9121208; D068). Earlier (2nd submission): `$TEAM/handin/final_check_9020277/package.zip`
+(sha256 `95db15a9cace...`; PACKAGE_OK job 9020277). The unchanged DINOv3-L encoder is not bundled (professor 2026-11-29, `docs/STAFF_ANSWERS.md`): `infer.py`
 downloads Hugging Face `timm/vit_large_patch16_dinov3.lvd1689m@30c1109` or takes `--encoder-weights`, and checks the tensor
 hash (D064, KL-157). Gradescope comment link: https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m. Earlier bundled
 1.1 GB package `$TEAM/handin/final_8996657/package.zip` is superseded.
