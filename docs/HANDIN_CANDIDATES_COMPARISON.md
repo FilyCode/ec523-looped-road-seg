@@ -1,7 +1,8 @@
 # Hand-in candidates: midway, shipped final, and three post-leaderboard alternatives
 
 Compiled 2026-12-06, updated 2026-12-08 (candidate 1 corrected, seeds 12/13 added for candidates 1 and
-3). This is engineering/research documentation (raw data for the team's own
+3); updated 2026-12-10 (5th submission uploaded; candidate 2 revived as the 6th submission and chosen as
+the final model). This is engineering/research documentation (raw data for the team's own
 report-writing), not report text itself — per the course AI policy, the report and slides are
 written by the team in their own words.
 
@@ -9,8 +10,8 @@ Context: the class leaderboard scored our midway submission at 45.32 and our cur
 submission at 43.57 — final is *lower*, on every ordinary-condition metric component, despite
 being far ahead on our own dev set (D066). Candidates 1 and 3 below were built afterward to find
 an alternative with an honest, non-contaminated generalization estimate behind it, since the
-shipped final has none (it trained on every labelled tile we have). Candidate 2 was explored and
-discarded; kept here for the record.
+shipped final has none (it trained on every labelled tile we have). Candidate 2 was first
+discarded, then revived on 2026-12-10: it is the 6th submission and the team's final model.
 
 All models share the same base architecture (window-attention `V2Refiner`, `d=192, depth=3,
 heads=6, n_global=4, window=8`) and the same staff contract (`build_refiner`/`initialize`/`step`,
@@ -20,7 +21,7 @@ explicitly.
 ## Submission history (fixed numbering)
 
 Five real submission events, in order. These numbers are the authoritative names for these
-packages from here on — use "1st/2nd/3rd/4th/5th submission" rather than "candidate 1" etc. when
+packages from here on — use "1st/2nd/3rd/4th/5th/6th submission" rather than "candidate 1" etc. when
 precision matters, since "candidate 1" alone has already been ambiguous once (see its row below).
 
 | # | Name | Model | Status |
@@ -29,7 +30,8 @@ precision matters, since "candidate 1" alone has already been ambiguous once (se
 | **2nd** | Current submission | `cv5_w10_final_tversky_e60s33_final` | submitted (final hand-in); leaderboard 43.57 |
 | **3rd** | Candidate 1 (original) | `v2s_w5g_prog16_v3l_s11` | **already submitted** — DINOv3-L + prog16 only, missing Tversky and hole-loss; this was a mistake (see Candidate 1's own section below), but it is now a real submission event, not just a local packaging error |
 | **4th** | Candidate 1 (corrected) | `v2s_w9_tversky_lr5e4_hole2_v3l_s11` | ready, `PACKAGE_OK` (job 9167179) — the model every doc actually intends by "candidate 1"; not yet (re)submitted |
-| **5th** | Candidate 3 | `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` | ready, `PACKAGE_OK` (seed 11, job 9127452); not yet submitted; report is based on this one |
+| **5th** | Candidate 3 | `cv5_w13_tversky_hole2_prog16_r0_e21_reserved_s11` | **submitted** (by Rocio, before 2026-12-10); leaderboard score not recorded here yet |
+| **6th** | Candidate 2 (revived) | `cv5_w12_final_tversky_e60s21_hedge_s11` | **submitted 2026-12-10** (by Rocio); **the team's final model** (owner decision 2026-12-10); leaderboard score not recorded here yet |
 
 ## Summary table
 
@@ -38,7 +40,7 @@ precision matters, since "candidate 1" alone has already been ambiguous once (se
 | **Midway** (submitted) | `refiner_v1` + `v2.local=strip` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 encoder | plain `train` split | 30 (not early-stopped) | **50.31** (dev, rerun of the shipped package) / **45.32** (leaderboard) | genuine held-out (dev) / real external test | `midway_2026-11-02.zip`, 9.8 MiB |
 | **Final** (currently submitted) | full adopted recipe: dw7, mixffn, RGB readout, prog16 (m=16, window=4), Tversky loss, hole-loss, DINOv3-L/16 encoder, all-data H0 head | **all labelled data** (train+dev+holdout, `cv5_v1` CV scheme, `cv_round: final`, D030) | 33 (owner override, D062) | **69.514** (dev) / **≈57–59** (5-fold CV, post-selection) / **43.57** (leaderboard) | in-sample (KL-124) / post-selection estimate / real external test | `final_check_9020277/package.zip`, 11.1 MiB |
 | **Candidate 1** | identical recipe to Final (`v2s_w9_tversky_lr5e4_hole2_v3l`, seeds 11/12/13) | plain `train` split only (no CV, no all-data) | 33 | **54.30** mean (54.113/54.342/54.447) | genuine held-out, 3-seed (dev never trained on) | `analysis_2026-12-08_rrquiroz_candidate1_corrected/package.zip`, 11.1 MiB — `PACKAGE_OK` (job 9167179); supersedes the earlier package, which was mistakenly built from `v2s_w5g_prog16_v3l_s11` (a different, earlier recipe missing Tversky/hole-loss) |
-| ~~Candidate 2~~ (discarded) | identical recipe to Final, only `stop_epoch` changed | all labelled data (same as Final) | 21 (hedge) | 66.941 | in-sample — same contamination as Final | `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` — `PACKAGE_OK`, not pursued |
+| **Candidate 2** (6th submission, final model) | identical recipe to Final, only `stop_epoch` changed | all labelled data (same as Final) | 21 (hedge) | 66.941 | in-sample — same contamination as Final | `analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip` — `PACKAGE_OK`, submitted 2026-12-10 |
 | **Candidate 3** | identical recipe to Final (seeds 11/12/13) | CV folds 1–4 only (~80% of data); fold 0 (829 tiles) reserved, never trained on | 21 | **56.58** mean (56.517/56.357/56.874, fold 0) / 60.864 (dev, partly in-sample, s11 only) | **genuine held-out (fold 0), 3-seed** / in-sample-contaminated (dev) | `analysis_2026-12-06_rrquiroz_reserved_candidate/package.zip`, 11.1 MiB — `PACKAGE_OK` (seed 11) |
 
 ## Midway (1st submission, submitted 2026-11-02)
@@ -112,7 +114,7 @@ unambiguously rather than assumed correct):
   `analysis_2026-12-08_rrquiroz_candidate1_corrected/`.
 - **Not submitted to the leaderboard** — status unknown there.
 
-## Candidate 2 (discarded) — Final's recipe, earlier stop epoch, same all-data training
+## Candidate 2 (6th submission, final model) — Final's recipe, earlier stop epoch, same all-data training
 
 - **Model**: `cv5_w12_final_tversky_e60s21_hedge_s11` — identical config to Final, only
   `stop_epoch` changed from 33 to 21.
@@ -122,6 +124,19 @@ unambiguously rather than assumed correct):
   and only peaks around epoch 45, so stopping at 21 trades a measurable in-sample cost (66.941 vs
   Final's 69.514) for a hoped-for, unverified generalization benefit.
 - **Package**: built and verified `PACKAGE_OK` (job 9121208) before the decision to drop it.
+- **Revived 2026-12-10 (owner decision): submitted as the 6th submission and chosen as the final
+  model.** Reasons: (1) it is the stop epoch of the pre-registered paired one-SE rule (21; D062
+  overrode it to 33); (2) on the 5-fold CV of this recipe, held-out loss (K=4 step loss) is lowest
+  near epoch 15 and rises steeply after about epoch 25, while held-out A4 at epoch 21 (mean 0.584,
+  SE 0.008) is within one SE of epoch 33 (0.588, SE 0.005) — A4 still slightly favours 33, so this
+  is a judgement call, not a measured win; (3) unlike the 5th submission it keeps all the training
+  data and the all-data first-guess head. The discard reasons above still hold: it has no held-out
+  number of its own (its estimate is the 5-fold CV at epoch 21), and only the leaderboard can show
+  whether the earlier stop helps.
+- **Package re-checked 2026-12-10**: `SHA256SUMS` inside the package verify; the packaged
+  `weights/refiner.safetensors` equals the run's `refiner_ema.safetensors` tensor by tensor (81
+  tensors, max difference 0.0); the run's config differs from Final's only in `name` and
+  `stop_epoch` (33 -> 21; same seed 11, same 60-epoch schedule, same all-data head `008a02a4...`).
 
 ## Candidate 3 (5th submission) — recipe unchanged, trained on CV folds 1–4, fold 0 genuinely reserved
 
@@ -144,7 +159,7 @@ unambiguously rather than assumed correct):
     package verification step, not as a generalization claim.
 - **Package**: built this session (production head `baseline_h0_v1`, since the fold-0-excluding
   head is a validation-only artifact, not meant for deployment), `PACKAGE_OK` (job 9127452).
-- **Not submitted to the leaderboard** — status unknown there.
+- **Submitted** (5th submission, by Rocio, before 2026-12-10); leaderboard score not recorded here yet.
 
 ## Open questions for the team
 
