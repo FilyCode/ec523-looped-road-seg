@@ -8,35 +8,26 @@ All training and evaluation scripts are written for the
 [Boston University Shared Computing Cluster (BU SCC)](https://www.bu.edu/tech/support/research/computing-resources/scc/)
 and run as SGE batch jobs on one NVIDIA L40S GPU.
 
-> **Status (8 Dec 2026):** the class leaderboard scored our shipped final (2nd submission) below our own
-> midway submission (1st) — 43.57 vs 45.32 — despite the final looking far better on every internal
-> number we have. Two more candidates were built afterward to get at least one honest, uncontaminated
-> held-out estimate (D066; [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md)).
-> A packaging mistake was also found and corrected: the 3rd submission (candidate 1, already sent) was
-> built from the wrong training run; the corrected version is the 4th submission (D067).
-> **Update 10 Dec:** the 5th submission (candidate 3) and a 6th, the all-data model stopped at epoch 21
-> (candidate 2 revived), were uploaded; **the 6th is the team's final model** (KL-160; candidate 3's own
-> write-up: [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md)). **Project complete (10 Dec);** further leaderboard
-> scores are not expected (the staff scored only the latest submissions). The presentation and report are due
-> 10 Dec. Live status: [PROJECT_STATE.md](PROJECT_STATE.md). Facts for the report, with a claim ledger:
-> [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0. Every design decision with its evidence:
-> [DECISIONS.md](DECISIONS.md).
+> **Status: project complete (10 Dec 2026).** The final model is the frozen recipe trained on all labelled
+> tiles and stopped at epoch 21 (6th submission, D068). It has no held-out score of its own; its estimate is
+> the recipe's 5-fold cross-validation (KL-124, KL-160). The class leaderboard scored the midway model at 45.32
+> and the epoch-33 all-data model at 43.57 (D066); later submissions were not scored. Facts for the report:
+> [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0; decisions: [DECISIONS.md](DECISIONS.md); status:
+> [PROJECT_STATE.md](PROJECT_STATE.md).
 
-**Six real submission events, fixed numbering (D067)** — use these ordinals, not "candidate 1" alone,
-when precision matters:
+**Leaderboard submissions** (fixed numbering, D067):
 
 | # | Approach | Score | Status |
 |---|---|---|---|
 | **1st — Midway** | `v2s_strip_s13` (October, before dw7/mixffn/RGB-readout/prog16/Tversky), DINOv2-B/14 | dev 50.31 (held-out) / **leaderboard 45.32** | submitted 2 Nov |
 | **2nd — Earlier final** | full adopted recipe, DINOv3-L/16, trained on **all** labelled data (D030), stopped at epoch 33 | dev 69.514 (in-sample) / CV ~57-59 (post-selection) / **leaderboard 43.57** | submitted |
-| **3rd — Candidate 1 (original)** | `v2s_w5g_prog16_v3l_s11` — missing Tversky and hole-loss; a mistaken package, but **already submitted for real** | dev 53.647 (single seed) | submitted |
-| **4th — Candidate 1 (corrected)** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | `PACKAGE_OK`-verified 8 Dec - **to be submitted** |
-| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | `PACKAGE_OK` (seed 11) - **submitted** (before 10 Dec); leaderboard score not expected: the staff scored only the latest submissions |
-| **6th — Final model** | same recipe as the 2nd, all labelled data, stopped at **epoch 21** (`cv5_w12_final_tversky_e60s21_hedge_s11`) | dev 66.941 (in-sample) / CV A_K4 0.584 at epoch 21 (post-selection) | `PACKAGE_OK` (job 9121208) - **submitted 10 Dec; team's final model**; leaderboard score not expected: the staff scored only the latest submissions |
+| **3rd — Candidate 1 (original)** | `v2s_w5g_prog16_v3l_s11` — an older recipe (no Tversky, no hole loss), packaged by mistake (D067) | dev 53.647 (single seed) | submitted |
+| **4th — Candidate 1 (corrected)** | same recipe as final, trained on the plain `train` split only, seeds 11/12/13 | dev **54.30 mean (genuine held-out, 3-seed)** | built and checked (`PACKAGE_OK`, 8 Dec) |
+| **5th — Candidate 3** | same recipe as final, trained on CV folds 1-4 only, fold 0 reserved, seeds 11/12/13 | fold 0 **56.58 mean (genuine held-out, 3-seed)** | submitted; not scored |
+| **6th — Final model** | same recipe as the 2nd, all labelled data, stopped at **epoch 21** (`cv5_w12_final_tversky_e60s21_hedge_s11`) | dev 66.941 (in-sample) / CV A_K4 0.584 at epoch 21 (post-selection) | submitted 10 Dec; **final model**; not scored |
 
-See [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) for the full comparison
-and [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) for candidate 3's own experiment-guide-style
-write-up.
+Details: [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) (all six) and
+[docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) (the 5th).
 
 ---
 
@@ -103,8 +94,8 @@ Rows 6–9 use the val_like H0, trained on Train plus 86 holdout tiles (D042, KL
 rows from 53.759 to 53.961 are within seed noise (per-row seed sd 0.11 to 0.49, pooled 0.28 over the five
 3-seed DINOv3-L / val_like rows, from their `eval_dev/report.json` scores).
 
-The final model is the frozen recipe retrained on all labelled tiles (D063); it has no dev score of its own
-(dev is in its training set, KL-124). The recipe's held-out estimate is its 5-fold CV (D061, D062).
+The final model is the frozen recipe retrained on all labelled tiles and stopped at epoch 21 (D068); it has no
+dev score of its own (dev is in its training set, KL-124). The recipe's held-out estimate is its 5-fold CV.
 
 **Score against K:** with prog16, quality rises from K0 to about K7 and stays nearly flat to K16. The late
 decline beyond that comes from pinholes inside predicted roads, not from the loop becoming unstable. See
@@ -114,8 +105,8 @@ decline beyond that comes from pinholes inside predicted roads, not from the loo
 **Cross-validation estimate (5 folds, frozen recipe):** neighbourhood folds over all 4191 labelled tiles,
 each round trained on about 80% of them. Mean staff score of the epoch-60 models is 57.926 (sd 0.866 over
 5 folds). Mean A_K4 is 0.5842 at the final model's stop epoch 21 and 0.5882 at epoch 33 (paired -0.004, SE
-0.004); epoch 33 does not differ from epoch 60 either (paired +0.006, SE 0.007). This is a post-selection estimate: the loss and the stop epoch were chosen on these fold curves,
-and the folds contain the dev tiles used for every other choice (KL-147). Against the v1 recipe's CV
+0.004); epoch 33 does not differ from epoch 60 either (paired +0.006, SE 0.007). This is a post-selection
+estimate: the loss and the stop epoch were chosen on these fold curves, and the folds contain the dev tiles used for every other choice (KL-147). Against the v1 recipe's CV
 (DINOv2, D040), the per-fold gain is +1.625 score points (SE 0.379, 5/5 folds positive). CV and dev scores
 come from different tiles and are not directly comparable. Tables:
 [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) section 0.2.
@@ -147,7 +138,7 @@ caveats to state, and where each number lives are in [docs/REPORT_FACTS.md](docs
 | Item | Value |
 |---|---|
 | Recipe | D053 + Tversky (D061), 60-epoch cosine stopped at epoch 21 (pre-registered one-SE rule; chosen 2026-12-10, KL-160), all labelled tiles, seed 11; run `cv5_w12_final_tversky_e60s21_hedge_s11` (6th submission). The earlier final (2nd submission) stopped at 33 (D062, D063) |
-| Package | `$TEAM/runs/analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip`, uploaded to Gradescope as the 6th submission (11.1 MiB, sha256 `b09e4feb774b8db7c890deb390a49fae6ad84a4c7563acbc3aa39671a6a77ab3`); the 2nd submission's epoch-33 package is `$TEAM/handin/final_check_9020277/package.zip` (sha256 `95db15a9cacea7460e1804526ac40964d1996af2be3a0aacb344cb42178c5c57`); both built from [handin/final/](handin/final/) by `scripts/build_final_package.py`; contents: `infer.py`, `encoder.py`, `submission/`, `weights/{h0,refiner}.safetensors`, `weights/package.json`, `LICENSE_encoder.txt`, `SHA256SUMS`, `README.md` |
+| Package | `$TEAM/runs/analysis_2026-12-06_rrquiroz_hedge_candidate/package.zip`, uploaded to Gradescope as the 6th submission (11.1 MiB, sha256 `b09e4feb774b8db7c890deb390a49fae6ad84a4c7563acbc3aa39671a6a77ab3`); the 2nd submission's epoch-33 package is `$TEAM/handin/final_check_9020277/package.zip` (sha256 `95db15a9cacea7460e1804526ac40964d1996af2be3a0aacb344cb42178c5c57`); both built from [handin/final/](handin/final/) by `scripts/build_final_package.py`; contents: `infer.py`, `encoder.py`, `encoders_common.py`, `dinov2_core.py`, `requirements.txt`, `submission/`, `weights/{h0,refiner}.safetensors`, `weights/package.json`, `LICENSE_encoder.txt`, `SHA256SUMS`, `README.md` |
 | Encoder | not bundled (course rule for unchanged pretrained weights, D064): `infer.py` downloads `timm/vit_large_patch16_dinov3.lvd1689m` at revision `30c1109559f65dea34316b0d4842d35c5771fe11` (public, about 1.2 GB, needs network) or uses `--encoder-weights model.safetensors`; every tensor is hash-checked against `weights/package.json` (KL-157) |
 | Run it | `python infer.py --input <tile or folder> --output out` (K = 4 by default; masks in `out/masks_K4/`); options in [handin/final/README.md](handin/final/README.md) |
 | Checks | final (epoch 21): PACKAGE_OK, 0 differing pixels against the staff evaluator and a live rerun at K 0/1/2/4/8 on 10 dev tiles (job 9121208); packaged refiner weights equal the run's EMA weights. Epoch-33 package: PACKAGE_OK (job 9020277); download path equals the offline masks on 2 tiles at K4 (job 9020386), not repeated for the epoch-21 package (KL-160) |
@@ -260,6 +251,8 @@ qsub scripts/qsub/test_suite.qsub                 # staff unittest suite + pytes
 | [PROJECT_STATE.md](PROJECT_STATE.md) | Current status, final model and package (header); the rest is the 2 Nov snapshot |
 | [DECISIONS.md](DECISIONS.md) | Every decision with evidence and alternatives |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Open and closed limitations (KL rows) |
+| [docs/EXPERIMENT_GUIDE.md](docs/EXPERIMENT_GUIDE.md) | Every test explained in plain words: architecture, story, who did what, one card per test (Part 8: after the leaderboard, K4 = final model) |
+| [docs/HANDIN_CANDIDATES_COMPARISON.md](docs/HANDIN_CANDIDATES_COMPARISON.md) · [docs/CANDIDATE3_SUMMARY.md](docs/CANDIDATE3_SUMMARY.md) | All six submissions compared; the 4-fold epoch-21 model (5th) in detail |
 | [docs/REPORT_FACTS.md](docs/REPORT_FACTS.md) | Facts for the report: final model, CV estimate, controls, what was tested, caveats, claim ledger (section 0); sections 1-10 are the midway snapshot |
 | [docs/results/final_recipe_w9/](docs/results/final_recipe_w9/) | Eval reports, strata, stress-region and timing files behind section 0.4 (copies, with sha256) |
 | [docs/REPORT_OVERVIEW.md](docs/REPORT_OVERVIEW.md) | Every refiner arm on dev with control, delta and verdict (generated; figures in `docs/figures/report/`) |
@@ -276,6 +269,7 @@ Figures:
 | [docs/figures/method_diagram_final.png](docs/figures/method_diagram_final.png) | The final model (encoder, our H0, shared core, update rule, loss), labels derived from `docs/results/final_model/run.json` | `scripts/method_diagram.py --model final` |
 | [docs/figures/final/](docs/figures/final/) | Final recipe on dev: A by K for the model and its controls, occlusion/shadow box IoU by K, strata by GT road, feedback gap by component (raw and with pinholes filled) and skeleton ratio, CV held-out A_K4 by epoch, time per tile | `scripts/final_recipe_figures.py` (reads only `docs/results/final_recipe_w9/`) |
 | [docs/figures/report/](docs/figures/report/) | Every refiner arm by chapter: paired deltas and recipe K-curves (dev, selection-time; appendix material) | `scripts/report_overview.py` |
+| [docs/figures/candidate3/](docs/figures/candidate3/) | Post-leaderboard candidates: A by K and score comparison | `scripts/candidate3_figures.py` |
 | other `docs/figures/*.png` | October/midway figures (v1 refiner and midway model, DINOv2); historical | `scripts/k_curve.py`, `scripts/midway_figures.py`, `scripts/method_diagram.py` |
 
 Historical documents (kept for the record; they describe the project before the recipe freeze and are not
@@ -291,11 +285,13 @@ reviews of the build).
 
 | Member | Main areas |
 |---|---|
-| Philipp Trollmann | Refiner architecture and training, screens, evaluation tooling, hand-in packaging |
-| Rocío Rodríguez Quiroz | Encoder (DINOv2/DINOv3), first-guess head H0, control experiments |
-| Tzu-tong Lee | Core-dropout experiments, stress tests |
+| Philipp Trollmann | Set-up and data; refiner core and training; architecture, loss, augmentation and loop screens; cross-validation; controls; midway and first final package; evaluation tooling and documentation |
+| Rocío Rodríguez Quiroz | Encoder track (DINOv3-L); first-guess head H0; Control B, E3, E4; DINOv3-L recipe runs; post-leaderboard candidates and the final epoch-21 package |
+| Tzu-tong Lee | Core-dropout series; GPU training non-determinism study |
 
-The full contribution log will be part of the final report ([docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md)).
+The full contribution table (tasks, files, lines of code) is in the final report; who ran each experiment is in
+[docs/EXPERIMENT_GUIDE.md](docs/EXPERIMENT_GUIDE.md) section 4.4 ([docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) covers
+the work up to the midway only).
 
 ## Acknowledgements
 
